@@ -1,0 +1,4 @@
+# Python caches and the local build of the test harness
+__pycache__/
+*.pyc
+tools/build/

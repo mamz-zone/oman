@@ -1,0 +1,1244 @@
+// ============================================================================
+//  CinematicFilmPro.dctl                                          version 1.0
+//  A cinematic film-emulation engine for DaVinci Resolve Studio (DCTL).
+//
+//  Free to use, modify and share.  Full documentation (Arabic) and the list
+//  of sources are in README.md next to this file.  Every matrix below is
+//  derived from published primaries by tools/derive_constants.py.
+//
+//  PIPELINE  (all creative work happens on scene-linear light)
+//    1. Input decode .......... 15 camera log / ACES / video encodings
+//                               -> scene-linear DaVinci Wide Gamut (DWG)
+//    2. Lens .................. chromatic aberration, natural vignette
+//    3. Capture ............... ACES RGC gamut compression, exposure,
+//                               white balance (CAT02 on the Planckian locus)
+//    4. Film negative ......... halation + bloom (spatial), tone zones,
+//                               log contrast, printer lights
+//    5. Colour engine (Oklab).. film look presets, hue twists, teal & orange,
+//                               split toning, saturation, vibrance,
+//                               skin protection, subtractive dye density
+//    6. Film stock ............ fade (flashing), film grain
+//    7. Output ................ scene log (LMT mode, for colour-managed
+//                               projects) or the built-in filmic DRT
+//                               -> SDR (Rec.709 / sRGB / P3 / Rec.2020)
+//                               -> HDR (PQ / HLG)
+//    8. Tools ................. aspect-ratio mattes, before/after split,
+//                               false colour, glow-source mask
+//
+//  This is a "texture" DCTL (it reads neighbouring pixels for halation,
+//  bloom and chromatic aberration).  Requires DaVinci Resolve Studio 17+.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+//  USER INTERFACE
+// ----------------------------------------------------------------------------
+DEFINE_UI_PARAMS(p_InSpace, Input Color Space, DCTLUI_COMBO_BOX, 0, {IN_DWG, IN_ACESCCT, IN_ACESCG, IN_LOGC3, IN_LOGC4, IN_SLOG3C, IN_SLOG3, IN_VLOG, IN_CLOG3, IN_LOG3G10, IN_BMDFILM5, IN_FLOG, IN_FLOG2, IN_DLOG, IN_APPLELOG, IN_REC709}, {DaVinci Wide Gamut Intermediate, ACEScct, ACEScg Linear, ARRI LogC3 AWG3, ARRI LogC4 AWG4, Sony SLog3 SGamut3.Cine, Sony SLog3 SGamut3, Panasonic VLog VGamut, Canon Log3 Cinema Gamut, RED Log3G10 RWG, Blackmagic Film Gen5, Fujifilm FLog FGamut, Fujifilm FLog2 FGamut, DJI DLog DGamut, Apple Log, Rec.709 Video Inverse DRT})
+DEFINE_UI_PARAMS(p_OutSpace, Output, DCTLUI_COMBO_BOX, 0, {OUT_SAME, OUT_DWG, OUT_ACESCCT, OUT_709_24, OUT_709_22, OUT_SRGB, OUT_2020_24, OUT_P3D65_26, OUT_DISPLAYP3, OUT_PQ_2020, OUT_PQ_P3D65, OUT_HLG_2020}, {Same as Input Scene Log, DaVinci Wide Gamut Intermediate, ACEScct, Rec.709 Gamma 2.4, Rec.709 Gamma 2.2, sRGB, Rec.2020 Gamma 2.4, P3 D65 Gamma 2.6, Display P3, Rec.2100 PQ, P3 D65 PQ, Rec.2100 HLG})
+DEFINE_UI_PARAMS(p_Look, Film Look, DCTLUI_COMBO_BOX, 1, {LOOK_NONE, LOOK_CLASSIC, LOOK_BLOCKBUSTER, LOOK_FUJI, LOOK_BLEACH, LOOK_VINTAGE, LOOK_NOIR, LOOK_GOLDEN, LOOK_NIGHT, LOOK_MONO}, {None, Classic Warm Print, Blockbuster Teal Orange, Cool Fuji Style Print, Bleach Bypass, Vintage 70s Fade, Noir Thriller, Golden Hour, Day for Night, Black and White Film})
+DEFINE_UI_PARAMS(p_LookStrength, Look Strength, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.5, 0.001)
+DEFINE_UI_PARAMS(p_Exposure, Exposure Stops, DCTLUI_SLIDER_FLOAT, 0.0, -6.0, 6.0, 0.001)
+DEFINE_UI_PARAMS(p_Temp, Temperature, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_Tint, Tint, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_Contrast, Contrast, DCTLUI_SLIDER_FLOAT, 1.0, 0.5, 2.0, 0.001)
+DEFINE_UI_PARAMS(p_Shadows, Shadows Stops, DCTLUI_SLIDER_FLOAT, 0.0, -2.0, 2.0, 0.001)
+DEFINE_UI_PARAMS(p_Highlights, Highlights Stops, DCTLUI_SLIDER_FLOAT, 0.0, -2.0, 2.0, 0.001)
+DEFINE_UI_PARAMS(p_Fade, Fade Black Lift, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_Sat, Saturation, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.001)
+DEFINE_UI_PARAMS(p_Vib, Vibrance, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_Density, Color Density, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_PrintR, Printer Light Red, DCTLUI_SLIDER_FLOAT, 0.0, -24.0, 24.0, 0.5)
+DEFINE_UI_PARAMS(p_PrintG, Printer Light Green, DCTLUI_SLIDER_FLOAT, 0.0, -24.0, 24.0, 0.5)
+DEFINE_UI_PARAMS(p_PrintB, Printer Light Blue, DCTLUI_SLIDER_FLOAT, 0.0, -24.0, 24.0, 0.5)
+DEFINE_UI_PARAMS(p_ShHue, Shadow Tint Hue, DCTLUI_SLIDER_FLOAT, 215.0, 0.0, 360.0, 0.5)
+DEFINE_UI_PARAMS(p_ShAmt, Shadow Tint Amount, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_HiHue, Highlight Tint Hue, DCTLUI_SLIDER_FLOAT, 65.0, 0.0, 360.0, 0.5)
+DEFINE_UI_PARAMS(p_HiAmt, Highlight Tint Amount, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_TintBal, Tint Balance, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_TealOrange, Teal and Orange, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_Skin, Skin Protection, DCTLUI_SLIDER_FLOAT, 0.5, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_HalAmt, Halation Amount, DCTLUI_SLIDER_FLOAT, 0.35, 0.0, 2.0, 0.001)
+DEFINE_UI_PARAMS(p_HalRadius, Halation Radius, DCTLUI_SLIDER_FLOAT, 12.0, 1.0, 100.0, 0.1)
+DEFINE_UI_PARAMS(p_HalThresh, Halation Threshold Stops, DCTLUI_SLIDER_FLOAT, 2.5, 0.0, 8.0, 0.01)
+DEFINE_UI_PARAMS(p_HalWarm, Halation Warmth, DCTLUI_SLIDER_FLOAT, 0.3, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_BloomAmt, Bloom Amount, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 2.0, 0.001)
+DEFINE_UI_PARAMS(p_BloomRadius, Bloom Radius, DCTLUI_SLIDER_FLOAT, 60.0, 2.0, 300.0, 0.1)
+DEFINE_UI_PARAMS(p_BloomThresh, Bloom Threshold Stops, DCTLUI_SLIDER_FLOAT, 3.0, 0.0, 8.0, 0.01)
+DEFINE_UI_PARAMS(p_GlowQ, Glow Quality, DCTLUI_COMBO_BOX, 1, {GQ_FAST, GQ_NORMAL, GQ_HIGH, GQ_ULTRA}, {Fast 16, Normal 32, High 64, Ultra 128})
+DEFINE_UI_PARAMS(p_GrainType, Grain Stock, DCTLUI_COMBO_BOX, 1, {GRAIN_FINE35, GRAIN_STD35, GRAIN_16MM, GRAIN_S8}, {Fine 35mm, Standard 35mm, Coarse 16mm, Super 8})
+DEFINE_UI_PARAMS(p_GrainAmt, Grain Amount, DCTLUI_SLIDER_FLOAT, 0.35, 0.0, 2.0, 0.001)
+DEFINE_UI_PARAMS(p_GrainSize, Grain Size, DCTLUI_SLIDER_FLOAT, 1.0, 0.25, 4.0, 0.001)
+DEFINE_UI_PARAMS(p_GrainColor, Grain Color, DCTLUI_SLIDER_FLOAT, 0.35, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_GrainSeed, Grain Seed, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1000.0, 1.0)
+DEFINE_UI_PARAMS(p_GrainAnim, Animate Grain and Glow, DCTLUI_CHECK_BOX, 1)
+DEFINE_UI_PARAMS(p_VigAmt, Vignette Amount, DCTLUI_SLIDER_FLOAT, 0.15, -1.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_VigSize, Vignette Size, DCTLUI_SLIDER_FLOAT, 1.0, 0.2, 3.0, 0.001)
+DEFINE_UI_PARAMS(p_VigRound, Vignette Roundness, DCTLUI_SLIDER_FLOAT, 0.5, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_CA, Chromatic Aberration px, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 12.0, 0.01)
+DEFINE_UI_PARAMS(p_RGC, Gamut Compression ACES RGC, DCTLUI_CHECK_BOX, 1)
+DEFINE_UI_PARAMS(p_DrtContrast, DRT Print Contrast, DCTLUI_SLIDER_FLOAT, 1.0, 0.6, 1.6, 0.001)
+DEFINE_UI_PARAMS(p_DrtToe, DRT Black Toe, DCTLUI_SLIDER_FLOAT, 0.04, 0.0, 0.2, 0.001)
+DEFINE_UI_PARAMS(p_DrtWhite, DRT White Point Stops, DCTLUI_SLIDER_FLOAT, 9.47, 5.0, 13.0, 0.01)
+DEFINE_UI_PARAMS(p_DrtHueLock, DRT Hue Fidelity, DCTLUI_SLIDER_FLOAT, 0.6, 0.0, 1.0, 0.001)
+DEFINE_UI_PARAMS(p_DrtPeak, DRT HDR Peak Nits, DCTLUI_SLIDER_FLOAT, 1000.0, 300.0, 4000.0, 1.0)
+DEFINE_UI_PARAMS(p_Aspect, Aspect Ratio Matte, DCTLUI_COMBO_BOX, 0, {AR_OFF, AR_239, AR_235, AR_220, AR_200, AR_185, AR_166, AR_133}, {Off, Scope 2.39, Scope 2.35, Todd AO 2.20, Univisium 2.00, Flat 1.85, European 1.66, Academy 1.33})
+DEFINE_UI_PARAMS(p_View, View, DCTLUI_COMBO_BOX, 0, {VIEW_FINAL, VIEW_SPLIT, VIEW_FALSE, VIEW_GLOWMASK}, {Final, Split Before After, False Color Exposure, Glow Source Mask})
+DEFINE_UI_PARAMS(p_Split, Split Position, DCTLUI_SLIDER_FLOAT, 0.5, 0.0, 1.0, 0.001)
+
+// ----------------------------------------------------------------------------
+//  INTERNAL CONSTANTS  (mirror the combo-box order above; verified by
+//  tools/dctl_lint.py so the two can never drift apart)
+// ----------------------------------------------------------------------------
+#define CF_IN_DWG        0
+#define CF_IN_ACESCCT    1
+#define CF_IN_ACESCG     2
+#define CF_IN_LOGC3      3
+#define CF_IN_LOGC4      4
+#define CF_IN_SLOG3C     5
+#define CF_IN_SLOG3      6
+#define CF_IN_VLOG       7
+#define CF_IN_CLOG3      8
+#define CF_IN_LOG3G10    9
+#define CF_IN_BMDFILM5  10
+#define CF_IN_FLOG      11
+#define CF_IN_FLOG2     12
+#define CF_IN_DLOG      13
+#define CF_IN_APPLELOG  14
+#define CF_IN_REC709    15
+
+#define CF_OUT_SAME       0
+#define CF_OUT_DWG        1
+#define CF_OUT_ACESCCT    2
+#define CF_OUT_709_24     3
+#define CF_OUT_709_22     4
+#define CF_OUT_SRGB       5
+#define CF_OUT_2020_24    6
+#define CF_OUT_P3D65_26   7
+#define CF_OUT_DISPLAYP3  8
+#define CF_OUT_PQ_2020    9
+#define CF_OUT_PQ_P3D65  10
+#define CF_OUT_HLG_2020  11
+
+#define CF_LOOK_NONE        0
+#define CF_LOOK_CLASSIC     1
+#define CF_LOOK_BLOCKBUSTER 2
+#define CF_LOOK_FUJI        3
+#define CF_LOOK_BLEACH      4
+#define CF_LOOK_VINTAGE     5
+#define CF_LOOK_NOIR        6
+#define CF_LOOK_GOLDEN      7
+#define CF_LOOK_NIGHT       8
+#define CF_LOOK_MONO        9
+
+#define CF_VIEW_FINAL     0
+#define CF_VIEW_SPLIT     1
+#define CF_VIEW_FALSE     2
+#define CF_VIEW_GLOWMASK  3
+
+#define CF_PRIM_709   0
+#define CF_PRIM_P3    1
+#define CF_PRIM_2020  2
+
+#define CF_PI        3.14159265358979f
+#define CF_TWO_PI    6.28318530717959f
+#define CF_DEG2RAD   0.01745329251994f
+#define CF_RAD2DEG   57.2957795130823f
+#define CF_LOG2_10   3.32192809488736f
+#define CF_LOG10_2   0.30102999566398f
+#define CF_GREY      0.18f
+#define CF_DI_GREY   0.33604327f          // DaVinci Intermediate code value of 0.18
+#define CF_WHITE_DEF 9.47393119f          // log2(128 / 0.18): default DRT white point
+
+// ----------------------------------------------------------------------------
+//  TYPES
+// ----------------------------------------------------------------------------
+typedef struct { float3 r0; float3 r1; float3 r2; } cf_m3;   // 3x3 matrix, rows
+
+typedef struct {
+    int   inSpace, outSpace, look, glowQ, grainType, grainAnim, rgc, aspect, view;
+    float lookStrength, exposure, temp, tint, contrast, shadows, highlights, fade;
+    float sat, vib, density, printR, printG, printB;
+    float shHue, shAmt, hiHue, hiAmt, tintBal, tealOrange, skin;
+    float halAmt, halRadius, halThresh, halWarm, bloomAmt, bloomRadius, bloomThresh;
+    float grainAmt, grainSize, grainColor, grainSeed;
+    float vigAmt, vigSize, vigRound, ca;
+    float drtContrast, drtToe, drtWhite, drtHueLock, drtPeak, split;
+} cf_params;
+
+typedef struct {
+    float sat, density, contrast, fade, warm, exposure, mono, tealOrange;
+    float shA, shB, hiA, hiB;                  // split-tone vectors (Oklab a,b per unit L)
+    float hr0, hr1, hr2, hr3, hr4, hr5;        // hue rotation (deg) at R Y G C B M anchors
+    float cm0, cm1, cm2, cm3, cm4, cm5;        // chroma multiplier at R Y G C B M anchors
+} cf_look;
+
+typedef struct { float m, s, g, t1, peak; } cf_ts;  // tonescale; peak = nits / 100
+
+// ----------------------------------------------------------------------------
+//  SMALL HELPERS
+// ----------------------------------------------------------------------------
+__DEVICE__ float3 cf_f3(float v) { return make_float3(v, v, v); }
+__DEVICE__ float3 cf_add(float3 a, float3 b) { return make_float3(a.x + b.x, a.y + b.y, a.z + b.z); }
+__DEVICE__ float3 cf_mul(float3 a, float3 b) { return make_float3(a.x * b.x, a.y * b.y, a.z * b.z); }
+__DEVICE__ float3 cf_scale(float3 a, float s) { return make_float3(a.x * s, a.y * s, a.z * s); }
+__DEVICE__ float3 cf_lerp3(float3 a, float3 b, float t) { return make_float3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t); }
+__DEVICE__ float cf_lerp(float a, float b, float t) { return a + (b - a) * t; }
+__DEVICE__ float cf_clamp(float x, float lo, float hi) { return _fminf(_fmaxf(x, lo), hi); }
+__DEVICE__ float cf_sat01(float x) { return _fminf(_fmaxf(x, 0.0f), 1.0f); }
+__DEVICE__ float cf_max3(float a, float b, float c) { return _fmaxf(a, _fmaxf(b, c)); }
+__DEVICE__ int   cf_iclamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+__DEVICE__ float cf_pow10(float x) { return _exp2f(x * CF_LOG2_10); }
+__DEVICE__ float cf_log10(float x) { return _log2f(x) * CF_LOG10_2; }
+__DEVICE__ float cf_spow(float x, float p) { return x > 0.0f ? _powf(x, p) : 0.0f; }
+__DEVICE__ float cf_cbrt(float x) { return x < 0.0f ? -_powf(-x, 1.0f / 3.0f) : _powf(x, 1.0f / 3.0f); }
+
+// smoothstep that also works with e0 > e1 (reversed ramp)
+__DEVICE__ float cf_smooth(float e0, float e1, float x)
+{
+    float t = cf_sat01((x - e0) / (e1 - e0));
+    return t * t * (3.0f - 2.0f * t);
+}
+
+// floor() for values >= -2^30 without relying on a library floor
+__DEVICE__ int cf_ifloor(float x)
+{
+    int i = (int)x;
+    return ((float)i > x) ? i - 1 : i;
+}
+
+__DEVICE__ float cf_fract(float x) { return x - (float)cf_ifloor(x); }
+
+// NaN -> 0 and +-Inf -> large finite (fmax/fmin return the non-NaN operand)
+__DEVICE__ float cf_clean(float v, float lim)
+{
+    float x = _fmaxf(v, 0.0f) + _fminf(v, 0.0f);
+    return _fminf(_fmaxf(x, -lim), lim);
+}
+__DEVICE__ float3 cf_clean3(float3 c, float lim) { return make_float3(cf_clean(c.x, lim), cf_clean(c.y, lim), cf_clean(c.z, lim)); }
+
+__DEVICE__ cf_m3 cf_m(float a, float b, float c, float d, float e, float f, float g, float h, float i)
+{
+    cf_m3 m;
+    m.r0 = make_float3(a, b, c);
+    m.r1 = make_float3(d, e, f);
+    m.r2 = make_float3(g, h, i);
+    return m;
+}
+
+__DEVICE__ float3 cf_mv(cf_m3 m, float3 v)
+{
+    return make_float3(m.r0.x * v.x + m.r0.y * v.y + m.r0.z * v.z,
+                       m.r1.x * v.x + m.r1.y * v.y + m.r1.z * v.z,
+                       m.r2.x * v.x + m.r2.y * v.y + m.r2.z * v.z);
+}
+
+// wrap an angle difference into (-pi, pi]
+__DEVICE__ float cf_wrap_pi(float a)
+{
+    if (a > CF_PI) a -= CF_TWO_PI;
+    if (a <= -CF_PI) a += CF_TWO_PI;
+    return a;
+}
+
+// ----------------------------------------------------------------------------
+//  HASH / RANDOM  (lowbias32, C. Wellons 2018 -- integer only, GPU portable)
+// ----------------------------------------------------------------------------
+__DEVICE__ unsigned int cf_hash(unsigned int x)
+{
+    x ^= x >> 16;
+    x *= 0x7feb352dU;
+    x ^= x >> 15;
+    x *= 0x846ca68bU;
+    x ^= x >> 16;
+    return x;
+}
+__DEVICE__ unsigned int cf_hash3(int x, int y, unsigned int s)
+{
+    return cf_hash((unsigned int)x * 0x8da6b343U ^ cf_hash((unsigned int)y * 0xd8163841U ^ s));
+}
+__DEVICE__ float cf_u01(unsigned int h) { return (float)(h >> 8) * (1.0f / 16777216.0f); }
+
+// ----------------------------------------------------------------------------
+//  COLOUR MATRICES  (row-major; see tools/derive_constants.py)
+//  Camera gamuts are D65 like DWG -> pure primaries conversions.  ACES AP1
+//  (ACES white) uses a CAT02 von Kries adaptation (CIE 159:2004).
+// ----------------------------------------------------------------------------
+__DEVICE__ cf_m3 cf_in_matrix(int s)
+{
+    if (s == CF_IN_ACESCCT || s == CF_IN_ACESCG)   // AP1 -> DWG
+        return cf_m(0.9148549613f, 0.0028445654f, 0.0823004733f, 0.0311845118f, 0.7833163069f, 0.1854991813f, 0.0674001841f, 0.0855860886f, 0.8470137274f);
+    if (s == CF_IN_LOGC3)                          // ARRI Wide Gamut 3 -> DWG
+        return cf_m(0.8850584937f, 0.1035937629f, 0.0113477433f, 0.0692266235f, 0.9194315161f, 0.0113418604f, 0.0753684805f, 0.0527959639f, 0.8718355556f);
+    if (s == CF_IN_LOGC4)                          // ARRI Wide Gamut 4 -> DWG
+        return cf_m(0.9973959398f, -0.0231650148f, 0.0257690750f, -0.0091830813f, 0.9176320346f, 0.0915510467f, 0.0734879920f, 0.0937047984f, 0.8328072097f);
+    if (s == CF_IN_SLOG3C)                         // S-Gamut3.Cine -> DWG
+        return cf_m(0.8527872252f, 0.1324757943f, 0.0147369805f, -0.0149811885f, 0.9870290100f, 0.0279521785f, 0.0379078485f, 0.0916788749f, 0.8704132766f);
+    if (s == CF_IN_SLOG3)                          // S-Gamut3 -> DWG
+        return cf_m(0.9966500418f, -0.0267395241f, 0.0300894823f, 0.0089620015f, 0.9253006302f, 0.0657373684f, 0.0680204212f, 0.0977048686f, 0.8342747102f);
+    if (s == CF_IN_VLOG)                           // V-Gamut -> DWG
+        return cf_m(0.9587887668f, 0.0134168778f, 0.0277943554f, 0.0086215482f, 0.8981490169f, 0.0932294349f, 0.0654364250f, 0.0909302384f, 0.8436333366f);
+    if (s == CF_IN_CLOG3)                          // Canon Cinema Gamut -> DWG
+        return cf_m(1.0138952138f, -0.0133436679f, -0.0005515459f, -0.0076472956f, 0.9866417925f, 0.0210055031f, 0.0675813186f, -0.0767385525f, 1.0091572339f);
+    if (s == CF_IN_LOG3G10)                        // REDWideGamutRGB -> DWG
+        return cf_m(1.0461835014f, -0.0821753250f, 0.0359918236f, 0.0029988210f, 0.9622814598f, 0.0347197192f, 0.0183013354f, -0.1680207598f, 1.1497194244f);
+    if (s == CF_IN_BMDFILM5)                       // Blackmagic Wide Gamut Gen5 -> DWG
+        return cf_m(0.8488696197f, 0.1125395218f, 0.0385908586f, 0.0482336236f, 0.9244525083f, 0.0273138681f, 0.0461912844f, 0.0392347850f, 0.9145739306f);
+    if (s == CF_IN_DLOG)                           // DJI D-Gamut -> DWG
+        return cf_m(0.9060880191f, 0.0776483708f, 0.0162636102f, 0.0496194233f, 0.9128871624f, 0.0374934144f, 0.0590180913f, 0.0380110074f, 0.9029709013f);
+    if (s == CF_IN_FLOG || s == CF_IN_FLOG2 || s == CF_IN_APPLELOG)   // Rec.2020 (F-Gamut, Apple Log) -> DWG
+        return cf_m(0.8921121209f, 0.0243691759f, 0.0835187032f, 0.0326166018f, 0.7861375169f, 0.1812458813f, 0.0699770512f, 0.1047494919f, 0.8252734569f);
+    return cf_m(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+__DEVICE__ cf_m3 cf_out_matrix(int s)
+{
+    if (s == CF_IN_ACESCCT || s == CF_IN_ACESCG)   // DWG -> AP1
+        return cf_m(1.1008081308f, 0.0078776190f, -0.1086857498f, -0.0236462206f, 1.3077509947f, -0.2841047741f, -0.0852062733f, -0.1327679137f, 1.2179741869f);
+    if (s == CF_IN_LOGC3)
+        return cf_m(1.1409880050f, -0.1277995612f, -0.0131884438f, -0.0847548078f, 1.0979348716f, -0.0131800638f, -0.0935036659f, -0.0554398943f, 1.1489435602f);
+    if (s == CF_IN_LOGC4)
+        return cf_m(1.0054028586f, 0.0288817323f, -0.0342845909f, 0.0191274485f, 1.1026830805f, -0.1218105291f, -0.0908702158f, -0.1266189281f, 1.2174891440f);
+    if (s == CF_IN_SLOG3C)
+        return cf_m(1.1705483338f, -0.1557308538f, -0.0148174800f, 0.0192678351f, 1.0136091136f, -0.0328769487f, -0.0530086381f, -0.0999790833f, 1.1529877214f);
+    if (s == CF_IN_SLOG3)
+        return cf_m(1.0057169167f, 0.0331695299f, -0.0388864466f, -0.0039481935f, 1.0896670123f, -0.0857188187f, -0.0815361292f, -0.1303191579f, 1.2118552870f);
+    if (s == CF_IN_VLOG)
+        return cf_m(1.0453508920f, -0.0122662877f, -0.0330846044f, -0.0016363619f, 1.1260180584f, -0.1243816965f, -0.0809062747f, -0.1204153796f, 1.2013216543f);
+    if (s == CF_IN_CLOG3)
+        return cf_m(0.9863785908f, 0.0133604083f, 0.0002610009f, 0.0090369483f, 1.0120232721f, -0.0210602204f, -0.0653686871f, 0.0760617715f, 0.9893069156f);
+    if (s == CF_IN_LOG3G10)
+        return cf_m(0.9562011341f, 0.0760285667f, -0.0322297008f, -0.0024179437f, 1.0335539549f, -0.0311360112f, -0.0155742541f, 0.1498340315f, 0.8657402225f);
+    if (s == CF_IN_BMDFILM5)
+        return cf_m(1.1886458439f, -0.1427537569f, -0.0458920870f, -0.0603207080f, 1.0903385497f, -0.0300178416f, -0.0574457750f, -0.0395651112f, 1.0970108861f);
+    if (s == CF_IN_DLOG)
+        return cf_m(1.1098268825f, -0.0937294020f, -0.0160974805f, -0.0574440437f, 1.1021741964f, -0.0447301527f, -0.0701200429f, -0.0402704241f, 1.1103904670f);
+    if (s == CF_IN_FLOG || s == CF_IN_FLOG2 || s == CF_IN_APPLELOG)
+        return cf_m(1.1303021813f, -0.0203928523f, -0.1099093290f, -0.0255470571f, 1.3108493176f, -0.2853022605f, -0.0925986068f, -0.1646530216f, 1.2572516284f);
+    return cf_m(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+// DWG luminance (Y row of the DWG->XYZ matrix published by Blackmagic)
+__DEVICE__ float cf_luma(float3 c) { return 0.2741185109f * c.x + 0.8736318959f * c.y - 0.1477504068f * c.z; }
+
+// Oklab (Ottosson 2020) from linear DWG; M1 rows normalised so D65 -> LMS (1,1,1)
+__DEVICE__ float3 cf_dwg_to_oklab(float3 c)
+{
+    float3 l = cf_mv(cf_m(0.6857843934f, 0.4557938576f, -0.1415782510f, 0.2742668368f, 0.8117775984f, -0.0860444352f, 0.0434892281f, 0.1506523489f, 0.8058584230f), c);
+    l = make_float3(cf_cbrt(l.x), cf_cbrt(l.y), cf_cbrt(l.z));
+    return cf_mv(cf_m(0.2104542553f, 0.7936177850f, -0.0040720468f, 1.9779984951f, -2.4285922050f, 0.4505937099f, 0.0259040371f, 0.7827717662f, -0.8086757660f), l);
+}
+__DEVICE__ float3 cf_oklab_to_dwg(float3 lab)
+{
+    float3 l = cf_mv(cf_m(1.0f, 0.3963377922f, 0.2158037581f, 1.0f, -0.1055613423f, -0.0638541748f, 1.0f, -0.0894841821f, -1.2914855379f), lab);
+    l = make_float3(l.x * l.x * l.x, l.y * l.y * l.y, l.z * l.z * l.z);
+    return cf_mv(cf_m(1.8834196226f, -1.0971625339f, 0.2137429114f, -0.6345313392f, 1.5775671886f, 0.0569641506f, 0.0169821036f, -0.2357106974f, 1.2187285938f), l);
+}
+__DEVICE__ float3 cf_2020_to_oklab(float3 c)
+{
+    float3 l = cf_mv(cf_m(0.6167557879f, 0.3601984021f, 0.0230458100f, 0.2651330603f, 0.6358393714f, 0.0990275683f, 0.1001026313f, 0.2039065205f, 0.6959908482f), c);
+    l = make_float3(cf_cbrt(l.x), cf_cbrt(l.y), cf_cbrt(l.z));
+    return cf_mv(cf_m(0.2104542553f, 0.7936177850f, -0.0040720468f, 1.9779984951f, -2.4285922050f, 0.4505937099f, 0.0259040371f, 0.7827717662f, -0.8086757660f), l);
+}
+__DEVICE__ float3 cf_oklab_to_2020(float3 lab)
+{
+    float3 l = cf_mv(cf_m(1.0f, 0.3963377922f, 0.2158037581f, 1.0f, -0.1055613423f, -0.0638541748f, 1.0f, -0.0894841821f, -1.2914855379f), lab);
+    l = make_float3(l.x * l.x * l.x, l.y * l.y * l.y, l.z * l.z * l.z);
+    return cf_mv(cf_m(2.1399067200f, -1.2463894955f, 0.1064827755f, -0.8847358342f, 2.1632309413f, -0.2784951071f, -0.0485737534f, -0.4545031403f, 1.5030768938f), l);
+}
+
+// ----------------------------------------------------------------------------
+//  TRANSFER FUNCTIONS  (manufacturer formulas, see README references)
+// ----------------------------------------------------------------------------
+// DaVinci Intermediate (Blackmagic DWG/DI information note)
+__DEVICE__ float cf_di_dec(float t) { return t <= 0.02740668f ? t / 10.44426855f : _exp2f(t / 0.07329248f - 7.0f) - 0.0075f; }
+__DEVICE__ float cf_di_enc(float x) { return x <= 0.00262409f ? x * 10.44426855f : (_log2f(x + 0.0075f) + 7.0f) * 0.07329248f; }
+// ACEScct (AMPAS S-2016-001)
+__DEVICE__ float cf_cct_dec(float t) { return t <= 0.155251141552511f ? (t - 0.0729055341958355f) / 10.5402377416545f : _exp2f(t * 17.52f - 9.72f); }
+__DEVICE__ float cf_cct_enc(float x) { return x <= 0.0078125f ? 10.5402377416545f * x + 0.0729055341958355f : (_log2f(x) + 9.72f) / 17.52f; }
+// ARRI LogC3, EI 800 (ARRI "ALEXA Log C Curve - Usage in VFX")
+__DEVICE__ float cf_logc3_dec(float t) { return t > 0.149658f ? (cf_pow10((t - 0.385537f) / 0.247190f) - 0.052272f) / 5.555556f : (t - 0.092809f) / 5.367655f; }
+__DEVICE__ float cf_logc3_enc(float x) { return x > 0.010591f ? 0.247190f * cf_log10(5.555556f * x + 0.052272f) + 0.385537f : 5.367655f * x + 0.092809f; }
+// ARRI LogC4 (ARRI LogC4 specification; a=(2^18-16)/117.45, b=928/1023, c=95/1023)
+__DEVICE__ float cf_logc4_dec(float e) { return e >= 0.0f ? (_exp2f(14.0f * (e - 0.0928641251f) / 0.9071358749f + 6.0f) - 64.0f) / 2231.8263090677f : e * 0.1135972086f - 0.0180569961f; }
+__DEVICE__ float cf_logc4_enc(float x) { return x >= -0.0180569961f ? (_log2f(2231.8263090677f * x + 64.0f) - 6.0f) / 14.0f * 0.9071358749f + 0.0928641251f : (x + 0.0180569961f) / 0.1135972086f; }
+// Sony S-Log3 (Sony technical summary)
+__DEVICE__ float cf_slog3_dec(float y) { return y >= 0.1673609919f ? cf_pow10((y * 1023.0f - 420.0f) / 261.5f) * 0.19f - 0.01f : (y * 1023.0f - 95.0f) * 0.01125f / 76.2102946929f; }
+__DEVICE__ float cf_slog3_enc(float x) { return x >= 0.01125f ? (420.0f + cf_log10((x + 0.01f) / 0.19f) * 261.5f) / 1023.0f : (x * 76.2102946929f / 0.01125f + 95.0f) / 1023.0f; }
+// Panasonic V-Log (V-Log/V-Gamut reference manual)
+__DEVICE__ float cf_vlog_dec(float y) { return y < 0.181f ? (y - 0.125f) / 5.6f : cf_pow10((y - 0.598206f) / 0.241514f) - 0.00873f; }
+__DEVICE__ float cf_vlog_enc(float x) { return x < 0.01f ? 5.6f * x + 0.125f : 0.241514f * cf_log10(x + 0.00873f) + 0.598206f; }
+// Canon Log 3 (Canon white paper; IRE domain + 10-bit legal range, 18% grey -> 0.3434)
+__DEVICE__ float cf_clog3_dec(float v)
+{
+    float y = (v * 1023.0f - 64.0f) / 876.0f;
+    float x;
+    if (y < 0.04076162f)        x = -(cf_pow10((0.07623209f - y) / 0.42889912f) - 1.0f) / 14.98325f;
+    else if (y <= 0.105357102f) x = (y - 0.073059361f) / 2.3069815f;
+    else                        x = (cf_pow10((y - 0.069886632f) / 0.42889912f) - 1.0f) / 14.98325f;
+    return x * 0.9f;
+}
+__DEVICE__ float cf_clog3_enc(float lin)
+{
+    float x = lin / 0.9f;
+    float y;
+    if (x < -0.014f)      y = -0.42889912f * cf_log10(-x * 14.98325f + 1.0f) + 0.07623209f;
+    else if (x <= 0.014f) y = 2.3069815f * x + 0.073059361f;
+    else                  y = 0.42889912f * cf_log10(x * 14.98325f + 1.0f) + 0.069886632f;
+    return (y * 876.0f + 64.0f) / 1023.0f;
+}
+// RED Log3G10 (RED white paper, current version with linear toe)
+__DEVICE__ float cf_log3g10_dec(float y) { return y < 0.0f ? y / 15.1927f - 0.01f : (cf_pow10(y / 0.224282f) - 1.0f) / 155.975327f - 0.01f; }
+__DEVICE__ float cf_log3g10_enc(float x) { float xp = x + 0.01f; return xp < 0.0f ? xp * 15.1927f : 0.224282f * cf_log10(xp * 155.975327f + 1.0f); }
+// Blackmagic Film Generation 5 (Blackmagic Gen 5 colour science)
+__DEVICE__ float cf_bmd5_dec(float y) { return y < 0.1338837831f ? (y - 0.0924657534f) / 8.2836059324f : _expf((y - 0.5300133392f) / 0.0869287607f) - 0.0054940724f; }
+__DEVICE__ float cf_bmd5_enc(float x) { return x < 0.005f ? 8.2836059324f * x + 0.0924657534f : 0.0869287607f * _logf(x + 0.0054940724f) + 0.5300133392f; }
+// Fujifilm F-Log and F-Log2 (Fujifilm data sheets)
+__DEVICE__ float cf_flog_dec(float y) { return y >= 0.100537775f ? (cf_pow10((y - 0.790453f) / 0.344676f) - 0.009468f) / 0.555556f : (y - 0.092864f) / 8.735631f; }
+__DEVICE__ float cf_flog_enc(float x) { return x >= 0.00089f ? 0.344676f * cf_log10(0.555556f * x + 0.009468f) + 0.790453f : 8.735631f * x + 0.092864f; }
+__DEVICE__ float cf_flog2_dec(float y) { return y >= 0.100686685f ? (cf_pow10((y - 0.384316f) / 0.245281f) - 0.064829f) / 5.555556f : (y - 0.092864f) / 8.799461f; }
+__DEVICE__ float cf_flog2_enc(float x) { return x >= 0.000889f ? 0.245281f * cf_log10(5.555556f * x + 0.064829f) + 0.384316f : 8.799461f * x + 0.092864f; }
+// DJI D-Log (DJI D-Log / D-Gamut white paper)
+__DEVICE__ float cf_dlog_dec(float y) { return y <= 0.14f ? (y - 0.0929f) / 6.025f : (cf_pow10(3.89616f * y - 2.27752f) - 0.0108f) / 0.9892f; }
+__DEVICE__ float cf_dlog_enc(float x) { return x <= 0.0078f ? 6.025f * x + 0.0929f : cf_log10(x * 0.9892f + 0.0108f) * 0.256663f + 0.584555f; }
+// Apple Log (Apple Log profile white paper)
+__DEVICE__ float cf_alog_dec(float p)
+{
+    if (p >= 0.2085553160f) return _exp2f((p - 0.69336945f) / 0.08550479f) - 0.00964052f;
+    if (p >= 0.0f) return _sqrtf(p / 47.28711236f) - 0.05641088f;
+    return -0.05641088f;
+}
+__DEVICE__ float cf_alog_enc(float r)
+{
+    if (r >= 0.01f) return 0.08550479f * _log2f(r + 0.00964052f) + 0.69336945f;
+    if (r >= -0.05641088f) return 47.28711236f * (r + 0.05641088f) * (r + 0.05641088f);
+    return 0.0f;
+}
+
+__DEVICE__ float cf_curve_dec(float v, int s)
+{
+    if (s == CF_IN_DWG)      return cf_di_dec(v);
+    if (s == CF_IN_ACESCCT)  return cf_cct_dec(v);
+    if (s == CF_IN_ACESCG)   return v;
+    if (s == CF_IN_LOGC3)    return cf_logc3_dec(v);
+    if (s == CF_IN_LOGC4)    return cf_logc4_dec(v);
+    if (s == CF_IN_SLOG3C || s == CF_IN_SLOG3) return cf_slog3_dec(v);
+    if (s == CF_IN_VLOG)     return cf_vlog_dec(v);
+    if (s == CF_IN_CLOG3)    return cf_clog3_dec(v);
+    if (s == CF_IN_LOG3G10)  return cf_log3g10_dec(v);
+    if (s == CF_IN_BMDFILM5) return cf_bmd5_dec(v);
+    if (s == CF_IN_FLOG)     return cf_flog_dec(v);
+    if (s == CF_IN_FLOG2)    return cf_flog2_dec(v);
+    if (s == CF_IN_DLOG)     return cf_dlog_dec(v);
+    if (s == CF_IN_APPLELOG) return cf_alog_dec(v);
+    return v;
+}
+
+__DEVICE__ float cf_curve_enc(float x, int s)
+{
+    if (s == CF_IN_DWG)      return cf_di_enc(x);
+    if (s == CF_IN_ACESCCT)  return cf_cct_enc(x);
+    if (s == CF_IN_ACESCG)   return x;
+    if (s == CF_IN_LOGC3)    return cf_logc3_enc(x);
+    if (s == CF_IN_LOGC4)    return cf_logc4_enc(x);
+    if (s == CF_IN_SLOG3C || s == CF_IN_SLOG3) return cf_slog3_enc(x);
+    if (s == CF_IN_VLOG)     return cf_vlog_enc(x);
+    if (s == CF_IN_CLOG3)    return cf_clog3_enc(x);
+    if (s == CF_IN_LOG3G10)  return cf_log3g10_enc(x);
+    if (s == CF_IN_BMDFILM5) return cf_bmd5_enc(x);
+    if (s == CF_IN_FLOG)     return cf_flog_enc(x);
+    if (s == CF_IN_FLOG2)    return cf_flog2_enc(x);
+    if (s == CF_IN_DLOG)     return cf_dlog_enc(x);
+    if (s == CF_IN_APPLELOG) return cf_alog_enc(x);
+    return x;
+}
+
+// ----------------------------------------------------------------------------
+//  GAMUT COMPRESSION  (functional form of the ACES Reference Gamut
+//  Compression, ACES 1.3: power-p curve, distance relative to max(rgb))
+// ----------------------------------------------------------------------------
+__DEVICE__ float cf_compress_dist(float d, float thr, float lim)
+{
+    if (d < thr) return d;
+    float pw = 1.2f;
+    float s  = (lim - thr) / _powf(_powf((1.0f - thr) / (lim - thr), -pw) - 1.0f, 1.0f / pw);
+    float nd = (d - thr) / s;
+    return thr + s * nd / _powf(1.0f + _powf(nd, pw), 1.0f / pw);
+}
+
+__DEVICE__ float3 cf_gamut_compress(float3 c, float3 thr, float3 lim)
+{
+    float ach = cf_max3(c.x, c.y, c.z);
+    float a = _fabs(ach);
+    if (a < 1e-10f) return c;
+    float dx = cf_compress_dist((ach - c.x) / a, thr.x, lim.x);
+    float dy = cf_compress_dist((ach - c.y) / a, thr.y, lim.y);
+    float dz = cf_compress_dist((ach - c.z) / a, thr.z, lim.z);
+    return make_float3(ach - dx * a, ach - dy * a, ach - dz * a);
+}
+
+// ACES RGC with the published defaults, evaluated in AP1 (ACEScg)
+__DEVICE__ float3 cf_aces_rgc(float3 dwg)
+{
+    float3 ap1 = cf_mv(cf_out_matrix(CF_IN_ACESCG), dwg);
+    ap1 = cf_gamut_compress(ap1, make_float3(0.815f, 0.803f, 0.880f), make_float3(1.147f, 1.264f, 1.312f));
+    return cf_mv(cf_in_matrix(CF_IN_ACESCG), ap1);
+}
+
+// ----------------------------------------------------------------------------
+//  TONESCALE  -- Michaelis-Menten "spring" curve with flare-compensating toe
+//  (D. Siragusano; adopted by the ACES 2.0 Output Transform).  Solved in
+//  closed form so that scene 0.18 lands exactly on display grey and the
+//  chosen white point lands exactly on peak luminance.
+// ----------------------------------------------------------------------------
+__DEVICE__ cf_ts cf_ts_make(float peakNits, float contrast, float toe, float whiteStops)
+{
+    cf_ts T;
+    float n    = _fmaxf(peakNits, 100.0f);
+    float g    = 1.15f * _fmaxf(contrast, 0.2f);
+    float t1   = _fmaxf(toe, 0.0005f);
+    float rhit = CF_GREY * _exp2f(whiteStops) * (1.0f + 6.0f * _logf(n / 100.0f) / _logf(100.0f));
+    float m0   = n / 100.0f;
+    float m1   = 0.5f * (m0 + _sqrtf(m0 * (m0 + 4.0f * t1)));
+    float ct   = 0.10013f * (1.0f + _log2f(n / 100.0f) * 0.14f);      // grey: 10 nits SDR, ~15 nits @1000
+    float gip  = 0.5f * (ct + _sqrtf(ct * (ct + 4.0f * t1)));
+    float K    = _powf(m1 / gip, 1.0f / g);
+    float s    = rhit * CF_GREY * (K - 1.0f) / _fmaxf(rhit - K * CF_GREY, 1e-3f);
+    T.m    = m1 * _powf((rhit + s) / rhit, g);
+    T.s    = s;
+    T.g    = g;
+    T.t1   = t1;
+    T.peak = m0;
+    return T;
+}
+
+// the default SDR rendering (100 nits, contrast 1, toe 0.04, white 128 = 0.18 * 2^9.474)
+__DEVICE__ cf_ts cf_ts_default_sdr(void)
+{
+    cf_ts T;
+    T.m = 1.0470942345f; T.s = 0.9188381776f; T.g = 1.15f; T.t1 = 0.04f; T.peak = 1.0f;
+    return T;
+}
+
+__DEVICE__ float cf_ts_apply(float x, cf_ts T)
+{
+    x = _fmaxf(x, 0.0f);
+    float f = T.m * _powf(x / (x + T.s), T.g);
+    return f * f / (f + T.t1);                    // display linear, 1.0 = 100 nits
+}
+
+__DEVICE__ float cf_ts_inverse(float h, cf_ts T)
+{
+    h = _fmaxf(h, 0.0f);
+    float f = 0.5f * (h + _sqrtf(h * (h + 4.0f * T.t1)));
+    float q = _powf(_fminf(f / T.m, 0.9999f), 1.0f / T.g);
+    return T.s * q / (1.0f - q);
+}
+
+// ----------------------------------------------------------------------------
+//  DISPLAY RENDERING TRANSFORM
+//  Per-channel tonescale in a rendering space whose primaries are pushed
+//  outward and slightly rotated from Rec.2020 (the AgX idea): bright,
+//  saturated light travels smoothly to white and the classic per-channel
+//  skews become "film-like" (red -> orange -> white, blue -> sky blue).
+//  "Hue Fidelity" pulls shadow / mid-tone hues back to the scene hue.
+//  exact = 1 (used for Rec.709 video input) skips both gamut compressions and
+//  the hue lock, so that the rendering is exactly invertible.
+// ----------------------------------------------------------------------------
+__DEVICE__ float3 cf_drt(float3 c, cf_ts T, int prim, float hueLock, int exact)
+{
+    float3 r = cf_mv(cf_m(1.0374728079f, 0.0659154279f, -0.1033882359f, 0.0404035184f, 1.0620802769f, -0.1024837953f, -0.0473762387f, -0.1495599192f, 1.1969361579f), c);
+    if (!exact) r = cf_gamut_compress(r, cf_f3(0.90f), make_float3(1.12f, 1.12f, 1.22f));
+    float3 t = make_float3(cf_ts_apply(r.x, T), cf_ts_apply(r.y, T), cf_ts_apply(r.z, T));
+    float3 o = cf_mv(cf_m(1.0926660929f, -0.0877121270f, -0.0049539659f, -0.0785354801f, 1.2192825076f, -0.1407470275f, -0.0412713512f, -0.0051171492f, 1.0463885004f), t);
+
+    if (!exact && hueLock > 0.0f) {
+        float3 sl = cf_dwg_to_oklab(c);
+        float3 dl = cf_2020_to_oklab(o);
+        float cs = _sqrtf(sl.y * sl.y + sl.z * sl.z);
+        float cd = _sqrtf(dl.y * dl.y + dl.z * dl.z);
+        float ln = dl.x / cf_cbrt(T.peak);                       // normalised display lightness
+        float w  = hueLock * (1.0f - cf_smooth(0.55f, 0.95f, ln));
+        if (cs > 1e-5f && cd > 1e-5f && w > 0.0f) {
+            float hs = _atan2f(sl.z, sl.y);
+            float hd = _atan2f(dl.z, dl.y);
+            float hn = hd + w * cf_wrap_pi(hs - hd);
+            dl.y = cd * _cosf(hn);
+            dl.z = cd * _sinf(hn);
+            o = cf_oklab_to_2020(dl);
+        }
+    }
+
+    float3 d = o;
+    float3 lim = make_float3(1.10f, 1.21f, 1.05f);
+    if (prim == CF_PRIM_709) {
+        d = cf_mv(cf_m(1.6604910021f, -0.5876411388f, -0.0728498633f, -0.1245504745f, 1.1328998971f, -0.0083494226f, -0.0181507634f, -0.1005788980f, 1.1187296614f), o);
+        lim = make_float3(1.72f, 1.25f, 1.17f);
+    } else if (prim == CF_PRIM_P3) {
+        d = cf_mv(cf_m(1.3435782526f, -0.2821796705f, -0.0613985821f, -0.0652974528f, 1.0757879158f, -0.0104904631f, 0.0028217873f, -0.0195984945f, 1.0167767073f), o);
+        lim = make_float3(1.44f, 1.24f, 1.07f);
+    }
+    if (!exact) d = cf_gamut_compress(d, cf_f3(0.80f), lim);
+    return make_float3(_fmaxf(d.x, 0.0f), _fmaxf(d.y, 0.0f), _fmaxf(d.z, 0.0f));
+}
+
+// Rec.709 video (BT.1886) -> scene-linear DWG: exact inverse of the default SDR
+// DRT in exact mode.  The Rec.709 -> rendering-space matrix has only positive
+// entries, so every video colour maps to a valid rendering-space colour and
+// video -> inverse -> forward is an identity when no grade is applied.
+__DEVICE__ float3 cf_rec709_inverse(float3 e)
+{
+    float3 d = make_float3(cf_spow(cf_sat01(e.x), 2.4f), cf_spow(cf_sat01(e.y), 2.4f), cf_spow(cf_sat01(e.z), 2.4f));
+    float3 t = cf_mv(cf_m(0.5822951284f, 0.3651979692f, 0.0525069025f, 0.0986919048f, 0.7895057692f, 0.1118023261f, 0.0391141214f, 0.1023764503f, 0.8585094283f), d);
+    cf_ts T = cf_ts_default_sdr();
+    float3 r = make_float3(cf_ts_inverse(t.x, T), cf_ts_inverse(t.y, T), cf_ts_inverse(t.z, T));
+    return cf_mv(cf_m(0.9694198910f, -0.0489635195f, 0.0795436285f, -0.0335808949f, 0.9547353892f, 0.0788455057f, 0.0341748488f, 0.1173583398f, 0.8484668114f), r);
+}
+
+// ----------------------------------------------------------------------------
+//  DISPLAY ENCODINGS  (BT.1886, sRGB IEC 61966-2-1, ST 2084 PQ, BT.2100 HLG)
+// ----------------------------------------------------------------------------
+__DEVICE__ float cf_srgb_oetf(float x) { x = cf_sat01(x); return x <= 0.0031308f ? 12.92f * x : 1.055f * _powf(x, 1.0f / 2.4f) - 0.055f; }
+__DEVICE__ float cf_srgb_eotf(float v) { v = cf_sat01(v); return v <= 0.04045f ? v / 12.92f : _powf((v + 0.055f) / 1.055f, 2.4f); }
+
+__DEVICE__ float cf_pq_oetf(float nits)
+{
+    float y  = cf_sat01(nits / 10000.0f);
+    float ym = _powf(y, 0.1593017578125f);
+    return _powf((0.8359375f + 18.8515625f * ym) / (1.0f + 18.6875f * ym), 78.84375f);
+}
+
+__DEVICE__ float cf_hlg_oetf(float e)
+{
+    e = _fmaxf(e, 0.0f);
+    return e <= 1.0f / 12.0f ? _sqrtf(3.0f * e) : 0.17883277f * _logf(12.0f * e - 0.28466892f) + 0.55991073f;
+}
+
+__DEVICE__ int cf_is_display(int outSpace, int inSpace)
+{
+    return (outSpace >= CF_OUT_709_24 || (outSpace == CF_OUT_SAME && inSpace == CF_IN_REC709)) ? 1 : 0;
+}
+
+__DEVICE__ int cf_display_prim(int o)
+{
+    if (o == CF_OUT_2020_24 || o == CF_OUT_PQ_2020 || o == CF_OUT_HLG_2020) return CF_PRIM_2020;
+    if (o == CF_OUT_P3D65_26 || o == CF_OUT_DISPLAYP3 || o == CF_OUT_PQ_P3D65) return CF_PRIM_P3;
+    return CF_PRIM_709;
+}
+
+__DEVICE__ int cf_is_hdr(int o) { return (o == CF_OUT_PQ_2020 || o == CF_OUT_PQ_P3D65 || o == CF_OUT_HLG_2020) ? 1 : 0; }
+
+// d: display linear in the target primaries, 1.0 = 100 nits
+__DEVICE__ float3 cf_display_encode(float3 d, int o, float peakNits)
+{
+    if (o == CF_OUT_PQ_2020 || o == CF_OUT_PQ_P3D65) {
+        return make_float3(cf_pq_oetf(_fminf(d.x * 100.0f, peakNits)), cf_pq_oetf(_fminf(d.y * 100.0f, peakNits)), cf_pq_oetf(_fminf(d.z * 100.0f, peakNits)));
+    }
+    if (o == CF_OUT_HLG_2020) {
+        float3 f  = make_float3(cf_sat01(d.x * 100.0f / peakNits), cf_sat01(d.y * 100.0f / peakNits), cf_sat01(d.z * 100.0f / peakNits));
+        float gam = 1.2f + 0.42f * cf_log10(peakNits / 1000.0f);    // BT.2100 note 5f
+        float yd  = 0.2627f * f.x + 0.6780f * f.y + 0.0593f * f.z;
+        float k   = yd > 1e-8f ? _powf(yd, (1.0f - gam) / gam) : 0.0f;
+        return make_float3(cf_hlg_oetf(f.x * k), cf_hlg_oetf(f.y * k), cf_hlg_oetf(f.z * k));
+    }
+    float3 c = make_float3(cf_sat01(d.x), cf_sat01(d.y), cf_sat01(d.z));
+    if (o == CF_OUT_SRGB || o == CF_OUT_DISPLAYP3) return make_float3(cf_srgb_oetf(c.x), cf_srgb_oetf(c.y), cf_srgb_oetf(c.z));
+    float gm = 1.0f / 2.4f;
+    if (o == CF_OUT_709_22) gm = 1.0f / 2.2f;
+    if (o == CF_OUT_P3D65_26) gm = 1.0f / 2.6f;
+    return make_float3(cf_spow(c.x, gm), cf_spow(c.y, gm), cf_spow(c.z, gm));
+}
+
+// ----------------------------------------------------------------------------
+//  SCENE <-> ENCODED
+// ----------------------------------------------------------------------------
+__DEVICE__ float3 cf_decode(float3 e, int s)
+{
+    if (s == CF_IN_REC709) return cf_rec709_inverse(e);
+    float3 l = make_float3(cf_curve_dec(e.x, s), cf_curve_dec(e.y, s), cf_curve_dec(e.z, s));
+    if (s == CF_IN_DWG) return l;
+    return cf_mv(cf_in_matrix(s), l);
+}
+
+__DEVICE__ float3 cf_encode_scene(float3 c, int s)
+{
+    if (s == CF_IN_DWG) return make_float3(cf_di_enc(c.x), cf_di_enc(c.y), cf_di_enc(c.z));
+    float3 n = cf_mv(cf_out_matrix(s), c);
+    return make_float3(cf_curve_enc(n.x, s), cf_curve_enc(n.y, s), cf_curve_enc(n.z, s));
+}
+
+// Full output stage: scene log (LMT) or DRT + display encoding
+__DEVICE__ float3 cf_output(float3 c, int outSpace, int inSpace, cf_ts T, float hueLock, float peakNits)
+{
+    if (cf_is_display(outSpace, inSpace)) {
+        int o = (outSpace == CF_OUT_SAME) ? CF_OUT_709_24 : outSpace;
+        float3 d = cf_drt(c, T, cf_display_prim(o), hueLock, inSpace == CF_IN_REC709 ? 1 : 0);
+        return cf_display_encode(d, o, peakNits);
+    }
+    if (outSpace == CF_OUT_DWG)     return cf_encode_scene(c, CF_IN_DWG);
+    if (outSpace == CF_OUT_ACESCCT) return cf_encode_scene(c, CF_IN_ACESCCT);
+    return cf_encode_scene(c, inSpace);
+}
+
+// Monitoring colours (false colour, glow mask) are defined as Rec.709 video
+// values.  For any other output they are re-rendered so that they look the
+// same on every display and in LMT mode (where the project's own output
+// transform renders them): video -> scene light (exact inverse) -> output.
+__DEVICE__ float3 cf_monitor_out(float3 v, int outSpace, int inSpace, float peakNits)
+{
+    int o = (outSpace == CF_OUT_SAME && inSpace == CF_IN_REC709) ? CF_OUT_709_24 : outSpace;
+    if (o == CF_OUT_709_24) return v;
+    float3 s = cf_rec709_inverse(v);
+    if (!cf_is_display(outSpace, inSpace)) return cf_output(s, outSpace, inSpace, cf_ts_default_sdr(), 0.0f, peakNits);
+    cf_ts T = cf_is_hdr(o) ? cf_ts_make(peakNits, 1.0f, 0.04f, CF_WHITE_DEF) : cf_ts_default_sdr();
+    return cf_display_encode(cf_drt(s, T, cf_display_prim(o), 0.0f, 1), o, peakNits);
+}
+
+// ----------------------------------------------------------------------------
+//  WHITE BALANCE -- von Kries adaptation in CAT02 space between two points of
+//  the Planckian locus (Krystek 1985 rational approximation, CIE 1960 uv).
+//  Temperature moves along the locus in mired; Tint moves perpendicular (Duv).
+// ----------------------------------------------------------------------------
+__DEVICE__ float cf_planck_u(float T) { return (0.860117757f + 1.54118254e-4f * T + 1.28641212e-7f * T * T) / (1.0f + 8.42420235e-4f * T + 7.08145163e-7f * T * T); }
+__DEVICE__ float cf_planck_v(float T) { return (0.317398726f + 4.22806245e-5f * T + 4.20481691e-8f * T * T) / (1.0f - 2.89741816e-5f * T + 1.61456053e-7f * T * T); }
+
+__DEVICE__ float3 cf_uv_to_lms(float u, float v)
+{
+    float den = 2.0f * u - 8.0f * v + 4.0f;
+    float x = 3.0f * u / den;
+    float y = 2.0f * v / den;
+    float3 xyz = make_float3(x / y, 1.0f, (1.0f - x - y) / y);
+    return cf_mv(cf_m(0.7328f, 0.4296f, -0.1624f, -0.7036f, 1.6975f, 0.0061f, 0.0030f, 0.0136f, 0.9834f), xyz);
+}
+
+__DEVICE__ float3 cf_white_balance(float3 c, float temp, float tint)
+{
+    if (_fabs(temp) < 1e-5f && _fabs(tint) < 1e-5f) return c;
+    float mired = cf_clamp(153.7515375f - temp * 100.0f, 40.0f, 600.0f);   // 1e6/6504 K
+    float T  = 1.0e6f / mired;
+    float us = cf_planck_u(T), vs = cf_planck_v(T);
+    float du = cf_planck_u(T * 1.01f) - us, dv = cf_planck_v(T * 1.01f) - vs;
+    float ln = _sqrtf(du * du + dv * dv) + 1e-12f;
+    us += tint * 0.02f * (dv / ln);          // +Duv (green side) source -> magenta image
+    vs += tint * 0.02f * (-du / ln);
+    float3 ls = cf_uv_to_lms(us, vs);
+    float3 ld = cf_uv_to_lms(cf_planck_u(6504.0f), cf_planck_v(6504.0f));
+    float3 lms = cf_mv(cf_m(0.6472489783f, 0.5067286478f, -0.2047465015f, -0.0282454166f, 1.3774710220f, -0.3138231434f, -0.0914902496f, -0.1232785444f, 1.3021995539f), c);
+    lms = make_float3(lms.x * ld.x / ls.x, lms.y * ld.y / ls.y, lms.z * ld.z / ls.z);
+    return cf_mv(cf_m(1.5359803511f, -0.5554046005f, 0.1076546104f, 0.0573177921f, 0.7212451171f, 0.1828283741f, 0.1133415222f, 0.0292581445f, 0.7928033456f), lms);
+}
+
+// ----------------------------------------------------------------------------
+//  FILM LOOK PRESETS
+//  Hue anchors are the Oklab hues of the Rec.709 primaries / secondaries:
+//  R 29.23, Y 109.77, G 142.50, C 194.77, B 264.05, M 328.36 degrees.
+// ----------------------------------------------------------------------------
+__DEVICE__ cf_look cf_look_get(int id)
+{
+    cf_look L;
+    L.sat = 1.0f; L.density = 0.0f; L.contrast = 1.0f; L.fade = 0.0f;
+    L.warm = 0.0f; L.exposure = 0.0f; L.mono = 0.0f; L.tealOrange = 0.0f;
+    L.hr0 = 0.0f; L.hr1 = 0.0f; L.hr2 = 0.0f; L.hr3 = 0.0f; L.hr4 = 0.0f; L.hr5 = 0.0f;
+    L.cm0 = 1.0f; L.cm1 = 1.0f; L.cm2 = 1.0f; L.cm3 = 1.0f; L.cm4 = 1.0f; L.cm5 = 1.0f;
+    float shH = 0.0f, shA = 0.0f, hiH = 0.0f, hiA = 0.0f;
+
+    if (id == CF_LOOK_CLASSIC) {            // warm print film: dense colour, cool shadows, warm highlights
+        L.sat = 1.04f; L.density = 0.30f; L.contrast = 1.06f; L.warm = 0.05f; L.tealOrange = 0.10f;
+        shH = 205.0f; shA = 0.10f; hiH = 75.0f; hiA = 0.12f;
+        L.hr0 = 5.0f; L.hr1 = -4.0f; L.hr2 = -8.0f; L.hr3 = 4.0f; L.hr4 = -8.0f; L.hr5 = -5.0f;
+        L.cm0 = 1.08f; L.cm1 = 0.96f; L.cm2 = 0.86f; L.cm3 = 0.92f; L.cm4 = 0.95f; L.cm5 = 0.90f;
+    } else if (id == CF_LOOK_BLOCKBUSTER) { // teal & orange
+        L.sat = 1.08f; L.density = 0.25f; L.contrast = 1.10f; L.warm = 0.03f; L.tealOrange = 0.55f;
+        shH = 225.0f; shA = 0.22f; hiH = 60.0f; hiA = 0.14f;
+        L.hr0 = 3.0f; L.hr1 = -4.0f; L.hr2 = 6.0f; L.hr3 = 4.0f; L.hr4 = -6.0f; L.hr5 = 0.0f;
+        L.cm0 = 1.05f; L.cm1 = 0.95f; L.cm2 = 0.80f; L.cm3 = 1.05f; L.cm4 = 0.95f; L.cm5 = 0.85f;
+    } else if (id == CF_LOOK_FUJI) {        // cooler print: teal greens, magenta-leaning reds
+        L.sat = 0.96f; L.density = 0.18f; L.contrast = 1.0f; L.warm = -0.04f;
+        shH = 165.0f; shA = 0.10f; hiH = 95.0f; hiA = 0.05f;
+        L.hr0 = -3.0f; L.hr1 = 3.0f; L.hr2 = 10.0f; L.hr3 = 2.0f; L.hr4 = 3.0f; L.hr5 = 2.0f;
+        L.cm0 = 0.98f; L.cm1 = 0.92f; L.cm2 = 0.95f; L.cm3 = 1.05f; L.cm4 = 1.0f; L.cm5 = 0.95f;
+    } else if (id == CF_LOOK_BLEACH) {      // bleach bypass: silver retained, low colour, high contrast
+        L.sat = 0.50f; L.contrast = 1.30f;
+        shH = 210.0f; shA = 0.04f; hiH = 80.0f; hiA = 0.04f;
+    } else if (id == CF_LOOK_VINTAGE) {     // faded 70s print: lifted blacks, yellowed highlights
+        L.sat = 0.82f; L.density = 0.15f; L.contrast = 0.90f; L.fade = 0.35f; L.warm = 0.18f;
+        shH = 330.0f; shA = 0.10f; hiH = 75.0f; hiA = 0.18f;
+        L.hr0 = 2.0f; L.hr2 = -12.0f; L.hr4 = 8.0f;
+        L.cm1 = 1.05f; L.cm2 = 0.80f; L.cm4 = 0.85f;
+    } else if (id == CF_LOOK_NOIR) {        // desaturated green-cyan thriller
+        L.sat = 0.72f; L.density = 0.20f; L.contrast = 1.12f; L.warm = -0.06f;
+        shH = 175.0f; shA = 0.18f; hiH = 100.0f; hiA = 0.10f;
+        L.hr0 = 6.0f; L.hr2 = 6.0f; L.hr4 = -10.0f;
+        L.cm0 = 0.90f; L.cm1 = 0.90f; L.cm2 = 0.85f; L.cm3 = 0.95f; L.cm4 = 0.80f; L.cm5 = 0.70f;
+    } else if (id == CF_LOOK_GOLDEN) {      // warm golden hour
+        L.sat = 1.12f; L.density = 0.15f; L.contrast = 0.96f; L.warm = 0.25f;
+        shH = 30.0f; shA = 0.05f; hiH = 65.0f; hiA = 0.18f;
+        L.hr0 = 4.0f; L.hr1 = -3.0f; L.hr2 = -10.0f; L.hr4 = -4.0f;
+        L.cm0 = 1.10f; L.cm1 = 1.10f; L.cm2 = 0.90f; L.cm3 = 0.90f; L.cm4 = 0.95f;
+    } else if (id == CF_LOOK_NIGHT) {       // day for night: under-exposed, blue, desaturated
+        L.exposure = -2.0f; L.sat = 0.40f; L.contrast = 1.15f; L.warm = -0.90f;
+        shH = 240.0f; shA = 0.45f; hiH = 225.0f; hiA = 0.30f;
+    } else if (id == CF_LOOK_MONO) {        // panchromatic black & white
+        L.mono = 1.0f; L.contrast = 1.15f;
+    }
+    L.shA = shA * 0.10f * _cosf(shH * CF_DEG2RAD);
+    L.shB = shA * 0.10f * _sinf(shH * CF_DEG2RAD);
+    L.hiA = hiA * 0.10f * _cosf(hiH * CF_DEG2RAD);
+    L.hiB = hiA * 0.10f * _sinf(hiH * CF_DEG2RAD);
+    return L;
+}
+
+// interpolate the preset away from neutral by "Look Strength"
+__DEVICE__ cf_look cf_look_scaled(int id, float k)
+{
+    cf_look L = cf_look_get(id);
+    L.sat = 1.0f + (L.sat - 1.0f) * k;
+    L.contrast = 1.0f + (L.contrast - 1.0f) * k;
+    L.density *= k; L.fade *= k; L.warm *= k; L.exposure *= k;
+    L.mono = cf_sat01(L.mono * k); L.tealOrange *= k;
+    L.shA *= k; L.shB *= k; L.hiA *= k; L.hiB *= k;
+    L.hr0 *= k; L.hr1 *= k; L.hr2 *= k; L.hr3 *= k; L.hr4 *= k; L.hr5 *= k;
+    L.cm0 = 1.0f + (L.cm0 - 1.0f) * k; L.cm1 = 1.0f + (L.cm1 - 1.0f) * k; L.cm2 = 1.0f + (L.cm2 - 1.0f) * k;
+    L.cm3 = 1.0f + (L.cm3 - 1.0f) * k; L.cm4 = 1.0f + (L.cm4 - 1.0f) * k; L.cm5 = 1.0f + (L.cm5 - 1.0f) * k;
+    return L;
+}
+
+// smooth (C1) interpolation of six per-hue values around the hue circle
+__DEVICE__ float cf_hue_interp(float h, float v0, float v1, float v2, float v3, float v4, float v5)
+{
+    float a0 = 29.23f, a1 = 109.77f, a2 = 142.50f, a3 = 194.77f, a4 = 264.05f, a5 = 328.36f;
+    if (h < a0) h += 360.0f;
+    float lo = a5, hi = a0 + 360.0f, vl = v5, vh = v0;
+    if (h < a1)      { lo = a0; hi = a1; vl = v0; vh = v1; }
+    else if (h < a2) { lo = a1; hi = a2; vl = v1; vh = v2; }
+    else if (h < a3) { lo = a2; hi = a3; vl = v2; vh = v3; }
+    else if (h < a4) { lo = a3; hi = a4; vl = v3; vh = v4; }
+    else if (h < a5) { lo = a4; hi = a5; vl = v4; vh = v5; }
+    float t = cf_sat01((h - lo) / (hi - lo));
+    t = t * t * (3.0f - 2.0f * t);
+    return vl + (vh - vl) * t;
+}
+
+// skin-tone likelihood from Oklab hue (deg) and relative chroma C/L
+__DEVICE__ float cf_skin_weight(float hdeg, float rel)
+{
+    float d = hdeg - 45.0f;
+    if (d > 180.0f) d -= 360.0f;
+    if (d < -180.0f) d += 360.0f;
+    float wh = _expf(-(d * d) / (22.0f * 22.0f));
+    float wc = cf_smooth(0.015f, 0.05f, rel) * (1.0f - cf_smooth(0.20f, 0.32f, rel));
+    return wh * wc;
+}
+
+// ----------------------------------------------------------------------------
+//  COLOUR ENGINE (Oklab, exposure-invariant: every operation works on hue,
+//  C/L or log-luminance, so the look does not change with exposure)
+// ----------------------------------------------------------------------------
+__DEVICE__ float3 cf_color_engine(float3 c, cf_params P, cf_look L)
+{
+    float lookAct = _fabs(L.sat - 1.0f) + L.density + L.mono + L.tealOrange + _fabs(L.shA) + _fabs(L.shB)
+                  + _fabs(L.hiA) + _fabs(L.hiB) + _fabs(L.hr0) + _fabs(L.hr1) + _fabs(L.hr2) + _fabs(L.hr3)
+                  + _fabs(L.hr4) + _fabs(L.hr5) + _fabs(L.cm0 - 1.0f) + _fabs(L.cm1 - 1.0f) + _fabs(L.cm2 - 1.0f)
+                  + _fabs(L.cm3 - 1.0f) + _fabs(L.cm4 - 1.0f) + _fabs(L.cm5 - 1.0f);
+    float userAct = _fabs(P.sat - 1.0f) + _fabs(P.vib) + P.density + P.shAmt + P.hiAmt + P.tealOrange;
+    if (lookAct + userAct < 1e-6f) return c;
+
+    float3 lab = cf_dwg_to_oklab(c);
+    float Lk = lab.x;
+    if (Lk < 1e-4f) return c;
+
+    float A = lab.y, B = lab.z;
+    float C = _sqrtf(A * A + B * B);
+    float h = _atan2f(B, A);
+    float hdeg = h * CF_RAD2DEG;
+    if (hdeg < 0.0f) hdeg += 360.0f;
+    float rel = C / Lk;
+    float wSkin = cf_skin_weight(hdeg, rel) * P.skin;
+
+    // 1. film look: per-hue rotation and chroma (skin protected)
+    float rot = cf_hue_interp(hdeg, L.hr0, L.hr1, L.hr2, L.hr3, L.hr4, L.hr5) * (1.0f - wSkin);
+    float cm  = cf_hue_interp(hdeg, L.cm0, L.cm1, L.cm2, L.cm3, L.cm4, L.cm5);
+    h += rot * CF_DEG2RAD;
+    C *= cf_lerp(cm, 1.0f, wSkin);
+
+    // 2. teal & orange: smooth two-attractor hue compression (orange 52, teal 232 deg)
+    float to = cf_sat01(P.tealOrange + L.tealOrange);
+    if (to > 0.0f) {
+        float d = h - 52.0f * CF_DEG2RAD;
+        h -= 0.40f * to * (1.0f - 0.6f * wSkin) * _sinf(2.0f * d);
+        C *= 1.0f + 0.12f * to;
+    }
+
+    // 3. saturation, vibrance (boosts muted colours more, spares skin), monochrome
+    float vib = P.vib * (1.0f - cf_smooth(0.0f, 0.25f, rel)) * (1.0f - 0.5f * wSkin);
+    C *= _fmaxf(P.sat * L.sat * (1.0f + vib), 0.0f) * (1.0f - L.mono);
+    A = C * _cosf(h);
+    B = C * _sinf(h);
+
+    // 4. split toning by scene luminance zones (vectors scale with L)
+    float s  = _log2f(_fmaxf(cf_luma(c), 1e-6f) / CF_GREY) - 2.0f * P.tintBal;
+    float wS = cf_smooth(1.0f, -3.0f, s);
+    float wH = cf_smooth(-1.0f, 3.0f, s);
+    float kS = P.shAmt * 0.10f, kH = P.hiAmt * 0.10f;
+    float tSa = kS * _cosf(P.shHue * CF_DEG2RAD) + L.shA, tSb = kS * _sinf(P.shHue * CF_DEG2RAD) + L.shB;
+    float tHa = kH * _cosf(P.hiHue * CF_DEG2RAD) + L.hiA, tHb = kH * _sinf(P.hiHue * CF_DEG2RAD) + L.hiB;
+    float ks = 1.0f - 0.7f * wSkin;
+    A += Lk * ks * (wS * tSa + wH * tHa);
+    B += Lk * ks * (wS * tSb + wH * tHb);
+
+    // 5. subtractive dye density: saturated colours print darker (exposure x f)
+    float relN = _sqrtf(A * A + B * B) / Lk;
+    float dens = cf_sat01(P.density + L.density);
+    float f = 1.0f - dens * 0.40f * cf_smooth(0.0f, 0.40f, relN);
+    float k = cf_cbrt(f);
+    // applied as a difference: float32 cancellation in the Oklab round trip
+    // cannot leak into colours the engine did not change
+    float3 dlt = cf_add(cf_oklab_to_dwg(make_float3(Lk * k, A * k, B * k)), cf_scale(cf_oklab_to_dwg(lab), -1.0f));
+    return cf_add(c, dlt);
+}
+
+// ----------------------------------------------------------------------------
+//  LOG CONTRAST about 18% grey in the DaVinci Intermediate domain.  Above grey
+//  it is a straight log slope; below grey a power curve keeps black anchored at
+//  black (no negative values, no crushed noise floor for contrast > 1).
+// ----------------------------------------------------------------------------
+__DEVICE__ float cf_contrast(float x, float con)
+{
+    float t = cf_di_enc(x);
+    if (t <= 0.0f) return x;
+    float u = t < CF_DI_GREY ? CF_DI_GREY * _powf(t / CF_DI_GREY, con) : CF_DI_GREY + (t - CF_DI_GREY) * con;
+    return cf_di_dec(u);
+}
+
+// ----------------------------------------------------------------------------
+//  LENS: vignette (cos^4-type natural fall-off) and texture fetches
+// ----------------------------------------------------------------------------
+__DEVICE__ float cf_vignette(float x, float y, int W, int H, float amt, float size, float rnd)
+{
+    if (_fabs(amt) < 1e-5f) return 1.0f;
+    float hx = 0.5f * (float)W, hy = 0.5f * (float)H;
+    float hd = _sqrtf(hx * hx + hy * hy);
+    float ax = cf_lerp(hx, hd, rnd), ay = cf_lerp(hy, hd, rnd);
+    float dx = (x + 0.5f - hx) / ax, dy = (y + 0.5f - hy) / ay;
+    float r2 = (dx * dx + dy * dy) / (size * size);
+    float fall = 1.0f / ((1.0f + r2) * (1.0f + r2));
+    return _fmaxf(1.0f + amt * (fall - 1.0f), 0.0f);
+}
+
+__DEVICE__ float3 cf_fetch(__TEXTURE__ tr, __TEXTURE__ tg, __TEXTURE__ tb, int x, int y, int W, int H)
+{
+    x = cf_iclamp(x, 0, W - 1);
+    y = cf_iclamp(y, 0, H - 1);
+    return make_float3(_tex2D(tr, x, y), _tex2D(tg, x, y), _tex2D(tb, x, y));
+}
+
+__DEVICE__ float cf_bilinear(__TEXTURE__ t, float fx, float fy, int W, int H)
+{
+    fx = cf_clamp(fx, 0.0f, (float)(W - 1));
+    fy = cf_clamp(fy, 0.0f, (float)(H - 1));
+    int ix0 = (int)fx, iy0 = (int)fy;
+    int ix1 = cf_iclamp(ix0 + 1, 0, W - 1), iy1 = cf_iclamp(iy0 + 1, 0, H - 1);
+    float tx = fx - (float)ix0, ty = fy - (float)iy0;
+    float a = _tex2D(t, ix0, iy0), b = _tex2D(t, ix1, iy0);
+    float c = _tex2D(t, ix0, iy1), d = _tex2D(t, ix1, iy1);
+    return cf_lerp(cf_lerp(a, b, tx), cf_lerp(c, d, tx), ty);
+}
+
+// lateral chromatic aberration: red and blue scaled in opposite directions
+// about the frame centre (green is the reference channel)
+__DEVICE__ float3 cf_fetch_ca(__TEXTURE__ tr, __TEXTURE__ tg, __TEXTURE__ tb, int x, int y, int W, int H, float caPx)
+{
+    float cx = 0.5f * (float)(W - 1), cy = 0.5f * (float)(H - 1);
+    float k = caPx / _sqrtf(cx * cx + cy * cy);
+    float ox = ((float)x - cx) * k, oy = ((float)y - cy) * k;
+    return make_float3(cf_bilinear(tr, (float)x + ox, (float)y + oy, W, H),
+                       _tex2D(tg, cf_iclamp(x, 0, W - 1), cf_iclamp(y, 0, H - 1)),
+                       cf_bilinear(tb, (float)x - ox, (float)y - oy, W, H));
+}
+
+// ----------------------------------------------------------------------------
+//  HALATION & BLOOM -- light above a soft threshold, gathered over a disc.
+//  The samples are importance-sampled from the kernel itself (every sample
+//  has the same weight, which minimises noise) along a golden-angle spiral
+//  that is rotated per pixel by a hash (white noise has no visible pattern);
+//  the hash changes every frame with the grain, so the residual sampling
+//  noise moves like grain instead of sitting on the screen.
+//  Bloom uses twice the samples of the quality setting (larger radius).
+//  Halation: light reflected by the film base re-exposes the red layer:
+//  sharp core + long tail, w(q) = 1 / (1 + (q/0.3)^2)^2.
+//  Bloom: lens / diffusion-filter glow, Gaussian with sigma = radius / 3.
+//  Both kernels fall smoothly to ~0 at the radius, so no edge is visible.
+// ----------------------------------------------------------------------------
+__DEVICE__ float3 cf_glow(__TEXTURE__ tr, __TEXTURE__ tg, __TEXTURE__ tb, int x, int y, int W, int H,
+                          cf_params P, float expo, float radius, float thrStops, int n, int halation, unsigned int seed)
+{
+    float T = CF_GREY * _exp2f(thrStops);
+    float3 acc = cf_f3(0.0f);
+    unsigned int hp = cf_hash3(x, y, seed ^ (halation ? 0x5bd1e995U : 0x27d4eb2fU));
+    float rot = cf_u01(hp) * CF_TWO_PI;
+    float jr  = cf_u01(cf_hash(hp));
+    float hc  = 1.0f - 1.0f / (1.0f + 1.0f / (0.3f * 0.3f));     // halation CDF normaliser
+    float be  = 1.0f - _expf(-4.5f);                               // bloom CDF normaliser
+    radius = _fmaxf(radius, 1.0f);
+    for (int i = 0; i < n; i++) {
+        float u  = ((float)i + jr) / (float)n;
+        float q  = halation ? 0.3f * _sqrtf(_fmaxf(1.0f / (1.0f - u * hc) - 1.0f, 0.0f))
+                            : _sqrtf(-_logf(1.0f - u * be) / 4.5f);
+        float r  = radius * q;
+        float th = (float)i * 2.39996323f + rot;
+        int sx = cf_ifloor((float)x + r * _cosf(th) + 0.5f);
+        int sy = cf_ifloor((float)y + r * _sinf(th) + 0.5f);
+        float3 s = cf_decode(cf_clean3(cf_fetch(tr, tg, tb, sx, sy, W, H), 65504.0f), P.inSpace);
+        s = cf_scale(s, expo * cf_vignette((float)sx, (float)sy, W, H, P.vigAmt, P.vigSize, P.vigRound));
+        float Y  = cf_luma(s);
+        float ex = Y - T;
+        if (ex > 0.0f) {
+            float part = (ex * ex / (ex + 0.5f * T)) / _fmaxf(Y, 1e-6f);
+            acc = cf_add(acc, cf_scale(s, part));
+        }
+    }
+    return cf_scale(acc, 1.0f / (float)n);
+}
+
+// ----------------------------------------------------------------------------
+//  FILM GRAIN -- band-limited Gaussian grain: white noise on a lattice
+//  smoothed by a cubic B-spline (variance renormalised per pixel, so there
+//  is no grid pattern), applied as a density (log-exposure) modulation.
+// ----------------------------------------------------------------------------
+__DEVICE__ float cf_noise(float gx, float gy, unsigned int seed)
+{
+    int ix = cf_ifloor(gx), iy = cf_ifloor(gy);
+    float fx = gx - (float)ix, fy = gy - (float)iy;
+    float wx[4], wy[4];
+    wx[0] = (1.0f - fx) * (1.0f - fx) * (1.0f - fx) / 6.0f;
+    wx[1] = (3.0f * fx * fx * fx - 6.0f * fx * fx + 4.0f) / 6.0f;
+    wx[2] = (-3.0f * fx * fx * fx + 3.0f * fx * fx + 3.0f * fx + 1.0f) / 6.0f;
+    wx[3] = fx * fx * fx / 6.0f;
+    wy[0] = (1.0f - fy) * (1.0f - fy) * (1.0f - fy) / 6.0f;
+    wy[1] = (3.0f * fy * fy * fy - 6.0f * fy * fy + 4.0f) / 6.0f;
+    wy[2] = (-3.0f * fy * fy * fy + 3.0f * fy * fy + 3.0f * fy + 1.0f) / 6.0f;
+    wy[3] = fy * fy * fy / 6.0f;
+    float sum = 0.0f, sx2 = 0.0f, sy2 = 0.0f;
+    for (int j = 0; j < 4; j++) {
+        sy2 += wy[j] * wy[j];
+        sx2 += wx[j] * wx[j];
+        for (int i = 0; i < 4; i++) {
+            float u = cf_u01(cf_hash3(ix - 1 + i, iy - 1 + j, seed)) - 0.5f;
+            sum += wx[i] * wy[j] * u;
+        }
+    }
+    return sum * 3.46410162f / _sqrtf(sx2 * sy2);      // unit variance (uniform var = 1/12)
+}
+
+// a frame-dependent seed read from the image itself (DCTL exposes no frame
+// number): any change of the picture -- sensor noise, motion -- re-rolls grain
+__DEVICE__ unsigned int cf_frame_seed(__TEXTURE__ tr, __TEXTURE__ tg, __TEXTURE__ tb, int W, int H)
+{
+    unsigned int h = 0x811C9DC5U;
+    for (int i = 0; i < 16; i++) {
+        int sx = cf_iclamp((int)((float)W * (0.05f + 0.9f * cf_fract((float)i * 0.61803399f))), 0, W - 1);
+        int sy = cf_iclamp((int)((float)H * (0.05f + 0.9f * cf_fract((float)i * 0.38196601f + 0.5f))), 0, H - 1);
+        float v = (i % 3 == 0) ? _tex2D(tr, sx, sy) : ((i % 3 == 1) ? _tex2D(tg, sx, sy) : _tex2D(tb, sx, sy));
+        v = cf_clean(v, 1000.0f);
+        h = cf_hash(h ^ (unsigned int)(int)(v * 1048576.0f));
+    }
+    return h;
+}
+
+__DEVICE__ float3 cf_grain(float3 c, cf_params P, int x, int y, int H, unsigned int seed)
+{
+    float tsize = 1.0f, tamp = 1.0f;
+    if (P.grainType == 0) { tsize = 0.75f; tamp = 0.60f; }      // fine 35mm (50D-like)
+    if (P.grainType == 2) { tsize = 1.50f; tamp = 1.55f; }      // 16mm (500T-like)
+    if (P.grainType == 3) { tsize = 2.30f; tamp = 2.30f; }      // Super 8
+    float sizePx = _fmaxf(P.grainSize * tsize * (float)H / 1080.0f, 0.35f);
+    float gx = ((float)x + 0.5f) / sizePx + 17.0f;
+    float gy = ((float)y + 0.5f) / sizePx + 29.0f;
+    float nr = cf_noise(gx, gy, cf_hash(seed + 0x68E31DA4U));
+    float ng = cf_noise(gx, gy, cf_hash(seed + 0xB5297A4DU));
+    float nb = cf_noise(gx, gy, cf_hash(seed + 0x1B56C4E9U));
+    float nm = (nr + ng + nb) * 0.57735027f;
+    float cg = P.grainColor;
+    float nrm = 1.0f / _sqrtf((1.0f - cg) * (1.0f - cg) + cg * cg + 2.0f * cg * (1.0f - cg) * 0.57735027f);
+    float s = cf_clamp(_log2f(_fmaxf(cf_luma(c), 1e-6f) / CF_GREY), -8.0f, 8.0f);
+    float amp = P.grainAmt * 0.12f * tamp * (0.45f + 0.55f * _expf(-s * s / 18.0f)) * nrm;
+    return make_float3(c.x * _exp2f(amp * ((1.0f - cg) * nm + cg * nr)),
+                       c.y * _exp2f(amp * ((1.0f - cg) * nm + cg * ng)),
+                       c.z * _exp2f(amp * ((1.0f - cg) * nm + cg * nb)));
+}
+
+// ----------------------------------------------------------------------------
+//  MONITORING TOOLS
+// ----------------------------------------------------------------------------
+// false colour by scene stops relative to 18% grey (display-encoded colours)
+__DEVICE__ float3 cf_false_color(float s, float grey)
+{
+    if (s < -6.5f) return make_float3(0.45f, 0.10f, 0.65f);   // crushed
+    if (s < -4.5f) return make_float3(0.10f, 0.25f, 0.85f);   // deep shadow
+    if (s < -2.5f) return make_float3(0.15f, 0.55f, 0.75f);   // shadow detail
+    if (s < -0.5f) return cf_f3(grey);
+    if (s <  0.5f) return make_float3(0.20f, 0.75f, 0.25f);   // 18% grey +-0.5 stop
+    if (s <  1.0f) return cf_f3(grey);
+    if (s <  2.0f) return make_float3(0.95f, 0.55f, 0.70f);   // skin key (+1 stop)
+    if (s <  4.0f) return cf_f3(grey);
+    if (s <  5.5f) return make_float3(0.95f, 0.90f, 0.15f);   // bright
+    if (s <  6.5f) return make_float3(1.00f, 0.55f, 0.05f);   // near clip
+    return make_float3(0.95f, 0.10f, 0.10f);                   // clipping risk
+}
+
+__DEVICE__ float cf_aspect_target(int a)
+{
+    if (a == 1) return 2.39f;
+    if (a == 2) return 2.35f;
+    if (a == 3) return 2.20f;
+    if (a == 4) return 2.00f;
+    if (a == 5) return 1.85f;
+    if (a == 6) return 1.66f;
+    if (a == 7) return 1.33333f;
+    return 0.0f;
+}
+
+__DEVICE__ int cf_in_matte(int x, int y, int W, int H, int a)
+{
+    float tgt = cf_aspect_target(a);
+    if (tgt <= 0.0f) return 0;
+    float img = (float)W / (float)H;
+    float px = (float)x + 0.5f, py = (float)y + 0.5f;
+    if (img > tgt) {
+        float w = (float)H * tgt, mx0 = 0.5f * ((float)W - w);
+        return (px < mx0 || px > mx0 + w) ? 1 : 0;
+    }
+    float h = (float)W / tgt, my0 = 0.5f * ((float)H - h);
+    return (py < my0 || py > my0 + h) ? 1 : 0;
+}
+
+// ----------------------------------------------------------------------------
+//  RENDER ONE PIXEL
+// ----------------------------------------------------------------------------
+__DEVICE__ float3 cf_render(cf_params P, __TEXTURE__ tr, __TEXTURE__ tg, __TEXTURE__ tb, int x, int y, int W, int H, int before)
+{
+    int disp   = cf_is_display(P.outSpace, P.inSpace);
+    int outEnc = (P.outSpace == CF_OUT_SAME && P.inSpace == CF_IN_REC709) ? CF_OUT_709_24 : P.outSpace;
+    float hueLock = (P.inSpace == CF_IN_REC709) ? 0.0f : P.drtHueLock;
+    cf_ts T = before ? cf_ts_make(P.drtPeak, 1.0f, 0.04f, CF_WHITE_DEF)
+                     : cf_ts_make(P.drtPeak, P.drtContrast, P.drtToe, P.drtWhite);
+    if (before) hueLock = (P.inSpace == CF_IN_REC709) ? 0.0f : 0.6f;
+    if (!cf_is_hdr(outEnc)) T = before ? cf_ts_make(100.0f, 1.0f, 0.04f, CF_WHITE_DEF)
+                                       : cf_ts_make(100.0f, P.drtContrast, P.drtToe, P.drtWhite);
+
+    // ---- 1. input (+ lateral chromatic aberration)
+    float3 e;
+    float scale = (float)H / 1080.0f;
+    if (!before && P.ca > 0.001f) e = cf_fetch_ca(tr, tg, tb, x, y, W, H, P.ca * scale);
+    else                          e = cf_fetch(tr, tg, tb, x, y, W, H);
+    float3 c = cf_decode(cf_clean3(e, 65504.0f), P.inSpace);
+    if (P.rgc && P.inSpace != CF_IN_REC709) c = cf_aces_rgc(c);
+
+    float glowMask = 0.0f;
+    float fcLuma = cf_luma(c);              // exposure for false colour (before grain)
+    if (!before) {
+        cf_look L = cf_look_scaled(P.look, P.lookStrength);
+
+        // ---- 2. lens + exposure + white balance
+        float expo = _exp2f(P.exposure + L.exposure);
+        c = cf_scale(c, expo * cf_vignette((float)x, (float)y, W, H, P.vigAmt, P.vigSize, P.vigRound));
+        float wbT = cf_clamp(P.temp + L.warm, -1.5f, 1.5f);
+        c = cf_white_balance(c, wbT, P.tint);
+
+        // one random seed per frame (grain and glow sampling noise)
+        unsigned int seed = cf_hash((unsigned int)(int)P.grainSeed + 0x9E3779B9U);
+        if (P.grainAnim && (P.grainAmt > 0.0f || P.halAmt > 0.0f || P.bloomAmt > 0.0f))
+            seed ^= cf_frame_seed(tr, tg, tb, W, H);
+
+        // ---- 3. halation & bloom (light, before the film's tone response)
+        int nq = P.glowQ == 0 ? 16 : (P.glowQ == 1 ? 32 : (P.glowQ == 2 ? 64 : 128));
+        if (P.halAmt > 0.0f) {
+            float3 g = cf_white_balance(cf_glow(tr, tg, tb, x, y, W, H, P, expo, P.halRadius * scale, P.halThresh, nq, 1, seed), wbT, P.tint);
+            float3 g709 = cf_mv(cf_m(1.8986148993f, -0.7921761834f, -0.1064387159f, -0.1689487865f, 1.4889757541f, -0.3200269676f, -0.1215391606f, -0.3156758531f, 1.4372150137f), g);
+            float src = _fmaxf(0.85f * g709.x + 0.15f * g709.y, 0.0f);
+            float3 hc709 = make_float3(1.0f, 0.07f + 0.38f * P.halWarm, 0.015f + 0.04f * P.halWarm);
+            float3 hc = cf_mv(cf_m(0.5627674560f, 0.3235165887f, 0.1137159553f, 0.0777546353f, 0.7495773462f, 0.1726680186f, 0.0646691999f, 0.1919986920f, 0.7433321080f), hc709);
+            c = cf_add(c, cf_scale(hc, src * P.halAmt * 0.6f));
+            glowMask += src;
+        }
+        if (P.bloomAmt > 0.0f) {
+            float3 g = cf_white_balance(cf_glow(tr, tg, tb, x, y, W, H, P, expo, P.bloomRadius * scale, P.bloomThresh, 2 * nq, 0, seed), wbT, P.tint);
+            c = cf_add(c, cf_scale(g, P.bloomAmt * 0.5f));
+            glowMask += cf_luma(g);
+        }
+
+        // ---- 4. tone zones (luminance-weighted exposure, hue preserving)
+        float s  = _log2f(_fmaxf(cf_luma(c), 1e-6f) / CF_GREY);
+        float zs = P.shadows / (1.0f + _expf(s + 2.5f)) + P.highlights / (1.0f + _expf(2.5f - s));
+        c = cf_scale(c, _exp2f(zs));
+
+        // ---- 5. log contrast about 18% grey (DaVinci Intermediate domain)
+        float con = P.contrast * L.contrast;
+        if (_fabs(con - 1.0f) > 1e-5f) c = make_float3(cf_contrast(c.x, con), cf_contrast(c.y, con), cf_contrast(c.z, con));
+
+        // ---- 6. printer lights (1 point = 0.025 log10 exposure = 1/12 stop)
+        c = cf_mul(c, make_float3(_exp2f(P.printR * 0.0830482f), _exp2f(P.printG * 0.0830482f), _exp2f(P.printB * 0.0830482f)));
+
+        // ---- 7. colour engine
+        c = cf_color_engine(c, P, L);
+
+        // ---- 8. grain (density modulation), then fade (flashing)
+        fcLuma = cf_luma(c);
+        if (P.grainAmt > 0.0f) c = cf_grain(c, P, x, y, H, seed);
+        float fd = cf_sat01(P.fade + L.fade) * 0.04f;
+        c = cf_scale(cf_add(c, cf_f3(fd)), CF_GREY / (CF_GREY + fd));
+    }
+
+    // ---- 9. monitoring views
+    if (!before && P.view == CF_VIEW_GLOWMASK) {
+        float v = cf_sat01(glowMask * 0.5f);
+        return cf_monitor_out(cf_f3(_sqrtf(v)), P.outSpace, P.inSpace, P.drtPeak);
+    }
+    float3 out = cf_output(c, P.outSpace, P.inSpace, T, hueLock, P.drtPeak);
+    if (!before && P.view == CF_VIEW_FALSE) {
+        float s = _log2f(_fmaxf(fcLuma, 1e-6f) / CF_GREY);
+        float3 d = cf_drt(c, cf_ts_default_sdr(), CF_PRIM_709, 0.0f, 0);
+        float g = cf_spow(cf_sat01(0.2126f * d.x + 0.7152f * d.y + 0.0722f * d.z), 1.0f / 2.4f);
+        out = cf_monitor_out(cf_false_color(s, g * 0.9f), P.outSpace, P.inSpace, P.drtPeak);
+    }
+
+    // ---- 10. aspect-ratio matte (true black in the output encoding)
+    if (cf_in_matte(x, y, W, H, P.aspect)) {
+        out = disp ? cf_f3(0.0f) : cf_output(cf_f3(0.0f), P.outSpace, P.inSpace, T, 0.0f, P.drtPeak);
+    }
+    return cf_clean3(out, 4.0f);
+}
+
+// ----------------------------------------------------------------------------
+//  ENTRY POINT
+// ----------------------------------------------------------------------------
+__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB)
+{
+    cf_params P;
+    P.inSpace = (int)p_InSpace;       P.outSpace = (int)p_OutSpace;    P.look = (int)p_Look;
+    P.glowQ = (int)p_GlowQ;           P.grainType = (int)p_GrainType;  P.grainAnim = (int)p_GrainAnim;
+    P.rgc = (int)p_RGC;               P.aspect = (int)p_Aspect;        P.view = (int)p_View;
+    P.lookStrength = p_LookStrength;  P.exposure = p_Exposure;         P.temp = p_Temp;
+    P.tint = p_Tint;                  P.contrast = p_Contrast;         P.shadows = p_Shadows;
+    P.highlights = p_Highlights;      P.fade = p_Fade;                 P.sat = p_Sat;
+    P.vib = p_Vib;                    P.density = p_Density;           P.printR = p_PrintR;
+    P.printG = p_PrintG;              P.printB = p_PrintB;             P.shHue = p_ShHue;
+    P.shAmt = p_ShAmt;                P.hiHue = p_HiHue;               P.hiAmt = p_HiAmt;
+    P.tintBal = p_TintBal;            P.tealOrange = p_TealOrange;     P.skin = p_Skin;
+    P.halAmt = p_HalAmt;              P.halRadius = p_HalRadius;       P.halThresh = p_HalThresh;
+    P.halWarm = p_HalWarm;            P.bloomAmt = p_BloomAmt;         P.bloomRadius = p_BloomRadius;
+    P.bloomThresh = p_BloomThresh;    P.grainAmt = p_GrainAmt;         P.grainSize = p_GrainSize;
+    P.grainColor = p_GrainColor;      P.grainSeed = p_GrainSeed;       P.vigAmt = p_VigAmt;
+    P.vigSize = p_VigSize;            P.vigRound = p_VigRound;         P.ca = p_CA;
+    P.drtContrast = p_DrtContrast;    P.drtToe = p_DrtToe;             P.drtWhite = p_DrtWhite;
+    P.drtHueLock = p_DrtHueLock;      P.drtPeak = p_DrtPeak;           P.split = p_Split;
+
+    if (P.view == CF_VIEW_SPLIT) {
+        int sx = (int)(P.split * (float)p_Width);
+        int lw = p_Width / 960 > 1 ? p_Width / 960 : 1;
+        if (p_X >= sx - lw && p_X <= sx + lw) {
+            cf_ts T = cf_ts_make(100.0f, 1.0f, 0.04f, CF_WHITE_DEF);
+            return cf_output(cf_f3(CF_GREY), P.outSpace, P.inSpace, T, 0.0f, P.drtPeak);
+        }
+        if (p_X < sx) return cf_render(P, p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, 1);
+    }
+    return cf_render(P, p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, 0);
+}
