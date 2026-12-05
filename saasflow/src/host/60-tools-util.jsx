@@ -169,11 +169,12 @@
     T({
         id: 'anchor', title: 'Anchor Point', prefix: 'Anchor - ', action: true, controls: [],
         apply: function (ctx, p) {
-            var f = ANCHOR_POS[p.pos] || ANCHOR_POS.c, t = ctx.comp.time, n = 0;
+            var f = ANCHOR_POS[p.pos] || ANCHOR_POS.c, t = 0, n = 0;
             var Ls = selAV(ctx);
             if (!Ls.length) { return fail('noSel'); }
             for (var l = 0; l < Ls.length; l++) {
                 var L = Ls[l], A = tr(L).property('ADBE Anchor Point');
+                t = sampleTime(L);
                 var busy = false;
                 try { busy = A.numKeys > 0 || (A.expressionEnabled && trim(A.expression) !== ''); } catch (e0) {}
                 if (busy) { lastWarn.push('anchorSkipped'); continue; }

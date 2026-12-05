@@ -53,6 +53,7 @@
     }
     function run(label, fn) {
         lastWarn = [];
+        exprLog = [];
         var res, undo = false;
         try {
             if (label) { app.beginUndoGroup(label); undo = true; }
@@ -62,6 +63,13 @@
         }
         if (undo) { try { app.endUndoGroup(); } catch (e2) {} }
         if (!res) { res = { ok: true }; }
+        // After Effects' own verdict on every expression this call wrote
+        if (label && res.ok && exprLog.length) {
+            var ee = [];
+            try { ee = exprErrors(); } catch (e3) { ee = []; }
+            if (ee.length) { lastWarn.push('exprError'); res.exprError = ee; }
+        }
+        exprLog = [];
         if (lastWarn.length) { res.warn = uniq(lastWarn); }
         return js(res);
     }

@@ -102,6 +102,8 @@
         var S = newShapeLayer(c, 'SaaSFlow Cursor');
         try { S.label = 10; } catch (e0) {}
         try { S.moveToBeginning(); } catch (e1) {}
+        var sp = spanOf(targets);
+        setSpan(S, sp[0], sp[1]);
         var n = targets.length;
         makeControls(S, def, p, {
             start: startFor(c, S, p),
@@ -111,7 +113,7 @@
             var lc = addFx(S, 'ADBE Layer Control', 'Cursor - Target ' + (k + 1));
             try { lc.property(1).setValue(targets[k].index); } catch (e2) {}
             var oc = addFx(S, 'ADBE Point Control', 'Cursor - Offset ' + (k + 1));
-            try { oc.property(1).setValue(contentOffset(targets[k], c.time)); } catch (e3) {}
+            try { oc.property(1).setValue(contentOffset(targets[k], sampleTime(targets[k]))); } catch (e3) {}
         }
         var sh = addFx(S, 'ADBE Drop Shadow', 'Cursor - Shadow FX');
         setParam(sh, ['ADBE Drop Shadow-0004', 4], 3);
@@ -297,7 +299,7 @@
                 var L = Ls[k];
                 this.remove(L, ctx);
                 makeControls(L, this, p, { mode: mode, cursorLayer: cur ? cur.index : 0 });
-                var off = contentOffset(L, c.time);
+                var off = contentOffset(L, sampleTime(L));
                 buildHover(L, [Math.round(off[0] * 1000) / 1000, Math.round(off[1] * 1000) / 1000]);
             }
             return ok(Ls.length, { cursor: cur ? cur.name : '' });
@@ -359,7 +361,7 @@
             for (var i = 0; i < Ls.length; i++) {
                 var L = Ls[i];
                 this.remove(L, ctx);
-                makeControls(L, this, p, { start: startFor(ctx.comp, L, p), focus: p.focus || compCenter(L, ctx.comp.time) });
+                makeControls(L, this, p, { start: startFor(ctx.comp, L, p), focus: p.focus || compCenter(L, sampleTime(L)) });
                 var common = zoomCommon();
                 setBlock(tr(L).property('ADBE Scale'), 'smartZoom', 90, wrapFn(common, 'return mul(v, sfZf);'));
                 setBlock(tr(L).property('ADBE Anchor Point'), 'smartZoom', 90, wrapFn(common, X_ZOOM_ANCHOR));
@@ -452,7 +454,8 @@
             if (!targets.length) { return fail('noSel'); }
             var D = newCompSolid(c, 'SaaSFlow Spotlight', [0, 0, 0], false);
             try { D.moveToBeginning(); } catch (e0) {}
-            D.inPoint = c.time;
+            var sp = spanOf(targets), t0 = (c.time > sp[0] && c.time < sp[1]) ? c.time : sp[0];
+            setSpan(D, t0, sp[1]);
             makeControls(D, this, p, { start: 0 });
             for (var k = 0; k < targets.length; k++) {
                 var lc = addFx(D, 'ADBE Layer Control', 'Spotlight - Target ' + (k + 1));
@@ -465,9 +468,10 @@
             // background blur: adjustment layer under the dim layer, same holes
             var B = newCompSolid(c, 'SaaSFlow Spotlight Blur', [0, 0, 0], true);
             B.moveAfter(D);
-            B.inPoint = D.inPoint;
+            coverSpan(c, B, [D]);
             B.setParentWithJump(D);
             mark(B, 'spotBlur');
+            setExpr(tr(B).property('ADBE Opacity'), liveCode('parent.') + ' ? 100 : 0;');
             addSpotMasks(B, 'parent.', targets.length);
             var gb = addFx(B, 'ADBE Gaussian Blur 2', 'Spotlight Blur FX');
             setParam(gb, ['ADBE Gaussian Blur 2-0003', 3], 1);

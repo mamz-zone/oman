@@ -204,6 +204,7 @@
     pend[id] = v;
     if (!pendTimer) { pendTimer = setTimeout(flush, 90); }
   }
+  var lastExprErr = '';
   function flush() {
     pendTimer = 0;
     if (inflight) { dirty = true; return; }
@@ -220,6 +221,8 @@
         if (r.code === 'noRig') { setLinked(false); }
         else if (r.code !== 'noComp') { showErr(r); }
       }
+      // a live edit can break an expression (say, a renamed control): report each new message once
+      if (r && r.exprError && r.exprError.join() !== lastExprErr) { lastExprErr = r.exprError.join(); showWarnings({ warn: ['exprError'], exprError: r.exprError }); }
       if (dirty) { dirty = false; flush(); }
     });
   }
@@ -247,6 +250,7 @@
       el('span', { html: SF.icons.logo }),
       el('div', { class: 'brand' }, [el('b', { text: 'SaaSFlow' }), el('span', { id: 'tagline' })]),
       el('div', { class: 'sp' }),
+      el('button', { class: 'top-btn', id: 'btnSearch', onclick: function () { openPalette(); }, html: icon('search') }),
       el('button', { class: 'top-btn', id: 'btnLang', onclick: toggleLang }),
       el('button', { class: 'top-btn', id: 'btnTheme', onclick: toggleTheme }),
       el('button', { class: 'top-btn', id: 'btnAbout', onclick: function () { setView(S.view === 'about' ? (S.tool ? 'tool' : 'home') : 'about'); }, html: icon('info') })
@@ -271,7 +275,8 @@
         el('div', { class: 'tool-title' }, [el('span', { class: 'ic', id: 'toolIc' }), el('div', { class: 'tt' }, [el('b', { id: 'toolName' }), el('small', { id: 'toolNeed' })])]),
         el('button', { class: 'icon-btn', id: 'btnReset', onclick: resetParams, html: icon('reset') })
       ]),
-      el('div', { class: 'tool-body', id: 'toolBody' }, [
+      // the preview stays in place; only the settings below it scroll
+      el('div', { class: 'tool-preview', id: 'toolPreview' }, [
         el('div', { class: 'stage' }, [el('div', { class: 'stage-in' }, [
           stageCanvas,
           el('div', { class: 'tag' }, [el('span', { class: 'pill live', id: 'stageTag' })]),
@@ -284,8 +289,11 @@
             onpointerdown: function () { scrubbing = true; stage.pause(); renderPlay(); },
             onpointerup: function () { scrubbing = false; },
             oninput: function (e) { stage.pause(); stage.seek(e.target.value / 1000 * stage.duration); renderPlay(); } }),
-          el('span', { class: 'time', id: 'time' })
-        ]),
+          el('span', { class: 'time', id: 'time' }),
+          el('button', { class: 'icon-btn mini-toggle', id: 'btnMini', onclick: toggleMiniPreview })
+        ])
+      ]),
+      el('div', { class: 'tool-body', id: 'toolBody', onscroll: function (e) { $('#toolPreview').classList.toggle('lifted', e.target.scrollTop > 2); } }, [
         el('div', { id: 'controls' })
       ]),
       el('div', { class: 'foot', id: 'foot' }, [
@@ -305,6 +313,14 @@
       el('div', { class: 'tool-body about', id: 'aboutBody' })
     ]));
     app.appendChild(views);
+    app.appendChild(el('div', { class: 'palette hidden', id: 'palette', onclick: function (e) { if (e.target.id === 'palette') { closePalette(); } } }, [
+      el('div', { class: 'pal-box', role: 'dialog', 'aria-modal': 'true' }, [
+        el('label', { class: 'search pal-search' }, [el('span', { html: icon('search') }), el('input', { id: 'palQ', type: 'search', autocomplete: 'off', spellcheck: 'false',
+          oninput: function () { pal.idx = 0; renderPalette(); }, onkeydown: palKey })]),
+        el('div', { class: 'pal-list', id: 'palList', role: 'listbox' }),
+        el('div', { class: 'pal-foot', id: 'palFoot' })
+      ])
+    ]));
     app.appendChild(el('div', { class: 'toasts', id: 'toasts', 'aria-live': 'polite' }));
     stage = SF.createStage(stageCanvas, {
       onTick: onTick,
@@ -313,6 +329,25 @@
     });
   }
   var stage = null, scrubbing = false, lastTimeTxt = '';
+  // hide / show the preview screen (the transport stays). Until the user chooses, a very short panel
+  // hides it by itself so the settings keep room to scroll.
+  function previewHidden() {
+    var choice = store.get('miniPreview', null);
+    return choice === null ? window.innerHeight < 470 : !!choice;
+  }
+  function toggleMiniPreview() {
+    store.set('miniPreview', !previewHidden());
+    renderMini();
+  }
+  function renderMini() {
+    var b = $('#btnMini'), box = $('#toolPreview'), mini = previewHidden();
+    if (!b || !box) { return; }
+    box.classList.toggle('mini', mini);
+    b.innerHTML = icon(mini ? 'eye' : 'eyeOff');
+    b.title = t(mini ? 'showPreview' : 'hidePreview');
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', mini ? 'true' : 'false');
+  }
   function onTick(tt, dur, playing) {
     if (!scrubbing) { var sc = $('#scrub'); if (sc) { sc.value = Math.round(tt / dur * 1000); sc.style.setProperty('--pct', (tt / dur * 100) + '%'); } }
     var txt = tt.toFixed(1) + ' / ' + dur.toFixed(1) + ' ' + t('secondsShort');
@@ -340,11 +375,16 @@
     bl.innerHTML = icon('globe') + '<span>' + esc(t('langShort')) + '</span>';
     bl.title = t('language');
     $('#btnAbout').title = t('about');
+    $('#btnSearch').title = t('searchBtn');
+    $('#btnSearch').setAttribute('aria-label', t('searchBtn'));
+    $('#palQ').placeholder = t('searchAll');
+    $('#palFoot').textContent = t('searchKeys');
     $('#q').placeholder = t('search');
     $('#btnBack').title = t('back');
     $('#btnReset').title = t('reset');
     $('#btnRestart').title = t('restart');
     $('#stageTag').textContent = t('livePreview');
+    renderMini();
     applyTheme();
     renderCats(); renderGrid(); renderStatus(); renderAbout();
     if (S.tool) { renderToolHead(); refreshEnv(); renderControls(); renderFoot(); renderPlay(); }
@@ -395,7 +435,8 @@
       var m = TL.meta[id];
       if (S.cat !== 'all' && m.cat !== S.cat) { return false; }
       if (!q) { return true; }
-      return norm(m.name.join(' ') + ' ' + m.desc.join(' ') + ' ' + id).indexOf(q) >= 0;
+      var tx = toolText(id);
+      return q.split(/\s+/).every(function (w) { return tx.indexOf(w) >= 0; });
     });
     if (!ids.length) { wrap.appendChild(el('div', { class: 'empty', text: t('noResults') })); return; }
     if (S.cat === 'all' && !q) {
@@ -417,6 +458,138 @@
     }
   }
 
+  // ------------------------------------------------------------------ global search (header button, Ctrl+K, /)
+  // Finds tools by name, keyword, description or category, and settings by label or option, in both
+  // languages (Arabic letter forms and marks are normalised). Enter opens the tool at that setting.
+  var pal = { items: [], idx: 0 };
+  function toolText(id) {
+    var m = TL.meta[id];
+    return norm([m.name.join(' '), (m.kw || []).join(' '), m.desc.join(' '), I18.both('cat.' + m.cat), id].join(' '));
+  }
+  function tokens(q) { return norm(q).split(/\s+/).filter(Boolean); }
+  function scoreText(toks, text, base) {
+    for (var i = 0; i < toks.length; i++) { if (text.indexOf(toks[i]) < 0) { return 0; } }
+    return base;
+  }
+  function searchAll(q) {
+    var toks = tokens(q), out = [];
+    if (!toks.length) { return out; }
+    var whole = toks.join(' ');
+    TL.list.forEach(function (id, order) {
+      var m = TL.meta[id], names = norm(m.name.join(' ')), kw = norm((m.kw || []).join(' '));
+      var sc = 0;
+      if (norm(m.name[0]).indexOf(whole) === 0 || norm(m.name[1]).indexOf(whole) === 0) { sc = 100; }
+      else { sc = scoreText(toks, names, 80) || scoreText(toks, names + ' ' + kw, 60) || scoreText(toks, toolText(id), 35); }
+      if (sc) { out.push({ kind: 'tool', id: id, score: sc - order * 0.01 }); }
+      TL.controlsOf(id).forEach(function (c) {
+        var lbl = norm(c.en + ' ' + c.ar), opts = norm((c.items || []).map(function (it) { return it[1] + ' ' + it[2]; }).join(' '));
+        var s2 = scoreText(toks, lbl, 30) || scoreText(toks, lbl + ' ' + opts, 18) || scoreText(toks, lbl + ' ' + opts + ' ' + names, 12);
+        if (!s2) { return; }
+        // the option that matched, shown next to the setting's name
+        var opt = null;
+        if (s2 < 30) {
+          (c.items || []).some(function (it) {
+            var o = norm(it[1] + ' ' + it[2]);
+            if (toks.some(function (tk) { return o.indexOf(tk) >= 0 && lbl.indexOf(tk) < 0; })) { opt = [it[1], it[2]]; return true; }
+            return false;
+          });
+        }
+        out.push({ kind: 'set', id: id, ctrl: c.id, opt: opt, score: s2 - order * 0.01 });
+      });
+    });
+    out.sort(function (a, b) { return b.score - a.score; });
+    // settings matched only through the tool name add noise when that tool is already listed
+    var seenTool = {};
+    out.forEach(function (r) { if (r.kind === 'tool') { seenTool[r.id] = true; } });
+    out = out.filter(function (r) { return r.kind === 'tool' || r.score >= 17 || !seenTool[r.id]; });
+    return out.slice(0, 40);
+  }
+  function recentTools() { return store.get('recent', []).filter(function (id) { return !!TL.meta[id]; }); }
+  function remember(id) {
+    var r = recentTools().filter(function (x) { return x !== id; });
+    r.unshift(id);
+    store.set('recent', r.slice(0, 6));
+  }
+  function openPalette() {
+    var p = $('#palette');
+    p.classList.remove('hidden');
+    var q = $('#palQ');
+    q.value = '';
+    pal.idx = 0;
+    renderPalette();
+    setTimeout(function () { q.focus(); }, 0);
+  }
+  function closePalette() { $('#palette').classList.add('hidden'); }
+  function paletteOpen() { return !$('#palette').classList.contains('hidden'); }
+  function ctrlLabel(id, cid) {
+    var list = TL.controlsOf(id);
+    for (var i = 0; i < list.length; i++) { if (list[i].id === cid) { return S.lang === 'ar' ? (list[i].ar || list[i].en) : list[i].en; } }
+    return cid;
+  }
+  function renderPalette() {
+    var q = $('#palQ').value, box = $('#palList');
+    box.innerHTML = '';
+    var res = searchAll(q), sections = [];
+    if (!tokens(q).length) {
+      var rec = recentTools();
+      if (rec.length) { sections.push([t('recent'), rec.map(function (id) { return { kind: 'tool', id: id }; })]); }
+      sections.push([t('allTools'), TL.list.map(function (id) { return { kind: 'tool', id: id }; })]);
+    } else {
+      var tl = res.filter(function (r) { return r.kind === 'tool'; }), st = res.filter(function (r) { return r.kind === 'set'; });
+      if (tl.length) { sections.push([t('tools'), tl]); }
+      if (st.length) { sections.push([t('settingsFound'), st]); }
+    }
+    pal.items = [];
+    if (!sections.length) { box.appendChild(el('div', { class: 'empty', text: t('noResults') })); return; }
+    sections.forEach(function (sec) {
+      box.appendChild(el('div', { class: 'pal-sec', text: sec[0] }));
+      sec[1].forEach(function (r) {
+        var m = TL.meta[r.id], k = pal.items.length;
+        var title = r.kind === 'tool' ? pick(m.name) : ctrlLabel(r.id, r.ctrl) + (r.opt ? ': ' + pick(r.opt) : '');
+        var sub = r.kind === 'tool' ? t('cat.' + m.cat) + ' · ' + pick(m.desc) : t('settingIn', { tool: pick(m.name), group: t('cat.' + m.cat) });
+        var item = el('button', { class: 'pal-item' + (k === pal.idx ? ' on' : ''), role: 'option', 'data-k': k,
+          onclick: function () { choosePalette(r); }, onmousemove: function () { if (pal.idx !== k) { pal.idx = k; markPalette(); } } }, [
+          el('span', { class: 'ic', html: icon(r.kind === 'tool' ? r.id : 'sliders') }),
+          el('span', { class: 'tx' }, [el('b', { text: title }), el('small', { text: sub })]),
+          r.kind === 'set' ? el('span', { class: 'pal-tool', html: icon(r.id) }) : null
+        ]);
+        pal.items.push({ r: r, node: item });
+        box.appendChild(item);
+      });
+    });
+    markPalette();
+  }
+  function markPalette() {
+    pal.items.forEach(function (it, k) { it.node.classList.toggle('on', k === pal.idx); it.node.setAttribute('aria-selected', k === pal.idx ? 'true' : 'false'); });
+    var cur = pal.items[pal.idx];
+    if (cur && cur.node.scrollIntoView) { cur.node.scrollIntoView({ block: 'nearest' }); }
+  }
+  function palKey(e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      var n = pal.items.length;
+      if (n) { pal.idx = (pal.idx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; markPalette(); }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      var cur = pal.items[pal.idx];
+      if (cur) { choosePalette(cur.r); }
+    } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); }
+  }
+  function choosePalette(r) {
+    closePalette();
+    if (S.tool !== r.id || S.view !== 'tool') { openTool(r.id); }
+    if (r.kind === 'set') { setTimeout(function () { focusControl(r.ctrl); }, 340); }
+  }
+  // scrolls a setting into view and flashes it (controls that are hidden right now are skipped)
+  function focusControl(cid) {
+    var row = document.querySelector('#controls [data-ctrl="' + cid + '"]');
+    if (!row) { return; }
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.classList.remove('flash');
+    void row.offsetWidth;
+    row.classList.add('flash');
+  }
+
   // ------------------------------------------------------------------ views
   function setView(v) {
     S.view = v;
@@ -429,6 +602,7 @@
     renderStatus();
   }
   function openTool(id) {
+    remember(id);
     S.tool = id;
     S.p = loadParams(id);
     S.linked = false;
@@ -607,16 +781,18 @@
       for (var i = 0; i < items.length; i++) {
         var c = items[i];
         if (c.type === 'text' && c.m && c.m.half && items[i + 1] && items[i + 1].type === 'text') {
-          g.appendChild(el('div', { class: 'row pair' }, [textInput(c), textInput(items[i + 1])]));
+          g.appendChild(el('div', { class: 'row pair', 'data-ctrl': c.id }, [textInput(c), textInput(items[i + 1])]));
           i++;
           continue;
         }
-        if (c.type === 'sl' || c.type === 'an') { g.appendChild(sliderRow(c)); }
-        else if (c.type === 'cb') { g.appendChild(switchRow(c)); }
-        else if (c.type === 'co') { g.appendChild(colorRow(c)); }
-        else if (c.type === 'dd') { g.appendChild(choiceRow(c)); }
-        else if (c.type === 'text') { g.appendChild(el('div', { class: 'row' }, [textInput(c)])); }
-        else if (c.type === 'pt') { g.appendChild(pointRow(c)); }
+        var row = null;
+        if (c.type === 'sl' || c.type === 'an') { row = sliderRow(c); }
+        else if (c.type === 'cb') { row = switchRow(c); }
+        else if (c.type === 'co') { row = colorRow(c); }
+        else if (c.type === 'dd') { row = choiceRow(c); }
+        else if (c.type === 'text') { row = el('div', { class: 'row' }, [textInput(c)]); }
+        else if (c.type === 'pt') { row = pointRow(c); }
+        if (row) { row.setAttribute('data-ctrl', c.id); g.appendChild(row); }
       }
       box.appendChild(g);
     });
@@ -768,11 +944,18 @@
       if (r && r.ok) {
         var key = m.action === 'ease' ? 'appliedEase' : (m.action === 'anchor' ? 'appliedAnchor' : 'applied');
         toast('ok', t(key, { n: r.n === undefined ? 1 : r.n }));
-        (r.warn || []).forEach(function (w) { var k = 'warn.' + w, s = t(k); if (s !== k) { toast('warn', s); } });
+        showWarnings(r);
         S.selSig = null;
         poll();
         if (!m.action) { setTimeout(readLink, 120); }
       } else { showErr(r); }
+    });
+  }
+  // host warnings; an expression error carries After Effects' own message
+  function showWarnings(r) {
+    (r && r.warn || []).forEach(function (w) {
+      var k = 'warn.' + w, s = t(k, { msg: (r.exprError || []).join(' | ') });
+      if (s !== k) { toast('warn', s); }
     });
   }
   function removeTool() {
@@ -822,8 +1005,12 @@
     poll();
     setInterval(function () { if (!document.hidden) { poll(); } }, 700);
     setInterval(function () { if (S.deferRender && Date.now() - S.interact > 1200) { renderControls(); } }, 400);
+    window.addEventListener('resize', renderMini);
     document.addEventListener('keydown', function (e) {
       var tag = (e.target && e.target.tagName) || '';
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (paletteOpen()) { closePalette(); } else { openPalette(); } return; }
+      if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && !paletteOpen()) { e.preventDefault(); openPalette(); return; }
+      if (paletteOpen()) { if (e.key === 'Escape') { closePalette(); } return; }
       if (e.key === 'Escape' && S.view !== 'home') { setView(S.view === 'about' && S.tool ? 'tool' : 'home'); }
       if (e.key === ' ' && S.view === 'tool' && tag !== 'INPUT' && tag !== 'BUTTON') { e.preventDefault(); stage.toggle(); renderPlay(); }
     });

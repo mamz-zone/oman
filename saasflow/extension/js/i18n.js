@@ -65,6 +65,17 @@
     'warn.replacedExpression': ['An existing expression was set aside; it comes back when you remove the effect.', 'تم حفظ التعبير البرمجي السابق، ويعود عند إزالة التأثير.'],
     'warn.anchorSkipped': ['Some layers were skipped (animated anchor point).', 'تم تخطي بعض الطبقات (نقطة ارتكاز متحركة).'],
     'warn.easeFailed': ['Some keyframes could not be eased.', 'تعذّر تنعيم بعض المفاتيح.'],
+    hidePreview: ['Hide the preview screen', 'إخفاء شاشة المعاينة'],
+    searchAll: ['Search every tool and setting…', 'ابحث في كل الأدوات والإعدادات…'],
+    searchBtn: ['Search (Ctrl+K)', 'بحث (Ctrl+K)'],
+    searchKeys: ['↑ ↓ move · Enter open · Esc close', '↑ ↓ للتنقل · Enter للفتح · Esc للإغلاق'],
+    recent: ['Recent', 'المستخدمة مؤخرًا'],
+    allTools: ['All tools', 'كل الأدوات'],
+    tools: ['Tools', 'الأدوات'],
+    settingsFound: ['Settings', 'الإعدادات'],
+    settingIn: ['{tool} · {group}', '{tool} · {group}'],
+    showPreview: ['Show the preview screen', 'إظهار شاشة المعاينة'],
+    'warn.exprError': ['After Effects reported an expression error: {msg}', 'أفتر إفكتس أبلغ عن خطأ في تعبير برمجي: {msg}'],
     'need.text': ['Works on text layers', 'يعمل على طبقات النص'],
     'need.layers': ['Works on any layer', 'يعمل على أي طبقة'],
     'need.two': ['Select 2 or more layers', 'حدّد طبقتين أو أكثر'],
@@ -93,9 +104,12 @@
     if (typeof v === 'object') { return (lang === 'ar' ? v.ar : v.en) || v.en || ''; }
     return String(v);
   }
+  // both languages of a key (for search)
+  function both(key) { var e = STR[key]; return e ? e.join(' ') : ''; }
   SF.i18n = {
     t: t,
     pick: pick,
+    both: both,
     get lang() { return lang; },
     set: function (l) {
       lang = l === 'ar' ? 'ar' : 'en';

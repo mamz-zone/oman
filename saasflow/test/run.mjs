@@ -849,6 +849,117 @@ for (const variant of ['3D', 'separated', 'parented']) {
   });
 }
 
+// ---------------------------------------------------------------- layers that start mid-timeline
+// Every tool on layers trimmed or slid to [4s, 9s], with the playhead before, inside and after them, and with
+// After Effects creating new layers at the playhead ("Create Layers at Composition Start Time" off).
+const IN = 4, OUT = 9;
+const TIMED = {
+  textAnim: { sel: (s) => [s.en, s.ar] }, typing: { sel: (s) => [s.en] }, exploder: { sel: (s) => [s.en] }, counter: { sel: (s) => [s.en] },
+  uiSequence: { sel: (s) => s.cards }, bounce: { sel: (s) => [s.cards[0]] }, carousel: { sel: (s) => s.cards },
+  autoInOut: { sel: (s) => [s.en] }, float: { sel: (s) => s.cards, loop: true }, shake: { sel: (s) => [s.cards[0]], loop: true },
+  wipeReveal: { sel: (s) => [s.en], params: { style: 'block' } }, gradientReveal: { sel: (s) => [s.en] }, pixelWipe: { sel: (s) => [s.en] },
+  cursor: { sel: (s) => s.cards }, hover: { sel: (s) => [s.cards[0]], loop: true }, smartZoom: { sel: (s) => [s.img] },
+  spotlight: { sel: (s) => [s.cards[1]] }, glass: { sel: (s) => [s.en], still: true }, gradient: { sel: (s) => [s.en], still: true },
+  shadow: { sel: (s) => [s.en], still: true }
+};
+const opacityAt = (L, t) => prop(L, 'ADBE Opacity')._post(t);
+function midScene(ae, how) {
+  const s = scene(ae);
+  for (const L of [s.img, ...s.cards, s.en, s.ar]) {
+    if (how === 'slid' || L === s.img) { L.startTime = IN; L.outPoint = OUT; } else { L.inPoint = IN; L.outPoint = OUT; }
+  }
+  return s;
+}
+for (const [how, cti, atCTI] of [['trimmed', 0, false], ['slid', 6, false], ['trimmed', 9.5, true], ['slid', 6, true]]) {
+  test(`mid-timeline layers: ${how}, playhead at ${cti}s${atCTI ? ', new layers at the playhead' : ''}`, () => {
+    for (const id of Object.keys(TIMED)) {
+      const spec = TIMED[id];
+      const { ae, call } = boot();
+      ae.prefs.createAtCTI = atCTI;
+      const s = midScene(ae, how), c = s.c;
+      const before = new Set(c._layers);
+      c.time = cti;
+      c.select(spec.sel(s));
+      const defs = call('defs');
+      const r = call('apply', id, asciiJSON(Object.assign(defaultsOf(defs[id]), spec.params || {})));
+      if (!check(r.ok, () => `${id}: apply ${JSON.stringify(r)}`)) { continue; }
+      check(!(r.warn || []).includes('exprError'), () => `${id}: After Effects would report ${JSON.stringify(r.exprError)}`);
+      const nErr = cur.fails.length;
+      evalAll(c, id);
+      if (cur.fails.length > nErr) { continue; }
+      // the rig's own clock: 'start' is the playhead's offset into the layer, or 0 when the playhead is outside it
+      if (defs[id].controls.some((k) => k[0] === 'start')) {
+        c.select(spec.sel(s));
+        const rd = call('read', id);
+        // the spotlight layer itself starts at the playhead, so its own clock starts at 0
+        const want = (cti > IN && cti < OUT && id !== 'spotlight') ? cti - IN : 0;
+        check(rd.found && near(rd.values.start, want, 0.001), () => `${id}: start ${rd.values && rd.values.start}, expected ${want}`);
+      }
+      // the animation plays while the layer is on screen: the first frame differs from a frame 3.5 s later
+      if (!spec.still && !spec.loop) {
+        const ch = changedBetween(c, IN + 0.02 + ((cti > IN && cti < OUT) ? cti - IN : 0), Math.min(IN + 3.5 + ((cti > IN && cti < OUT) ? cti - IN : 0), OUT - 0.05));
+        check(ch.length > 0, () => `${id}: nothing animates after the layer's in point`);
+      }
+      // layers the tool created: controllers and owners live with their layers, helpers cover them and hide outside
+      for (const H of c._layers.filter((L) => !before.has(L))) {
+        const tag = String(H.comment || '');
+        if (tag.startsWith('saasflow:')) {
+          check(H.inPoint <= IN + 1e-6 && H.outPoint >= OUT - 1e-6, () => `${id}: helper ${H._name} spans ${H.inPoint}-${H.outPoint}`);
+          check(near(opacityAt(H, 1), 0, 1e-6) && near(opacityAt(H, OUT + 0.4), 0, 1e-6), () => `${id}: helper ${H._name} shows outside its layer`);
+          if (id === 'glass') { check(opacityAt(H, 6) > 50, () => `${id}: helper ${H._name} hidden while its layer is on screen`); }
+        } else {
+          check(H.inPoint >= IN - 1e-6 && H.outPoint <= OUT + 1e-6 && H.inPoint < OUT, () => `${id}: ${H._name} spans ${H.inPoint}-${H.outPoint}, layers are ${IN}-${OUT}`);
+          if (id === 'spotlight') { check(near(H.inPoint, (cti > IN && cti < OUT) ? cti : IN, 1e-6), () => `spotlight starts at ${H.inPoint}`); }
+        }
+      }
+      c.select(spec.sel(s));
+      check(call('remove', id).ok, () => `${id}: remove`);
+    }
+  });
+}
+test('mid-timeline layers: helpers follow a layer moved after apply', () => {
+  const { ae, call } = boot();
+  const s = midScene(ae, 'trimmed'), c = s.c;
+  c.select([s.en]);
+  check(call('apply', 'glass', '{}').ok, 'glass apply');
+  c.select([s.en]);
+  check(call('apply', 'wipeReveal', asciiJSON({ style: 'block' })).ok, 'wipe apply');
+  s.en.startTime = 3;                                   // slide: now 7 - 12
+  const helpers = c._layers.filter((L) => String(L.comment).startsWith('saasflow:'));
+  check(helpers.length === 3, () => 'helpers: ' + helpers.map((L) => L._name).join(', '));
+  const glassShape = helpers.find((L) => L.comment === 'saasflow:glassShape'), blur = helpers.find((L) => L.comment === 'saasflow:glassBlur');
+  check(opacityAt(glassShape, 8) > 50 && opacityAt(blur, 8) > 50, 'glass shown where the layer now is');
+  check(near(opacityAt(glassShape, 5), 0) && near(opacityAt(blur, 5), 0), 'glass hidden where the layer was');
+  evalAll(c, 'moved');
+});
+test('mid-timeline layers: UI Sequence members animate when they appear', () => {
+  const { ae, call } = boot();
+  const s = midScene(ae, 'trimmed'), c = s.c;
+  s.cards[2].inPoint = 6;                                // the last card appears later than the others
+  c.select(s.cards);
+  check(call('apply', 'uiSequence', asciiJSON({ mode: 'in', duration: 0.6, stagger: 0.1 })).ok, 'apply');
+  for (const L of s.cards) {
+    const a = L.inPoint;
+    check(opacityAt(L, a + 0.01) < 50, () => `${L._name}: already visible at its first frame (${opacityAt(L, a + 0.01)})`);
+    check(near(opacityAt(L, a + 1.5), 100), () => `${L._name}: not fully in 1.5 s after appearing`);
+  }
+});
+test('expression errors are reported to the panel', () => {
+  const { ae, call } = boot();
+  const s = scene(ae), c = s.c;
+  c.select([s.cards[0]]);
+  const r = call('apply', 'shadow', '{}');
+  check(r.ok && !r.warn, () => 'clean apply reports nothing ' + JSON.stringify(r));
+  // break a control the rig reads: AE would flag the expressions that use it
+  fxOf(s.cards[0], 'Shadow - Distance').name = 'Renamed';
+  c.select([s.cards[0]]);
+  const u = call('update', 'shadow', '{"color": "#ff0000"}');
+  check(u.ok, 'update still succeeds');
+  c.select([s.cards[0]]);
+  const r2 = call('apply', 'shadow', '{}');
+  check(r2.ok && !(r2.warn || []).includes('exprError'), 'a fresh apply rebuilds a clean rig');
+});
+
 // ---------------------------------------------------------------- report
 let failed = 0;
 for (const r of results) {

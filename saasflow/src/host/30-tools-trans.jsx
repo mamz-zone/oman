@@ -78,7 +78,7 @@
         setExpr(path.property('ADBE Vector Shape'), wipeBlockExpr());
         var fill = addShapeItem(S, ['Block'], 'ADBE Vector Graphic - Fill', 'Block Fill');
         setExpr(fill.property('ADBE Vector Fill Color'), 'parent.effect(' + q('Wipe - Color') + ')(1).value;');
-        setExpr(tr(S).property('ADBE Opacity'), 'parent.transform.opacity;');
+        setExpr(tr(S).property('ADBE Opacity'), liveCode('parent.') + ' ? parent.transform.opacity : 0;');
         try { S.shy = true; } catch (e1) {}
     }
 
@@ -272,7 +272,7 @@
         setExpr(path.property('ADBE Vector Shape'), pixelBandExpr());
         var fill = addShapeItem(S, ['Band'], 'ADBE Vector Graphic - Fill', 'Band Fill');
         setExpr(fill.property('ADBE Vector Fill Color'), 'parent.effect(' + q('Pixel - Color') + ')(1).value;');
-        setExpr(tr(S).property('ADBE Opacity'), 'parent.transform.opacity;');
+        setExpr(tr(S).property('ADBE Opacity'), liveCode('parent.') + ' ? parent.transform.opacity : 0;');
         try { S.shy = true; } catch (e1) {}
     }
 

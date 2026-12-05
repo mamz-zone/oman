@@ -137,6 +137,7 @@ function transformDef(is3D) {
 // ---------------------------------------------------------------------------
 export function createAE() {
   const log = { exprSet: [], undo: 0, maxUndoDepth: 0 };
+  const prefs = { createAtCTI: false };
   let nextId = 1;
   const evalStack = [];
 
@@ -149,6 +150,13 @@ export function createAE() {
     set name(v) { this._chk(); this._name = String(v); }
     get parentProperty() { this._chk(); return this._parent; }
     get propertyIndex() { this._chk(); return this._parent ? this._parent._kids.indexOf(this) + 1 : 0; }
+    get propertyDepth() { this._chk(); let d = 0, p = this; while (p._parent) { d++; p = p._parent; } return d; }
+    propertyGroup(n = 1) {
+      this._chk();
+      let p = this;
+      for (let i = 0; i < n; i++) { p = p._parent; if (!p) { throw new Error('propertyGroup: above the layer'); } }
+      return p._parent ? p : this._layer;
+    }
     _topGroup() { let p = this; while (p._parent && p._parent._parent) { p = p._parent; } return p; }
     _invalidateSubtree() { this._invalid = true; if (this._kids) { for (const k of this._kids) { k._invalidateSubtree(); } } }
     remove() {
@@ -243,6 +251,12 @@ export function createAE() {
       if (this._expr) { log.exprSet.push({ prop: this, code: this._expr }); }
     }
     get expressionEnabled() { return this._exprOn; }
+    get expressionError() {
+      if (!this._expr || !this._exprOn) { return ''; }
+      // a text selector is evaluated per character: AE checks it with a character in context
+      const extra = this._def.selector ? { textIndex: 1, textTotal: 1 } : undefined;
+      try { this._post(this._layer._comp.time, extra); return ''; } catch (e) { return String(e.message || e); }
+    }
     set expressionEnabled(v) { this._exprOn = !!v; }
     get numKeys() { this._chk(); return this._keys.length; }
     get selectedKeys() { return this._selKeys.slice(); }
@@ -366,7 +380,11 @@ export function createAE() {
   // ---------------------------------------------------------------------------
   class Layer {
     constructor(comp, kind, name) {
-      this._comp = comp; this._kind = kind; this._name = name; this.inPoint = 0; this.outPoint = comp.duration; this.startTime = 0;
+      this._comp = comp; this._kind = kind; this._name = name;
+      // 'Create Layers at Composition Start Time' off: new layers start at the playhead
+      const t0 = prefs.createAtCTI ? comp.time : 0;
+      this._start = t0; this._in = t0; this._out = t0 + comp.duration; this._srcDur = null;
+      this.motionBlur = false;
       this._parentLayer = null; this._3d = false; this.comment = ''; this.label = 1; this.shy = false; this.enabled = true;
       this.selectedProperties = []; this._removed = false; this.id = nextId++;
       const kids = [{ mn: 'ADBE Mask Parade', name: 'Masks', indexed: true, kids: [], add: (mn) => (mn === 'ADBE Mask Atom' ? MASK_ATOM() : null) },
@@ -381,6 +399,22 @@ export function createAE() {
       this._root = new Group({ mn: 'ADBE Root', name: name, kids }, null, this);
     }
     _chk() { if (this._removed) { throw new Error('Object is invalid (layer removed)'); } }
+    get startTime() { return this._start; }
+    set startTime(v) { this._chk(); const d = v - this._start; this._start = v; this._in += d; this._out += d; }
+    get inPoint() { return this._in; }
+    set inPoint(v) {
+      this._chk();
+      if (!(v < this._out)) { throw new Error('inPoint ' + v + ' must be before outPoint ' + this._out + ' (' + this._name + ')'); }
+      if (this._srcDur !== null && v < this._start - 1e-9) { throw new Error('inPoint before the start of the footage (' + this._name + ')'); }
+      this._in = v;
+    }
+    get outPoint() { return this._out; }
+    set outPoint(v) {
+      this._chk();
+      if (!(v > this._in)) { throw new Error('outPoint ' + v + ' must be after inPoint ' + this._in + ' (' + this._name + ')'); }
+      if (this._srcDur !== null && v > this._start + this._srcDur + 1e-9) { throw new Error('outPoint past the end of the footage (' + this._name + ')'); }
+      this._out = v;
+    }
     get index() { this._chk(); return this._comp._layers.indexOf(this) + 1; }
     get name() { this._chk(); return this._name; }
     set name(v) { this._chk(); this._name = String(v); }
@@ -484,12 +518,14 @@ export function createAE() {
     constructor(comp) { this._comp = comp; }
     get length() { return this._comp._layers.length; }
     _add(L) { this._comp._layers.unshift(L); return L; }
-    addNull() { const L = new AVLayer(this._comp, 'null', 'Null 1', 100, 100); this._init(L, [50, 50]); return this._add(L); }
+    addNull(dur) { const L = new AVLayer(this._comp, 'null', 'Null 1', 100, 100); this._init(L, [50, 50]); this._dur(L, dur); return this._add(L); }
+    _dur(L, dur) { if (dur !== undefined) { L._out = L._in + dur; } }
     addShape() { const L = new ShapeLayer(this._comp, 'shape', 'Shape Layer 1', this._comp.width, this._comp.height); this._init(L, [0, 0]); return this._add(L); }
-    addSolid(color, name, w, h) {
+    addSolid(color, name, w, h, pa, dur) {
       const L = new AVLayer(this._comp, 'solid', name, w, h);
       L.source = { mainSource: new SolidSource(), width: w, height: h };
       this._init(L, [w / 2, h / 2]);
+      this._dur(L, dur);
       return this._add(L);
     }
     addText(text) {
@@ -501,6 +537,7 @@ export function createAE() {
     addFootage(name, w, h) {
       const L = new AVLayer(this._comp, 'footage', name, w, h);
       L.source = { mainSource: new FileSource(), width: w, height: h };
+      L._srcDur = this._comp.duration;
       this._init(L, [w / 2, h / 2]);
       return this._add(L);
     }
@@ -514,6 +551,7 @@ export function createAE() {
     constructor(name, w, h, pa, dur, fps) {
       this.name = name; this.width = w; this.height = h; this.pixelAspect = pa; this.duration = dur; this.frameRate = fps; this.time = 0;
       this._layers = []; this.layers = new LayerCollection(this); this.id = nextId++; this._selection = [];
+      this.motionBlur = false; this.shutterAngle = 180; this.shutterPhase = -90; this.motionBlurSamplesPerFrame = 16; this.motionBlurAdaptiveSampleLimit = 128;
     }
     get frameDuration() { return 1 / this.frameRate; }
     get numLayers() { return this._layers.length; }
@@ -767,5 +805,5 @@ export function createAE() {
     app, CompItem, AVLayer, TextLayer, ShapeLayer, CameraLayer, LightLayer, Shape, KeyframeEase, TextDocument, SolidSource, FileSource,
     PropertyType, PropertyValueType, KeyframeInterpolationType, MaskMode, ParagraphJustification
   };
-  return { globals, app, log, newComp, toComp, fromComp, evaluate, layerProxy, Leaf, Group, findSuccessor };
+  return { globals, app, log, prefs, newComp, toComp, fromComp, evaluate, layerProxy, Leaf, Group, findSuccessor };
 }

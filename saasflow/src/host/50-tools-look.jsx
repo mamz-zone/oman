@@ -43,8 +43,7 @@
         // frosted background: adjustment layer under the target, masked to the card
         var B = newCompSolid(c, 'SaaSFlow Glass Blur', [0, 0, 0], true);
         B.moveAfter(L);
-        B.inPoint = L.inPoint;
-        B.outPoint = L.outPoint;
+        coverSpan(c, B, [L]);
         mark(B, 'glassBlur');
         addLink(B, L);
         var m = addMask(B, 'Glass Shape');
@@ -54,7 +53,7 @@
         setParam(gb, ['ADBE Gaussian Blur 2-0003', 3], 1);
         setExpr(fxParam(gb, ['ADBE Gaussian Blur 2-0001', 1]),
             'var sfT = effect("SaaSFlow Link")(1);\n' + glassOn('sfT') + ' ? Math.max(sfT.effect("Glass - Blur")(1).value, 0) : 0;');
-        setExpr(tr(B).property('ADBE Opacity'), 'var sfT = effect("SaaSFlow Link")(1);\n' + glassOn('sfT') + ' ? sfT.transform.opacity : 0;');
+        setExpr(tr(B).property('ADBE Opacity'), 'var sfT = effect("SaaSFlow Link")(1);\n(' + liveCode('sfT.') + ' && ' + glassOn('sfT') + ') ? sfT.transform.opacity : 0;');
         try { B.shy = true; } catch (e1) {}
         // tint + border: shape layer just under the target, sharing its layer space
         var S = newChildShape(c, L, 'SaaSFlow Glass', true);
@@ -69,7 +68,7 @@
         var fl = addShapeItem(S, ['Glass'], 'ADBE Vector Graphic - Fill', 'Glass Tint');
         setExpr(fl.property('ADBE Vector Fill Color'), 'parent.effect("Glass - Tint")(1).value;');
         setExpr(fl.property('ADBE Vector Fill Opacity'), 'clamp(parent.effect("Glass - Tint Opacity")(1).value, 0, 100);');
-        setExpr(tr(S).property('ADBE Opacity'), glassOn('parent') + ' ? parent.transform.opacity : 0;');
+        setExpr(tr(S).property('ADBE Opacity'), '(' + liveCode('parent.') + ' && ' + glassOn('parent') + ') ? parent.transform.opacity : 0;');
     }
 
     T({

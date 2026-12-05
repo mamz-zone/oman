@@ -25,6 +25,7 @@
     textAnim: {
       cat: 'text', need: 'text', preview: 'text',
       name: ['Text Animation', 'تحريك النص'],
+      kw: ['animate text letters words lines kinetic typography fade slide', 'تحريك نص حروف كلمات أسطر كتابة متحركة ظهور'],
       desc: ['Animate letters, words or lines with ready-made styles.', 'حرّك الحروف أو الكلمات أو الأسطر بأنماط جاهزة.'],
       extras: [{ id: 'split', type: 'dd', label: ['Animate by', 'التحريك حسب'], def: 'letters', live: true,
         items: [['letters', 'Letters', 'الحروف'], ['words', 'Words', 'الكلمات'], ['lines', 'Lines', 'الأسطر']] }, PLAYHEAD],
@@ -43,6 +44,7 @@
     typing: {
       cat: 'text', need: 'text', preview: 'text',
       name: ['Typing', 'الكتابة الآلية'],
+      kw: ['typewriter type writer cursor caret keyboard', 'آلة كاتبة كتابة مؤشر لوحة مفاتيح'],
       desc: ['Typewriter text with a blinking cursor and a human rhythm.', 'كتابة آلية بمؤشر وامض وإيقاع بشري طبيعي.'],
       extras: [PLAYHEAD],
       c: {
@@ -58,6 +60,7 @@
     exploder: {
       cat: 'text', need: 'text', preview: 'text',
       name: ['Exploder', 'تفجير النص'],
+      kw: ['explode scatter shatter assemble break particles', 'انفجار بعثرة تفكيك تجميع تحطيم'],
       desc: ['Blast letters apart or assemble them from pieces.', 'بعثرة الحروف في كل اتجاه أو تجميعها من القطع.'],
       extras: [{ id: 'split', type: 'dd', label: ['Pieces', 'القطع'], def: 'letters', live: true, items: [['letters', 'Letters', 'الحروف'], ['words', 'Words', 'الكلمات']] }, PLAYHEAD],
       c: {
@@ -77,6 +80,7 @@
     counter: {
       cat: 'text', need: 'textOrNone', preview: 'counter',
       name: ['Counter', 'العدّاد'],
+      kw: ['number count up countdown percent price digits', 'رقم أرقام عد تصاعدي تنازلي نسبة سعر'],
       desc: ['Count up numbers with separators, prefix, suffix and Arabic digits.', 'عدّاد أرقام بفواصل وبادئة ولاحقة وأرقام عربية.'],
       extras: [{ id: 'prefix', type: 'text', label: ['Prefix', 'البادئة'], def: '', live: true, half: true },
         { id: 'suffix', type: 'text', label: ['Suffix', 'اللاحقة'], def: '', live: true, half: true }, PLAYHEAD],
@@ -95,6 +99,7 @@
     uiSequence: {
       cat: 'animate', need: 'layers', preview: 'ui',
       name: ['UI Sequence', 'تتابع الواجهة'],
+      kw: ['stagger cascade sequence list cards elements one by one', 'تتابع تسلسل عناصر قائمة بطاقات واحد تلو الآخر ظهور'],
       desc: ['Bring UI elements in one after another.', 'إظهار عناصر الواجهة واحدًا تلو الآخر.'],
       extras: [ORDER, PLAYHEAD],
       c: {
@@ -110,6 +115,7 @@
     bounce: {
       cat: 'animate', need: 'layers', preview: 'ui',
       name: ['Bounce', 'الارتداد'],
+      kw: ['bounce elastic overshoot spring pop drop', 'ارتداد نابض مرن زنبرك سقوط قفز'],
       desc: ['Springy pop, drop or slide in, or inertia after your keyframes.', 'ظهور نابض أو سقوط أو انزلاق، أو ارتداد بعد مفاتيحك.'],
       extras: [PLAYHEAD],
       c: {
@@ -125,6 +131,7 @@
     carousel: {
       cat: 'animate', need: 'two', preview: 'ui',
       name: ['Carousel', 'الدوّار'],
+      kw: ['carousel slider cards 3d ring coverflow gallery rotate wheel stack', 'دوار كاروسيل سلايدر بطاقات ثلاثي معرض تدوير عجلة'],
       desc: ['Spin cards around a 3D ring or along a curved line.', 'تدوير البطاقات في حلقة ثلاثية الأبعاد أو على خط منحني.'],
       extras: [ORDER, PLAYHEAD],
       c: {
@@ -150,6 +157,7 @@
     autoInOut: {
       cat: 'animate', need: 'layers', preview: 'ui',
       name: ['Auto In-Out', 'دخول وخروج تلقائي'],
+      kw: ['intro outro in out fade slide enter exit', 'دخول خروج ظهور اختفاء بداية نهاية'],
       desc: ['Entrance and exit that follow the layer’s in and out points.', 'دخول وخروج يتبعان بداية الطبقة ونهايتها تلقائيًا.'],
       c: {
         inStyle: { ar: 'نمط الدخول', ui: 'chips', items: ['بدون', 'تلاشي', 'انزلاق للأعلى', 'انزلاق للأسفل', 'انزلاق لليسار', 'انزلاق لليمين', 'تكبير', 'نبضة', 'ضبابي', 'دوران'] },
@@ -163,6 +171,7 @@
     float: {
       cat: 'animate', need: 'layers', preview: 'ui',
       name: ['Float', 'الطفو'],
+      kw: ['float hover idle wiggle drift levitate', 'طفو عائم تمايل انجراف'],
       desc: ['A calm floating loop that keeps elements alive.', 'حركة طفو هادئة ومتكررة تمنح العناصر حيوية.'],
       c: {
         style: { ar: 'النمط', items: ['عمودي', 'أفقي', 'انجراف'] },
@@ -176,6 +185,7 @@
     shake: {
       cat: 'animate', need: 'layers', preview: 'ui',
       name: ['Shake', 'الاهتزاز'],
+      kw: ['shake vibrate wiggle error jitter earthquake', 'اهتزاز رجفة خطأ ارتجاج'],
       desc: ['Error shake, impact hit or a continuous wiggle.', 'اهتزاز رسالة خطأ أو صدمة أو اهتزاز مستمر.'],
       extras: [PLAYHEAD],
       c: {
@@ -191,6 +201,7 @@
     wipeReveal: {
       cat: 'transitions', need: 'layers', preview: 'reveal',
       name: ['Wipe Reveal', 'كشف بالمسح'],
+      kw: ['wipe reveal mask linear block transition', 'مسح كشف قناع انتقال كتلة'],
       desc: ['Reveal any layer with a soft wipe or a colour block.', 'اكشف أي طبقة بمسح ناعم أو بكتلة لونية.'],
       extras: [PLAYHEAD],
       c: {
@@ -207,6 +218,7 @@
     gradientReveal: {
       cat: 'transitions', need: 'layers', preview: 'text',
       name: ['Gradient Reveal', 'كشف متدرج'],
+      kw: ['gradient reveal feather glow edge transition', 'كشف متدرج حافة توهج انتقال'],
       desc: ['A soft sweep with a glowing two-colour edge.', 'كشف ناعم بحافة متوهجة بلونين.'],
       extras: [PLAYHEAD],
       c: {
@@ -225,6 +237,7 @@
     pixelWipe: {
       cat: 'transitions', need: 'layers', preview: 'reveal',
       name: ['Pixel Wipe', 'مسح بكسلي'],
+      kw: ['pixel wipe digital glitch blocks mosaic transition', 'بكسل بكسلات مسح رقمي مربعات فسيفساء انتقال'],
       desc: ['A pixelated wipe with a ragged, glowing edge.', 'مسح بكسلي بحافة متعرجة ومضيئة.'],
       extras: [PLAYHEAD],
       c: {
@@ -244,6 +257,7 @@
     cursor: {
       cat: 'interaction', need: 'layers', preview: 'ui',
       name: ['Cursor', 'مؤشر الفأرة'],
+      kw: ['mouse pointer click cursor hand tap demo', 'ماوس فأرة مؤشر نقر ضغط يد'],
       desc: ['An animated cursor that travels to your layers and clicks them.', 'مؤشر متحرك ينتقل إلى طبقاتك وينقر عليها.'],
       extras: [PLAYHEAD],
       c: {
@@ -264,6 +278,7 @@
     hover: {
       cat: 'interaction', need: 'layers', preview: 'ui', pointer: true,
       name: ['Hover', 'التمرير'],
+      kw: ['hover proximity magnetic scale tilt mouse over', 'تمرير اقتراب مغناطيسي تكبير ميل'],
       desc: ['Layers grow, tilt or move when the cursor gets close.', 'تكبر الطبقات أو تميل أو تتحرك عند اقتراب المؤشر.'],
       c: {
         mode: { ar: 'التحكم', items: ['المؤشر', 'يدوي'] },
@@ -282,6 +297,7 @@
     smartZoom: {
       cat: 'interaction', need: 'layers', preview: 'ui',
       name: ['Smart Zoom', 'تكبير ذكي'],
+      kw: ['zoom camera focus push in punch magnify', 'تكبير تقريب كاميرا تركيز زوم'],
       desc: ['Zoom into any point of a screen and back out.', 'تكبير إلى أي نقطة في الشاشة ثم العودة.'],
       extras: [PLAYHEAD],
       c: {
@@ -299,6 +315,7 @@
     spotlight: {
       cat: 'interaction', need: 'layers', preview: 'ui',
       name: ['Spotlight', 'تسليط الضوء'],
+      kw: ['spotlight focus highlight dim blur emphasis', 'تسليط ضوء تركيز إبراز تعتيم تمويه'],
       desc: ['Dim and blur everything except the layers you pick.', 'عتّم وموّه كل شيء ما عدا الطبقات التي تختارها.'],
       extras: [PLAYHEAD],
       c: {
@@ -318,6 +335,7 @@
     glass: {
       cat: 'appearance', need: 'layers', preview: 'ui',
       name: ['Glass', 'الزجاج'],
+      kw: ['frosted glass glassmorphism blur card background', 'زجاج ضبابي زجاجي بطاقة خلفية تمويه'],
       desc: ['A frosted-glass card behind any layer.', 'بطاقة زجاجية ضبابية خلف أي طبقة.'],
       c: {
         blur: S('الضبابية', 0, 200, 1, 'px'),
@@ -333,6 +351,7 @@
     gradient: {
       cat: 'appearance', need: 'layers', preview: 'ui',
       name: ['Gradient', 'التدرج اللوني'],
+      kw: ['gradient fill color linear radial ramp', 'تدرج ألوان تعبئة لون خطي دائري'],
       desc: ['Fill text or shapes with a linear or radial gradient.', 'املأ النصوص أو الأشكال بتدرج خطي أو دائري.'],
       c: {
         color1: { ar: 'اللون ١' },
@@ -347,6 +366,7 @@
     shadow: {
       cat: 'appearance', need: 'layers', preview: 'ui',
       name: ['Shadow', 'الظل'],
+      kw: ['drop shadow depth elevation soft', 'ظل عمق ارتفاع ناعم'],
       desc: ['A soft, realistic two-layer shadow.', 'ظل واقعي ناعم من طبقتين.'],
       c: {
         color: { ar: 'اللون' },
@@ -361,12 +381,14 @@
     smartEase: {
       cat: 'utilities', need: 'keys', preview: 'ease', action: 'ease',
       name: ['Smart Ease', 'التنعيم الذكي'],
+      kw: ['ease easing curve bezier speed graph velocity keyframes', 'تنعيم منحنى سرعة بيزيه مفاتيح'],
       desc: ['Shape the speed of selected keyframes with a bezier curve.', 'تحكّم بسرعة المفاتيح المحددة بمنحنى بيزيه.'],
       c: {}
     },
     loop: {
       cat: 'utilities', need: 'keys', preview: 'loop',
       name: ['Loop', 'التكرار'],
+      kw: ['loop repeat cycle pingpong keyframes', 'تكرار حلقة دوري ذهاب إياب مفاتيح'],
       desc: ['Loop keyframes: cycle, ping-pong, offset or continue.', 'كرّر المفاتيح: دوريًا أو ذهابًا وإيابًا أو تراكميًا.'],
       c: {
         type: { ar: 'النوع', items: ['دوري', 'ذهاب وإياب', 'تراكمي', 'استمرار'] },
@@ -377,6 +399,7 @@
     anchor: {
       cat: 'utilities', need: 'layers', preview: 'anchor', action: 'anchor',
       name: ['Anchor Point', 'نقطة الارتكاز'],
+      kw: ['anchor point pivot center origin', 'نقطة ارتكاز محور مركز أصل'],
       desc: ['Move the anchor point without moving the layer.', 'انقل نقطة الارتكاز دون أن تتحرك الطبقة.'],
       c: {}
     }

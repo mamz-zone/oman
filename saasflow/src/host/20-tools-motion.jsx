@@ -3,12 +3,14 @@
     // ==================================================================
 
     // ---------------- helpers for controller-based tools ----------------
-    function newController(c, name, label) {
+    function newController(c, name, label, members) {
         var N = c.layers.addNull();
         N.name = name;
         try { N.label = label || 10; } catch (e0) {}
         tr(N).property('ADBE Position').setValue([c.width / 2, c.height / 2]);
         try { N.moveToBeginning(); } catch (e1) {}
+        var sp = spanOf(members);
+        if (sp) { setSpan(N, sp[0], sp[1]); }
         return N;
     }
     function linkMember(L, def, ctrl) {
@@ -31,7 +33,7 @@
     function memberIndexOrder(layers, mode, t) {
         var items = [];
         for (var i = 0; i < layers.length; i++) {
-            var cc = compCenter(layers[i], t);
+            var cc = compCenter(layers[i], sampleTime(layers[i]));
             items.push({ L: layers[i], sel: i, idx: layers[i].index, x: cc[0], y: cc[1], r: Math.random() });
         }
         var cmp;
@@ -90,8 +92,8 @@
             'var sfSt = Math.round(' + cfx('Seq - Style') + '), sfMd = Math.round(' + cfx('Seq - Mode') + '), sfEz = Math.round(' + cfx('Seq - Easing') + ');',
             'var sfStg = Math.max(' + cfx('Seq - Stagger') + ', 0), sfDu = Math.max(' + cfx('Seq - Duration') + ', 0.001), sfDi = ' + cfx('Seq - Distance') + ';',
             'var sfI = ' + idx + ', sfN = ' + n + ';',
-            'var sfT0 = sfC.inPoint + ' + cfx('Seq - Start') + ' + sfI * sfStg;',
-            'var sfT1 = sfC.outPoint - ((sfN - 1) * sfStg + sfDu) + sfI * sfStg;',
+            'var sfT0 = Math.max(sfC.inPoint + ' + cfx('Seq - Start') + ' + sfI * sfStg, inPoint);',
+            'var sfT1 = Math.min(sfC.outPoint - ((sfN - 1) * sfStg + sfDu) + sfI * sfStg, outPoint - sfDu);',
             'var sfIn = 1 - sfE(clamp((time - sfT0) / sfDu, 0, 1), sfEz);',
             'var sfOut = sfEi(clamp((time - sfT1) / sfDu, 0, 1), sfEz);',
             'var sfIsOut = (sfMd == 2) || (sfMd == 3 && time >= sfT1);',
@@ -141,7 +143,7 @@
             detachMembers(c, this, Ls, removeSeqMember);
             var order = p.order || 'layers';
             var ordered = memberIndexOrder(Ls, order, c.time);
-            var N = newController(c, 'SaaSFlow Sequence', 10);
+            var N = newController(c, 'SaaSFlow Sequence', 10, ordered);
             metaSet(N, 'order', order);
             makeControls(N, this, p, { start: startFor(c, N, p) });
             for (var k = 0; k < ordered.length; k++) {
@@ -330,7 +332,7 @@
             detachMembers(c, this, Ls, removeCarouselItem);
             var order = p.order || 'layers';
             var ordered = memberIndexOrder(Ls, order, c.time);
-            var N = newController(c, 'SaaSFlow Carousel', 10);
+            var N = newController(c, 'SaaSFlow Carousel', 10, ordered);
             metaSet(N, 'order', order);
             var W = c.width, H = c.height;
             makeControls(N, this, p, {
