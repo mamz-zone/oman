@@ -166,6 +166,32 @@ def main(path):
             errors.append("recursion: " + " -> ".join(cyc))
             break
 
+    # 4b. Resolve's own front-end check (Resolve 19.1+, "DCTL Build Error: main
+    #     DCTL function's return value must be float3 to represent RGB").  It
+    #     runs before the GPU compiler and finds the entry point and its return
+    #     value with a simple text scan, so keep that scan unambiguous:
+    #     the word "transform" only on the documented entry-point line, plain
+    #     comments, and one canonical "return make_float3(...);" at the end.
+    entry = ("__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, "
+             "__TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB)")
+    raw_lines = raw.splitlines()
+    entry_lines = [i for i, line in enumerate(raw_lines, 1) if line.strip() == entry]
+    word_lines = [i for i, line in enumerate(raw_lines, 1) if re.search(r"transform|transition", line, re.I)]
+    if len(entry_lines) != 1:
+        errors.append("entry point must be declared exactly once, on one line, as documented: " + entry)
+    elif word_lines != entry_lines:
+        others = [i for i in word_lines if i not in entry_lines]
+        errors.append(f"lines {others}: 'transform'/'transition' may only appear on the entry-point line "
+                      "(Resolve's check can take them for the main function)")
+    for i, line in enumerate(raw_lines, 1):
+        c = line.find("//")
+        if c >= 0 and re.search(r"['\"]", line[c:]):
+            errors.append(f"line {i}: quote or apostrophe in a comment (keep comments plain for Resolve's check)")
+    tbody = funcs.get("transform", "").strip()
+    tbody = tbody[:-1].rstrip() if tbody.endswith("}") else tbody
+    if len(re.findall(r"\breturn\b", tbody)) != 1 or not re.search(r"\breturn\s+make_float3\s*\([^;]*\)\s*;$", tbody):
+        errors.append("transform() must have exactly one return, as its last statement: return make_float3(...);")
+
     # 5. reserved identifiers
     idents = set(re.findall(r"\b([A-Za-z_]\w*)\b", body))
     for r in sorted(idents & RESERVED):

@@ -1,5 +1,5 @@
 // ============================================================================
-//  CinematicFilmPro.dctl                                          version 1.0
+//  CinematicFilmPro.dctl                                        version 1.0.1
 //  A cinematic film-emulation engine for DaVinci Resolve Studio (DCTL).
 //
 //  Free to use, modify and share.  Full documentation (Arabic) and the list
@@ -25,7 +25,7 @@
 //    8. Tools ................. aspect-ratio mattes, before/after split,
 //                               false colour, glow-source mask
 //
-//  This is a "texture" DCTL (it reads neighbouring pixels for halation,
+//  This is a texture DCTL (it reads neighbouring pixels for halation,
 //  bloom and chromatic aberration).  Requires DaVinci Resolve Studio 17+.
 // ============================================================================
 
@@ -207,7 +207,7 @@ __DEVICE__ int cf_ifloor(float x)
 
 __DEVICE__ float cf_fract(float x) { return x - (float)cf_ifloor(x); }
 
-// NaN -> 0 and +-Inf -> large finite (fmax/fmin return the non-NaN operand)
+// NaN -> 0 and +-Inf -> large finite (fmax/fmin give the non-NaN operand)
 __DEVICE__ float cf_clean(float v, float lim)
 {
     float x = _fmaxf(v, 0.0f) + _fminf(v, 0.0f);
@@ -354,7 +354,7 @@ __DEVICE__ float cf_di_enc(float x) { return x <= 0.00262409f ? x * 10.44426855f
 // ACEScct (AMPAS S-2016-001)
 __DEVICE__ float cf_cct_dec(float t) { return t <= 0.155251141552511f ? (t - 0.0729055341958355f) / 10.5402377416545f : _exp2f(t * 17.52f - 9.72f); }
 __DEVICE__ float cf_cct_enc(float x) { return x <= 0.0078125f ? 10.5402377416545f * x + 0.0729055341958355f : (_log2f(x) + 9.72f) / 17.52f; }
-// ARRI LogC3, EI 800 (ARRI "ALEXA Log C Curve - Usage in VFX")
+// ARRI LogC3, EI 800 (ARRI: ALEXA Log C Curve - Usage in VFX)
 __DEVICE__ float cf_logc3_dec(float t) { return t > 0.149658f ? (cf_pow10((t - 0.385537f) / 0.247190f) - 0.052272f) / 5.555556f : (t - 0.092809f) / 5.367655f; }
 __DEVICE__ float cf_logc3_enc(float x) { return x > 0.010591f ? 0.247190f * cf_log10(5.555556f * x + 0.052272f) + 0.385537f : 5.367655f * x + 0.092809f; }
 // ARRI LogC4 (ARRI LogC4 specification; a=(2^18-16)/117.45, b=928/1023, c=95/1023)
@@ -484,8 +484,8 @@ __DEVICE__ float3 cf_aces_rgc(float3 dwg)
 }
 
 // ----------------------------------------------------------------------------
-//  TONESCALE  -- Michaelis-Menten "spring" curve with flare-compensating toe
-//  (D. Siragusano; adopted by the ACES 2.0 Output Transform).  Solved in
+//  TONESCALE  -- Michaelis-Menten spring curve with flare-compensating toe
+//  (D. Siragusano; also the basis of the ACES 2.0 output rendering).  Solved in
 //  closed form so that scene 0.18 lands exactly on display grey and the
 //  chosen white point lands exactly on peak luminance.
 // ----------------------------------------------------------------------------
@@ -534,12 +534,12 @@ __DEVICE__ float cf_ts_inverse(float h, cf_ts T)
 }
 
 // ----------------------------------------------------------------------------
-//  DISPLAY RENDERING TRANSFORM
+//  DISPLAY RENDERING (DRT)
 //  Per-channel tonescale in a rendering space whose primaries are pushed
 //  outward and slightly rotated from Rec.2020 (the AgX idea): bright,
 //  saturated light travels smoothly to white and the classic per-channel
-//  skews become "film-like" (red -> orange -> white, blue -> sky blue).
-//  "Hue Fidelity" pulls shadow / mid-tone hues back to the scene hue.
+//  skews become film-like (red -> orange -> white, blue -> sky blue).
+//  Hue Fidelity pulls shadow / mid-tone hues back to the scene hue.
 //  exact = 1 (used for Rec.709 video input) skips both gamut compressions and
 //  the hue lock, so that the rendering is exactly invertible.
 // ----------------------------------------------------------------------------
@@ -680,8 +680,8 @@ __DEVICE__ float3 cf_output(float3 c, int outSpace, int inSpace, cf_ts T, float 
 
 // Monitoring colours (false colour, glow mask) are defined as Rec.709 video
 // values.  For any other output they are re-rendered so that they look the
-// same on every display and in LMT mode (where the project's own output
-// transform renders them): video -> scene light (exact inverse) -> output.
+// same on every display and in LMT mode (where the output stage of the
+// project renders them): video -> scene light (exact inverse) -> output.
 __DEVICE__ float3 cf_monitor_out(float3 v, int outSpace, int inSpace, float peakNits)
 {
     int o = (outSpace == CF_OUT_SAME && inSpace == CF_IN_REC709) ? CF_OUT_709_24 : outSpace;
@@ -786,7 +786,7 @@ __DEVICE__ cf_look cf_look_get(int id)
     return L;
 }
 
-// interpolate the preset away from neutral by "Look Strength"
+// interpolate the preset away from neutral by Look Strength
 __DEVICE__ cf_look cf_look_scaled(int id, float k)
 {
     cf_look L = cf_look_get(id);
@@ -1148,7 +1148,7 @@ __DEVICE__ float3 cf_render(cf_params P, __TEXTURE__ tr, __TEXTURE__ tg, __TEXTU
         if (P.grainAnim && (P.grainAmt > 0.0f || P.halAmt > 0.0f || P.bloomAmt > 0.0f))
             seed ^= cf_frame_seed(tr, tg, tb, W, H);
 
-        // ---- 3. halation & bloom (light, before the film's tone response)
+        // ---- 3. halation & bloom (light, before the tone response of the film)
         int nq = P.glowQ == 0 ? 16 : (P.glowQ == 1 ? 32 : (P.glowQ == 2 ? 64 : 128));
         if (P.halAmt > 0.0f) {
             float3 g = cf_white_balance(cf_glow(tr, tg, tb, x, y, W, H, P, expo, P.halRadius * scale, P.halThresh, nq, 1, seed), wbT, P.tint);
@@ -1231,14 +1231,22 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     P.drtContrast = p_DrtContrast;    P.drtToe = p_DrtToe;             P.drtWhite = p_DrtWhite;
     P.drtHueLock = p_DrtHueLock;      P.drtPeak = p_DrtPeak;           P.split = p_Split;
 
+    // split view: left of the line = rendering only, right = full look
+    int before = 0;
+    int divider = 0;
     if (P.view == CF_VIEW_SPLIT) {
         int sx = (int)(P.split * (float)p_Width);
         int lw = p_Width / 960 > 1 ? p_Width / 960 : 1;
-        if (p_X >= sx - lw && p_X <= sx + lw) {
-            cf_ts T = cf_ts_make(100.0f, 1.0f, 0.04f, CF_WHITE_DEF);
-            return cf_output(cf_f3(CF_GREY), P.outSpace, P.inSpace, T, 0.0f, P.drtPeak);
-        }
-        if (p_X < sx) return cf_render(P, p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, 1);
+        if (p_X >= sx - lw && p_X <= sx + lw) divider = 1;
+        else if (p_X < sx) before = 1;
     }
-    return cf_render(P, p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, 0);
+
+    float3 res = make_float3(0.0f, 0.0f, 0.0f);
+    if (divider == 1) {
+        cf_ts T = cf_ts_make(100.0f, 1.0f, 0.04f, CF_WHITE_DEF);
+        res = cf_output(cf_f3(CF_GREY), P.outSpace, P.inSpace, T, 0.0f, P.drtPeak);
+    } else {
+        res = cf_render(P, p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, before);
+    }
+    return make_float3(res.x, res.y, res.z);
 }
