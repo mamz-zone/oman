@@ -960,6 +960,102 @@ test('expression errors are reported to the panel', () => {
   check(r2.ok && !(r2.warn || []).includes('exprError'), 'a fresh apply rebuilds a clean rig');
 });
 
+// ---------------------------------------------------------------- motion blur
+test('motion blur: switch, strength and read-back', () => {
+  const { ae, call } = boot();
+  const s = scene(ae), c = s.c, L = s.cards[0];
+  c.shutterAngle = 360; c.shutterPhase = -180;
+  c.select([L]);
+  let r = call('apply', 'float', asciiJSON({ mb: false, mbAmount: 100 }));
+  check(r.ok && L.motionBlur === false && c.motionBlur === false && c.shutterAngle === 360, 'blur off: the layer and the comp are left alone');
+  s.cards[1].motionBlur = true;
+  c.select([s.cards[1]]);
+  call('apply', 'shake', asciiJSON({ mb: false }));
+  check(s.cards[1].motionBlur === true, 'blur off does not switch off blur the user turned on');
+  c.select([L]);
+  r = call('update', 'float', asciiJSON({ mb: true }));
+  check(r.ok && L.motionBlur === true && c.motionBlur === true, 'live: switching on sets the layer and the comp switches');
+  check(c.shutterAngle === 360, 'switching on alone keeps the comp strength');
+  call('update', 'float', asciiJSON({ mbAmount: 150 }));
+  check(c.shutterAngle === 270 && c.shutterPhase === -135, () => `150% = 270 deg, phase -135 (got ${c.shutterAngle}, ${c.shutterPhase})`);
+  let rd = call('read', 'float');
+  check(rd.values.mb === true && rd.values.mbAmount === 150, () => 'read-back ' + JSON.stringify(rd.values));
+  call('update', 'float', asciiJSON({ mbAmount: 400 }));
+  check(c.shutterAngle === 720 && c.shutterPhase === -360 && c.motionBlurSamplesPerFrame === 64 && c.motionBlurAdaptiveSampleLimit === 256, 'maximum strength with more samples');
+  call('update', 'float', asciiJSON({ mbAmount: 33.3 }));
+  check(c.shutterAngle === 60 && c.shutterPhase === -30, () => 'integer angle and phase ' + c.shutterAngle + ' ' + c.shutterPhase);
+  check(c.motionBlurSamplesPerFrame === 64, 'samples are never lowered');
+  call('update', 'float', asciiJSON({ mb: false, mbAmount: 200 }));
+  check(L.motionBlur === false && c.shutterAngle === 60, 'switching off leaves the comp strength alone');
+  rd = call('read', 'float');
+  check(rd.values.mb === false, 'read-back after switching off');
+  call('update', 'float', asciiJSON({ mbAmount: 250 }));
+  check(c.shutterAngle === 60, 'the strength does nothing while blur is off');
+  c.select([s.cards[2]]);
+  r = call('apply', 'bounce', asciiJSON({ mb: true, mbAmount: 100 }));
+  check(r.ok && s.cards[2].motionBlur && c.shutterAngle === 180 && c.shutterPhase === -90, 'apply with blur on');
+  const st = call('state');
+  check(st.comp.sa === 180 && st.comp.mb === true, () => 'state reports the comp shutter ' + JSON.stringify(st.comp));
+  // tools that move nothing ignore the switch
+  c.select([s.en]);
+  s.en.motionBlur = false;
+  call('apply', 'shadow', asciiJSON({ mb: true }));
+  check(s.en.motionBlur === false, 'a non-motion tool does not touch motion blur');
+});
+
+test('motion blur: every motion tool, members, helpers and keyframes', () => {
+  const defs = boot().call('defs');
+  const motion = Object.keys(defs).filter((id) => defs[id].motion);
+  check(motion.length >= 14, () => 'motion tools: ' + motion.join(','));
+  for (const id of motion) {
+    if (defs[id].action) { continue; }
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c;
+    const spec = TIMED[id] || (id === 'loop' ? null : { sel: (x) => [x.cards[0]] });
+    if (!spec) { continue; }
+    const targets = spec.sel(s);
+    c.select(targets);
+    const r = call('apply', id, asciiJSON(Object.assign({}, spec.params || {}, { mb: true, mbAmount: 120 })));
+    if (!check(r.ok, () => `${id}: apply ${JSON.stringify(r)}`)) { continue; }
+    check(c.motionBlur === true && c.shutterAngle === 216, () => `${id}: comp blur on at 216 deg (got ${c.motionBlur}, ${c.shutterAngle})`);
+    const moving = id === 'cursor' ? [c.layer('SaaSFlow Cursor')] : targets;
+    for (const L of moving) { check(L && L.motionBlur === true, () => `${id}: ${L && L.name} has motion blur`); }
+    if (id === 'cursor') { for (const L of targets) { check(L.motionBlur === false, `${id}: the targets do not move, no blur`); } }
+    if (id === 'wipeReveal') {
+      const helpers = [];
+      for (let i = 1; i <= c.numLayers; i++) { const H = c.layer(i); if (String(H.comment).indexOf('saasflow:') === 0) { helpers.push(H); } }
+      check(helpers.length && helpers.every((H) => H.motionBlur === true), `${id}: the moving block helper is blurred`);
+    }
+    c.select([targets[0]]);
+    const rd = call('read', id);
+    check(rd.found && rd.values.mb === true && rd.values.mbAmount === 120, () => `${id}: read-back ${JSON.stringify(rd.values && { mb: rd.values.mb, a: rd.values.mbAmount })}`);
+    c.select(targets);
+    const u = call('update', id, asciiJSON({ mb: false }));
+    check(u.ok && moving.every((L) => L.motionBlur === false), () => `${id}: live switch off ${JSON.stringify(u)}`);
+  }
+  // a cursor that replaces the one in the selection
+  {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c;
+    const C0 = cursorScene(s, call, {});
+    c.select([C0].concat(s.cards));
+    const r = call('apply', 'cursor', asciiJSON({ mb: true, mbAmount: 100 }));
+    check(r.ok && !r.warn, () => 'replacing a cursor with blur on ' + JSON.stringify(r));
+    check(c.layer('SaaSFlow Cursor').motionBlur === true, 'the new cursor is blurred');
+  }
+  // smart ease: the layers whose keys were eased
+  {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.cards[0], P = prop(L, 'ADBE Position');
+    P.setValueAtTime(0, [100, 100]); P.setValueAtTime(1, [800, 100]);
+    P._selKeys = [1, 2];
+    L.selectedProperties = [P];
+    c.select([L]);
+    const r = call('apply', 'smartEase', asciiJSON({ x1: 0.7, y1: 0, x2: 0.3, y2: 1, mb: true, mbAmount: 100 }));
+    check(r.ok && L.motionBlur === true && c.motionBlur === true, () => 'smart ease with blur ' + JSON.stringify(r));
+  }
+});
+
 // ---------------------------------------------------------------- report
 let failed = 0;
 for (const r of results) {

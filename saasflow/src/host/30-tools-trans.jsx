@@ -83,7 +83,7 @@
     }
 
     T({
-        id: 'wipeReveal', title: 'Wipe Reveal', prefix: 'Wipe - ',
+        id: 'wipeReveal', title: 'Wipe Reveal', prefix: 'Wipe - ', motion: true,
         controls: [
             ['style', 'dd', 'Style', { items: ['Wipe', 'Block'], values: ['wipe', 'block'] }, 'wipe'],
             ['direction', 'dd', 'Direction', DIR4, 'ltr'],

@@ -126,7 +126,7 @@
     }
 
     T({
-        id: 'uiSequence', title: 'UI Sequence', prefix: 'Seq - ', controller: true,
+        id: 'uiSequence', title: 'UI Sequence', prefix: 'Seq - ', controller: true, motion: true,
         controls: [
             ['style', 'dd', 'Style', { items: ['Fade Up', 'Fade Down', 'Slide Left', 'Slide Right', 'Scale', 'Pop', 'Blur', 'Fade'],
                 values: ['fadeUp', 'fadeDown', 'slideLeft', 'slideRight', 'scale', 'pop', 'blur', 'fade'] }, 'fadeUp'],
@@ -204,7 +204,7 @@
     }
 
     T({
-        id: 'bounce', title: 'Bounce', prefix: 'Bounce - ',
+        id: 'bounce', title: 'Bounce', prefix: 'Bounce - ', motion: true,
         controls: [
             ['mode', 'dd', 'Mode', { items: ['Pop In', 'Drop In', 'Slide In', 'Keyframes'], values: ['pop', 'drop', 'slide', 'keys'] }, 'pop'],
             ['direction', 'dd', 'Direction', { items: ['From Bottom', 'From Top', 'From Left', 'From Right'], values: ['bottom', 'top', 'left', 'right'] }, 'top'],
@@ -306,7 +306,7 @@
     }
 
     T({
-        id: 'carousel', title: 'Carousel', prefix: 'Carousel - ', controller: true,
+        id: 'carousel', title: 'Carousel', prefix: 'Carousel - ', controller: true, motion: true,
         controls: [
             ['style', 'dd', 'Style', { items: ['Radial', 'Curved Line'], values: ['radial', 'line'] }, 'radial'],
             ['motion', 'dd', 'Motion', { items: ['Step', 'Continuous', 'Static'], values: ['step', 'continuous', 'static'] }, 'step'],
@@ -391,7 +391,7 @@
     }
 
     T({
-        id: 'autoInOut', title: 'Auto In-Out', prefix: 'AutoIO - ',
+        id: 'autoInOut', title: 'Auto In-Out', prefix: 'AutoIO - ', motion: true,
         controls: [
             ['inStyle', 'dd', 'In Style', IO_STYLES, 'up'],
             ['outStyle', 'dd', 'Out Style', IO_STYLES, 'fade'],
@@ -434,7 +434,7 @@
     }
 
     T({
-        id: 'float', title: 'Float', prefix: 'Float - ',
+        id: 'float', title: 'Float', prefix: 'Float - ', motion: true,
         controls: [
             ['style', 'dd', 'Style', { items: ['Vertical', 'Horizontal', 'Drift'], values: ['vertical', 'horizontal', 'drift'] }, 'vertical'],
             ['amplitude', 'sl', 'Amplitude', null, 14],
@@ -481,7 +481,7 @@
     }
 
     T({
-        id: 'shake', title: 'Shake', prefix: 'Shake - ',
+        id: 'shake', title: 'Shake', prefix: 'Shake - ', motion: true,
         controls: [
             ['style', 'dd', 'Style', { items: ['Error', 'Impact', 'Wiggle'], values: ['error', 'impact', 'wiggle'] }, 'error'],
             ['strength', 'sl', 'Strength', null, 22],

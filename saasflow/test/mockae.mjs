@@ -551,7 +551,15 @@ export function createAE() {
     constructor(name, w, h, pa, dur, fps) {
       this.name = name; this.width = w; this.height = h; this.pixelAspect = pa; this.duration = dur; this.frameRate = fps; this.time = 0;
       this._layers = []; this.layers = new LayerCollection(this); this.id = nextId++; this._selection = [];
-      this.motionBlur = false; this.shutterAngle = 180; this.shutterPhase = -90; this.motionBlurSamplesPerFrame = 16; this.motionBlurAdaptiveSampleLimit = 128;
+      this.motionBlur = false;
+      // After Effects takes integers in these ranges only
+      const intProp = (key, lo, hi, v0) => {
+        let v = v0;
+        Object.defineProperty(this, key, { enumerable: true, get: () => v,
+          set: (x) => { if (!Number.isInteger(x) || x < lo || x > hi) { throw new Error(key + ': expected an integer in [' + lo + '..' + hi + '], got ' + x); } v = x; } });
+      };
+      intProp('shutterAngle', 0, 720, 180); intProp('shutterPhase', -360, 360, -90);
+      intProp('motionBlurSamplesPerFrame', 2, 64, 16); intProp('motionBlurAdaptiveSampleLimit', 16, 256, 128);
     }
     get frameDuration() { return 1 / this.frameRate; }
     get numLayers() { return this._layers.length; }

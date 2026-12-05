@@ -18,6 +18,12 @@
     items: [['layers', 'Layer order', 'ترتيب الطبقات'], ['reverse', 'Reverse', 'معكوس'], ['selection', 'Selection order', 'ترتيب التحديد'],
       ['position', 'Left to right', 'من اليسار لليمين'], ['rtl', 'Right to left', 'من اليمين لليسار'], ['random', 'Random', 'عشوائي']] };
   var PLAYHEAD = { id: 'atPlayhead', type: 'cb', label: ['Start at playhead', 'البدء من مؤشر الوقت'], def: true, applyOnly: true };
+  // added to every tool the host marks as motion (see controlsOf)
+  var MB = { id: 'mb', type: 'cb', label: ['Motion blur', 'موشن بلور'], def: false, live: true, group: 'motion' };
+  var MB_AMOUNT = { id: 'mbAmount', type: 'sl', label: ['Blur strength', 'قوة البلور'], def: 100, live: true, group: 'motion',
+    min: 0, max: 400, step: 5, unit: '%', vis: function (p) { return !!p.mb; },
+    hint: ['The composition’s shutter angle (100% = 180°). It applies to every blurred layer in the comp.',
+      'زاوية الغالق في الكومب (100% = 180°)، وتنطبق على كل الطبقات اللي عليها موشن بلور في نفس الكومب.'] };
   var has = function (v, list) { return list.indexOf(v) >= 0; };
 
   var META = {
@@ -426,7 +432,9 @@
       if (c[1] === 'pt') { o.def = m.def === undefined ? null : m.def; }
       out.push(o);
     }
-    (meta.extras || []).forEach(function (x) {
+    var extras = (meta.extras || []).slice();
+    if (def.motion) { extras.push(MB, MB_AMOUNT); }
+    extras.forEach(function (x) {
       out.push({ id: x.id, type: x.type, en: x.label[0], ar: x.label[1], def: x.def, host: false, extra: x, m: x,
         items: x.items, values: x.items ? x.items.map(function (it) { return it[0]; }) : null });
     });

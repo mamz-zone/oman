@@ -96,12 +96,100 @@
         }
         return out;
     }
+    // ------------------------------------------------------------------
+    // Motion blur. After Effects has one strength per comp (the shutter angle), so the
+    // tool sets its layers' switches and the comp's shutter.
+    // ------------------------------------------------------------------
+    function pushIdx(list, L) {
+        for (var i = 0; i < list.length; i++) { if (list[i].index === L.index) { return; } }
+        list.push(L);
+    }
+    // the layers that move with a rig: the rig layer, a controller's members, and helper layers
+    // parented or linked to it
+    function mbLayers(c, def, R) {
+        var out = [R];
+        if (def.controller) {
+            var ms = membersOf(c, def, R);
+            for (var m = 0; m < ms.length; m++) { pushIdx(out, ms[m]); }
+        }
+        for (var i = 1; i <= c.numLayers; i++) {
+            var H = c.layer(i);
+            if (H.index === R.index) { continue; }
+            var cm = '';
+            try { cm = String(H.comment); } catch (e0) {}
+            if (cm.indexOf('saasflow:') !== 0) { continue; }
+            var P = null, T2 = null;
+            try { P = H.parent; } catch (e1) {}
+            try { T2 = linkTarget(H); } catch (e2) {}
+            if ((P && P.index === R.index) || (T2 && T2.index === R.index)) { pushIdx(out, H); }
+        }
+        return out;
+    }
+    // the layer whose switch shows the rig's state (a controller is a null: ask a member)
+    function mbProbe(c, def, R) {
+        if (def.controller) { var ms = membersOf(c, def, R); if (ms.length) { return ms[0]; } }
+        return R;
+    }
+    function mbAngle(v) {
+        var a = Math.round(Number(v) * 1.8);
+        return isNaN(a) ? 180 : Math.max(0, Math.min(720, a));
+    }
+    function setShutter(c, ang) {
+        var ph = Math.max(-360, Math.min(360, Math.round(-ang / 2)));
+        try { if (c.shutterAngle !== ang) { c.shutterAngle = ang; } } catch (e0) {}
+        try { if (c.shutterPhase !== ph) { c.shutterPhase = ph; } } catch (e1) {}
+        // longer shutters need more samples; never lower what the comp already uses
+        try { var spf = Math.min(64, Math.max(16, Math.round(16 * ang / 180))); if (c.motionBlurSamplesPerFrame < spf) { c.motionBlurSamplesPerFrame = spf; } } catch (e2) {}
+        try { var asl = Math.min(256, Math.max(128, Math.round(128 * ang / 180))); if (c.motionBlurAdaptiveSampleLimit < asl) { c.motionBlurAdaptiveSampleLimit = asl; } } catch (e3) {}
+    }
+    // p.mb switches the layers (when given); p.mbAmount sets the comp's shutter while blur is on
+    function setMotionBlur(c, Ls, p, probe) {
+        var on = false;
+        if (p.hasOwnProperty('mb')) {
+            on = !!p.mb;
+            for (var i = 0; i < Ls.length; i++) {
+                try { if (isAV(Ls[i]) && Ls[i].motionBlur !== on) { Ls[i].motionBlur = on; } } catch (e0) {}
+            }
+        } else {
+            try { on = !!(probe || Ls[0]).motionBlur; } catch (e1) { on = false; }
+        }
+        if (!on) { return; }
+        try { if (!c.motionBlur) { c.motionBlur = true; } } catch (e2) {}
+        if (p.hasOwnProperty('mbAmount')) { setShutter(c, mbAngle(p.mbAmount)); }
+    }
+    // after apply: switch blur on for everything the tool made move (off leaves the layers alone)
+    function mbAfterApply(def, ctx, p) {
+        if (!def.motion || !p.mb) { return; }
+        var c = ctx.comp, Ls = [], i, k;
+        if (def.action) {
+            for (i = 0; i < ctx.sel.length; i++) { try { pushIdx(Ls, ctx.sel[i]); } catch (e0) {} }
+        } else {
+            for (i = 0; i < ctx.sel.length; i++) {
+                var R = null;
+                try { R = rigLayerFor(def, ctx.sel[i]); } catch (e1) { R = null; } // a replaced layer is gone
+                if (!R) { continue; }
+                var ms = mbLayers(c, def, R);
+                for (k = 0; k < ms.length; k++) { pushIdx(Ls, ms[k]); }
+            }
+        }
+        if (Ls.length) { setMotionBlur(c, Ls, { mb: true, mbAmount: p.mbAmount }); }
+    }
+    function mbAfterUpdate(def, c, R, p) {
+        if (!def.motion || !(p.hasOwnProperty('mb') || p.hasOwnProperty('mbAmount'))) { return; }
+        setMotionBlur(c, mbLayers(c, def, R), p, mbProbe(c, def, R));
+    }
+    function mbRead(def, c, R, vals) {
+        if (!def.motion) { return; }
+        try { vals.mb = !!mbProbe(c, def, R).motionBlur; } catch (e0) {}
+        try { vals.mbAmount = Math.round(c.shutterAngle / 1.8); } catch (e1) {}
+    }
     function apiState() {
         var out = { ok: true, v: VERSION, comp: null, sel: [] };
         try {
             var c = activeComp();
             if (!c) { return js(out); }
             out.comp = { id: c.id, name: c.name, w: c.width, h: c.height, fps: c.frameRate, t: c.time, d: c.duration, n: c.numLayers };
+            try { out.comp.sa = c.shutterAngle; out.comp.mb = !!c.motionBlur; } catch (eM) {}
             var sel = c.selectedLayers;
             for (var i = 0; i < sel.length && i < 40; i++) {
                 var L = sel[i];
@@ -124,7 +212,9 @@
             if (!def) { return fail('unknownTool'); }
             var ctx = ctxNow();
             if (!ctx) { return fail('noComp'); }
-            return def.apply(ctx, parse(s));
+            var p = parse(s), res = def.apply(ctx, p);
+            if (res && res.ok) { mbAfterApply(def, ctx, p); }
+            return res;
         });
     }
     function apiUpdate(id, s) {
@@ -142,6 +232,7 @@
                 var q = resolveAuto(targets[i], p);
                 n += setControls(targets[i], def, q);
                 if (def.update) { def.update(targets[i], q, ctx); }
+                mbAfterUpdate(def, ctx.comp, targets[i], p);
             }
             return { ok: true, code: 'updated', n: targets.length, changed: n };
         });
@@ -157,6 +248,7 @@
             if (!targets.length) { return { ok: true, found: false }; }
             var R = targets[0], vals = readControls(R, def);
             if (def.read) { def.read(R, vals); }
+            mbRead(def, ctx.comp, R, vals);
             return { ok: true, found: true, values: vals, layer: R.name, count: targets.length };
         });
     }
@@ -177,7 +269,7 @@
         for (var id in TOOLS) {
             if (!TOOLS.hasOwnProperty(id)) { continue; }
             var d = TOOLS[id];
-            out[id] = { title: d.title, prefix: d.prefix, controller: !!d.controller, action: !!d.action, controls: d.controls };
+            out[id] = { title: d.title, prefix: d.prefix, controller: !!d.controller, action: !!d.action, motion: !!d.motion, controls: d.controls };
         }
         return js(out);
     }

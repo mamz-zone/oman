@@ -74,10 +74,15 @@
   }
   function defaultsFor(id) {
     var d = TL.defaults(id), m = TL.meta[id] || {};
-    if (m.action === 'ease') { return { x1: 0.75, y1: 0, x2: 0.25, y2: 1 }; }
+    if (m.action === 'ease') { return withBlur({ x1: 0.75, y1: 0, x2: 0.25, y2: 1 }, d); }
     if (m.action === 'anchor') { return { pos: 'c' }; }
     TL.controlsOf(id).forEach(function (c) { if (c.m && c.m.rtlFlip && textIsArabic()) { d[c.id] = (360 - d[c.id]) % 360; } });
     return d;
+  }
+  // the motion blur values of a tool that otherwise sends only its own fields
+  function withBlur(o, from) {
+    if (from && from.hasOwnProperty('mb')) { o.mb = from.mb; o.mbAmount = from.mbAmount; }
+    return o;
   }
   function loadParams(id) {
     var d = defaultsFor(id), s = store.get('p.' + id, null) || {};
@@ -128,7 +133,7 @@
   }
   function payload() {
     var m = meta(), out = {};
-    if (m.action === 'ease') { return { x1: S.p.x1, y1: S.p.y1, x2: S.p.x2, y2: S.p.y2 }; }
+    if (m.action === 'ease') { return withBlur({ x1: S.p.x1, y1: S.p.y1, x2: S.p.x2, y2: S.p.y2 }, S.p); }
     if (m.action === 'anchor') { return { pos: S.p.pos || 'c' }; }
     TL.controlsOf(S.tool).forEach(function (c) {
       var v = toHost(c, S.p[c.id]);
@@ -157,6 +162,7 @@
         S.host = { comp: r.comp || null, sel: r.sel || [], v: r.v };
       }
       renderStatus();
+      syncShutter();
       var sig = selSignature();
       if (sig !== S.selSig) {
         S.selSig = sig;
@@ -166,6 +172,16 @@
         readLink();
       }
     }, function () { polling = false; });
+  }
+  // the blur strength slider shows the comp's own shutter angle until it is moved
+  function syncShutter() {
+    var c = S.host.comp;
+    if (S.view !== 'tool' || !S.tool || S.mbTouched || !c || c.sa === undefined || !S.p.hasOwnProperty('mbAmount')) { return; }
+    var v = Math.round(c.sa / 1.8);
+    if (S.p.mbAmount === v) { return; }
+    S.p.mbAmount = v;
+    pushPreview();
+    if (S.p.mb) { if (Date.now() - S.interact > 1200) { renderControls(); } else { S.deferRender = true; } }
   }
   var idleReads = 0, readSeq = 0;
   function readLink() {
@@ -605,6 +621,7 @@
     remember(id);
     S.tool = id;
     S.p = loadParams(id);
+    S.mbTouched = false;
     S.linked = false;
     S.link = { layer: '', count: 0, enabled: true };
     pend = {};
@@ -637,7 +654,7 @@
     var c = comp();
     return {
       text: textSel ? textSel.text : t(S.lang === 'ar' ? 'sampleAr' : 'sampleEn'), fromLayer: !!textSel,
-      target: tgt, lang: S.lang, n: sel.length, compW: c.w || 1920, compH: c.h || 1080
+      target: tgt, lang: S.lang, n: sel.length, compW: c.w || 1920, compH: c.h || 1080, fps: c.fps || 30
     };
   }
   function refreshEnv() {
@@ -654,6 +671,7 @@
 
   // ------------------------------------------------------------------ controls
   function groupOf(c) {
+    if (c.m && c.m.group) { return c.m.group; }
     if (c.type === 'pt') { return 'points'; }
     if (TIMING.indexOf(c.id) >= 0) { return 'timing'; }
     if (c.type === 'co' || LOOK.indexOf(c.id) >= 0) { return 'look'; }
@@ -671,6 +689,7 @@
     o = o || {};
     S.p[id] = v;
     S.interact = Date.now();
+    if (id === 'mbAmount') { S.mbTouched = true; }
     pushPreview();
     var c = ctrlById(id);
     if (S.linked && (!c || !(c.extra && c.extra.applyOnly)) && !(c && c.extra && !c.extra.live)) { queueUpdate(id, v); }
@@ -765,7 +784,7 @@
     ]);
   }
   function updatePointRow(id) { var s = document.querySelector('[data-pt="' + id + '"]'); if (s) { s.textContent = pointText(S.p[id]); } }
-  var GROUPS = [['settings', 'settings'], ['look', 'look'], ['timing', 'timing'], ['points', 'points']];
+  var GROUPS = [['settings', 'settings'], ['look', 'look'], ['timing', 'timing'], ['motion', 'motionBlur'], ['points', 'points']];
   function renderControls() {
     S.deferRender = false;
     var box = $('#controls'), body = $('#toolBody'), scroll = body.scrollTop;
@@ -792,6 +811,7 @@
         else if (c.type === 'dd') { row = choiceRow(c); }
         else if (c.type === 'text') { row = el('div', { class: 'row' }, [textInput(c)]); }
         else if (c.type === 'pt') { row = pointRow(c); }
+        if (row && c.m && c.m.hint) { row.appendChild(el('div', { class: 'row-hint', text: pick(c.m.hint) })); }
         if (row) { row.setAttribute('data-ctrl', c.id); g.appendChild(row); }
       }
       box.appendChild(g);

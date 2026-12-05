@@ -43,7 +43,7 @@
     }
 
     T({
-        id: 'smartEase', title: 'Smart Ease', prefix: 'Ease - ', action: true, controls: [],
+        id: 'smartEase', title: 'Smart Ease', prefix: 'Ease - ', action: true, controls: [], motion: true,
         apply: function (ctx, p) {
             var cb = [clampN(num(p.x1, 0.33), 0.001, 1), num(p.y1, 0), clampN(num(p.x2, 0.67), 0, 0.999), num(p.y2, 1)];
             var nProps = 0, nSeg = 0;
@@ -113,7 +113,7 @@
     }
 
     T({
-        id: 'loop', title: 'Loop', prefix: 'Loop - ',
+        id: 'loop', title: 'Loop', prefix: 'Loop - ', motion: true,
         controls: [
             ['type', 'dd', 'Type', { items: ['Cycle', 'Ping Pong', 'Offset', 'Continue'], values: ['cycle', 'pingpong', 'offset', 'continue'] }, 'cycle'],
             ['side', 'dd', 'Side', { items: ['After Keys', 'Before Keys', 'Both'], values: ['out', 'in', 'both'] }, 'out'],

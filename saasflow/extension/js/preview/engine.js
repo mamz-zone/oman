@@ -518,6 +518,24 @@
         g.restore();
       });
     }
+    // motion blur: the frame averaged over the shutter, centred on the frame like a -angle/2 phase
+    // (1 = 180 degrees = half a frame)
+    function drawBlurred(P, tt, amount, light) {
+      var fps = num(st.env.fps, 30) || 30, span = amount * 0.5 / fps;
+      var n = Math.round(clamp(6 + amount * 4, 6, 16));
+      var acc = layer(), base = poolIdx;
+      for (var k = 0; k < n; k++) {
+        poolIdx = base; // the preview's own layers reuse the same slots for every sample
+        var x = layer();
+        backdrop(x, light);
+        x.save();
+        try { P.draw(x, envFor(clamp(tt + span * ((k + 0.5) / n - 0.5), 0, st.dur))); }
+        catch (err) { if (window.console) { console.error('[SaaSFlow preview]', st.id, err); } x.restore(); break; }
+        x.restore();
+        blit(acc, x, { a: 1 / (k + 1) }); // running mean
+      }
+      blit(g, acc);
+    }
     function frame(ts) {
       st.raf = requestAnimationFrame(frame);
       var dt = st.last ? Math.min((ts - st.last) / 1000, 0.1) : 0;
@@ -541,9 +559,13 @@
       g.setTransform(st.scale, 0, 0, st.scale, 0, 0);
       if (!(P && P.light)) { backdrop(g, false); } else { backdrop(g, true); }
       if (P && P.draw) {
-        g.save();
-        try { P.draw(g, env); } catch (err) { if (window.console) { console.error('[SaaSFlow preview]', st.id, err); } }
-        g.restore();
+        var mb = st.p && st.p.mb ? clamp(num(st.p.mbAmount, 100), 0, 400) / 100 : 0;
+        if (mb > 0.01) { drawBlurred(P, tt, mb, !!P.light); }
+        else {
+          g.save();
+          try { P.draw(g, env); } catch (err) { if (window.console) { console.error('[SaaSFlow preview]', st.id, err); } }
+          g.restore();
+        }
         drawHandles(env);
       }
       if (hooks.onTick) { hooks.onTick(st.t, st.dur, st.playing); }

@@ -56,7 +56,7 @@
     }
 
     T({
-        id: 'textAnim', title: 'Text Animation', prefix: 'Text - ',
+        id: 'textAnim', title: 'Text Animation', prefix: 'Text - ', motion: true,
         controls: [
             ['style', 'dd', 'Style', { items: ['Rise', 'Drop', 'From Left', 'From Right', 'Fade', 'Scale Up', 'Zoom', 'Blur In', 'Pop', 'Rotate In', 'Elastic', 'Spread'],
                 values: ['rise', 'drop', 'left', 'right', 'fade', 'scaleUp', 'zoom', 'blurIn', 'pop', 'rotateIn', 'elastic', 'spread'] }, 'rise'],
@@ -223,7 +223,7 @@
     var EXPLODE_ANIMS = ['SaaSFlow Explode Move', 'SaaSFlow Explode Spin', 'SaaSFlow Explode Fade'];
 
     T({
-        id: 'exploder', title: 'Exploder', prefix: 'Explode - ',
+        id: 'exploder', title: 'Exploder', prefix: 'Explode - ', motion: true,
         controls: [
             ['mode', 'dd', 'Mode', { items: ['Explode Out', 'Assemble In'], values: ['out', 'in'] }, 'out'],
             ['easing', 'dd', 'Easing', EASE, 'expo'],

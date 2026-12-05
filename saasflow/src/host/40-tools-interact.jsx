@@ -157,7 +157,7 @@
     }
 
     T({
-        id: 'cursor', title: 'Cursor', prefix: 'Cursor - ',
+        id: 'cursor', title: 'Cursor', prefix: 'Cursor - ', motion: true,
         controls: [
             ['style', 'dd', 'Style', { items: ['Arrow', 'Hand', 'Auto'], values: ['arrow', 'hand', 'auto'] }, 'auto'],
             ['moveTime', 'sl', 'Move Time', null, 0.7],
@@ -269,7 +269,7 @@
     }
 
     T({
-        id: 'hover', title: 'Hover', prefix: 'Hover - ',
+        id: 'hover', title: 'Hover', prefix: 'Hover - ', motion: true,
         controls: [
             ['mode', 'dd', 'Mode', { items: ['Cursor', 'Manual'], values: ['cursor', 'manual'] }, 'cursor'],
             ['animScale', 'cb', 'Animate Scale', null, true],
@@ -343,7 +343,7 @@
         'return [ax, ay];'].join('\n');
 
     T({
-        id: 'smartZoom', title: 'Smart Zoom', prefix: 'Zoom - ',
+        id: 'smartZoom', title: 'Smart Zoom', prefix: 'Zoom - ', motion: true,
         controls: [
             ['zoom', 'sl', 'Zoom', null, 180],
             ['focus', 'pt', 'Focus', null, null],

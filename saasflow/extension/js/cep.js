@@ -60,10 +60,15 @@
   // ------------------------------------------------------------------ demo host (outside After Effects)
   // lets the panel run in a normal browser for previews and screenshots
   var demo = {
-    comp: { id: 1, name: 'Promo', w: 1920, h: 1080, fps: 30, t: 0, d: 10, n: 6 },
+    comp: { id: 1, name: 'Promo', w: 1920, h: 1080, fps: 30, t: 0, d: 10, n: 6, sa: 180, mb: false },
     sel: [{ i: 1, n: 'Headline', t: 'text', rigs: [], text: '', keys: 0 }],
     rigs: {}
   };
+  // like the host: one shutter angle per comp
+  function demoShutter(p) {
+    demo.comp.mb = true;
+    if (p.hasOwnProperty('mbAmount')) { demo.comp.sa = Math.max(0, Math.min(720, Math.round(Number(p.mbAmount) * 1.8))); }
+  }
   function demoCall(fn, id, s) {
     var p = {};
     try { p = typeof s === 'string' ? JSON.parse(s) : (s || {}); } catch (e) { p = {}; }
@@ -74,11 +79,18 @@
     else if (fn === 'apply') {
       var tool = (SF.tools && SF.tools.meta[id]) || {};
       if (!tool.action) { demo.rigs[id] = Object.assign({}, demo.rigs[id] || {}, p); }
+      if (p.mb) { demoShutter(p); }
       res = { ok: true, code: 'applied', n: demo.sel.length };
     } else if (fn === 'update') {
-      if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else { Object.assign(demo.rigs[id], p); res = { ok: true, code: 'updated', n: 1, changed: Object.keys(p).length }; }
+      if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else {
+        Object.assign(demo.rigs[id], p);
+        if (demo.rigs[id].mb && (p.hasOwnProperty('mb') || p.hasOwnProperty('mbAmount'))) { demoShutter(demo.rigs[id]); }
+        res = { ok: true, code: 'updated', n: 1, changed: Object.keys(p).length };
+      }
     } else if (fn === 'read') {
-      res = demo.rigs[id] ? { ok: true, found: true, values: Object.assign({ enabled: true }, demo.rigs[id]), layer: demo.sel[0].n, count: 1 } : { ok: true, found: false };
+      var rv = demo.rigs[id] ? Object.assign({ enabled: true }, demo.rigs[id]) : null;
+      if (rv && rv.hasOwnProperty('mbAmount')) { rv.mbAmount = Math.round(demo.comp.sa / 1.8); }
+      res = rv ? { ok: true, found: true, values: rv, layer: demo.sel[0].n, count: 1 } : { ok: true, found: false };
     } else if (fn === 'remove') {
       if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else { delete demo.rigs[id]; res = { ok: true, code: 'removed', n: 1 }; }
     } else { res = { ok: false, code: 'unknownTool' }; }

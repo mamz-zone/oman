@@ -35,6 +35,7 @@
     settings: ['Settings', 'الإعدادات'],
     timing: ['Timing', 'التوقيت'],
     look: ['Look', 'المظهر'],
+    motionBlur: ['Motion blur', 'الموشن بلور'],
     points: ['Points (drag)', 'النقاط (اسحب)'],
     curve: ['Speed curve', 'منحنى السرعة'],
     position: ['Position', 'الموضع'],
