@@ -1,0 +1,94 @@
+/* SaaSFlow panel - bridge to the After Effects host script (CEP evalScript).
+ * Every argument is sent as an ASCII-only JS string literal (\uXXXX escapes), so Arabic text and
+ * non-Latin user names survive the trip to ExtendScript on every system. */
+(function () {
+  'use strict';
+  var SF = (window.SF = window.SF || {});
+  var cep = window.__adobe_cep__ || null;
+
+  function asciiLiteral(s) {
+    return JSON.stringify(String(s)).replace(/[\u007f-￿]/g, function (c) {
+      return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
+    });
+  }
+  function evalScript(code) {
+    return new Promise(function (resolve) {
+      try { cep.evalScript(code, function (res) { resolve(res); }); } catch (e) { resolve('EvalScript error.'); }
+    });
+  }
+  function extensionPath() {
+    try {
+      var p = decodeURI(cep.getSystemPath('extension'));
+      p = p.replace(/^file:\/{2,3}/, '');
+      if (!/^[A-Za-z]:/.test(p) && p.charAt(0) !== '/') { p = '/' + p; }
+      return p;
+    } catch (e) { return ''; }
+  }
+  var loading = null;
+  // makes sure the host script is loaded (ScriptPath normally does it; this covers a failed or stale load)
+  function ensureHost() {
+    if (loading) { return loading; }
+    loading = evalScript('typeof SaaSFlow === "object" ? SaaSFlow.version() : "none"').then(function (r) {
+      var ok = false;
+      try { ok = JSON.parse(r).ok === true; } catch (e) { ok = false; }
+      if (ok) { return true; }
+      var path = extensionPath();
+      if (!path) { return false; }
+      return evalScript('try { $.evalFile(File(' + asciiLiteral(path + '/jsx/host.jsx') + ')); "ok"; } catch (e) { "fail: " + e; }').then(function (r2) {
+        return r2 === 'ok';
+      });
+    });
+    loading.then(function (ok) { if (!ok) { loading = null; } });
+    return loading;
+  }
+  var queue = Promise.resolve();
+  // calls SaaSFlow.<fn>(args...) in After Effects; resolves with the parsed JSON reply
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1).map(function (a) {
+      return asciiLiteral(typeof a === 'string' ? a : JSON.stringify(a));
+    });
+    var code = '(typeof SaaSFlow === "object") ? SaaSFlow.' + fn + '(' + args.join(', ') + ') : "{\\"ok\\":false,\\"code\\":\\"noHost\\"}"';
+    var job = queue.then(function () {
+      return ensureHost().then(function () { return evalScript(code); }).then(function (res) {
+        try { return JSON.parse(res); } catch (e) { return { ok: false, code: 'error', msg: String(res) }; }
+      });
+    });
+    queue = job.catch(function () {});
+    return job;
+  }
+
+  // ------------------------------------------------------------------ demo host (outside After Effects)
+  // lets the panel run in a normal browser for previews and screenshots
+  var demo = {
+    comp: { id: 1, name: 'Promo', w: 1920, h: 1080, fps: 30, t: 0, d: 10, n: 6 },
+    sel: [{ i: 1, n: 'Headline', t: 'text', rigs: [], text: '', keys: 0 }],
+    rigs: {}
+  };
+  function demoCall(fn, id, s) {
+    var p = {};
+    try { p = typeof s === 'string' ? JSON.parse(s) : (s || {}); } catch (e) { p = {}; }
+    var res;
+    if (fn === 'state') { res = { ok: true, v: '1.0.0', comp: demo.comp, sel: demo.sel.map(function (x) { var y = JSON.parse(JSON.stringify(x)); y.rigs = Object.keys(demo.rigs); return y; }) }; }
+    else if (fn === 'defs') { res = window.SF_DEFS; }
+    else if (fn === 'version') { res = { ok: true, v: '1.0.0' }; }
+    else if (fn === 'apply') {
+      var tool = (SF.tools && SF.tools.meta[id]) || {};
+      if (!tool.action) { demo.rigs[id] = Object.assign({}, demo.rigs[id] || {}, p); }
+      res = { ok: true, code: 'applied', n: demo.sel.length };
+    } else if (fn === 'update') {
+      if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else { Object.assign(demo.rigs[id], p); res = { ok: true, code: 'updated', n: 1, changed: Object.keys(p).length }; }
+    } else if (fn === 'read') {
+      res = demo.rigs[id] ? { ok: true, found: true, values: Object.assign({ enabled: true }, demo.rigs[id]), layer: demo.sel[0].n, count: 1 } : { ok: true, found: false };
+    } else if (fn === 'remove') {
+      if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else { delete demo.rigs[id]; res = { ok: true, code: 'removed', n: 1 }; }
+    } else { res = { ok: false, code: 'unknownTool' }; }
+    return new Promise(function (r) { setTimeout(function () { r(JSON.parse(JSON.stringify(res))); }, 30); });
+  }
+
+  SF.host = {
+    inAE: !!cep,
+    call: cep ? call : demoCall,
+    demo: demo,
+    asciiLiteral: asciiLiteral
+  };
+})();
