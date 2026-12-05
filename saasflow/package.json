@@ -1,0 +1,15 @@
+{
+  "name": "saasflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SaaSFlow - free SaaS & UI motion toolkit for Adobe After Effects (CEP panel)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "test": "node build/build.mjs && node test/run.mjs"
+  },
+  "devDependencies": {
+    "acorn": "^8.19.0"
+  }
+}
