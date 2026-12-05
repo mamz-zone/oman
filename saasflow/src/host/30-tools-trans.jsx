@@ -242,8 +242,10 @@
             '  sfPts.push(sfMap(sfR, sfDir, sfBase, -sfPad));',
             '  for (j = 0; j < sfRows; j++) {',
             '    var sfY0 = (j == 0) ? -sfPad : j * sfPx, sfY1 = (j == sfRows - 1) ? sfB + sfPad : (j + 1) * sfPx;',
-            '    sfPts.push(sfMap(sfR, sfDir, sfEd[j], sfY0));',
-            '    sfPts.push(sfMap(sfR, sfDir, sfEd[j], sfY1));',
+            // a row that is fully open (or not started) reaches past the box, so glyph overhangs are never cut
+            '    var sfE1 = sfEd[j] >= sfH ? sfH + sfPad : (sfEd[j] <= 0 ? -sfPad : sfEd[j]);',
+            '    sfPts.push(sfMap(sfR, sfDir, sfE1, sfY0));',
+            '    sfPts.push(sfMap(sfR, sfDir, sfE1, sfY1));',
             '  }',
             '  sfPts.push(sfMap(sfR, sfDir, sfBase, sfB + sfPad));',
             '}',

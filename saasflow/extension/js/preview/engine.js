@@ -301,6 +301,7 @@
     var weight = o.weight || 700, base = o.size || 56;
     g.save();
     g.font = font(base, weight, text);
+    g.direction = isRTL(text) ? 'rtl' : 'ltr';
     var wmax = 1;
     lines.forEach(function (ln) { wmax = Math.max(wmax, g.measureText(ln).width); });
     g.restore();
@@ -308,6 +309,12 @@
     size = Math.max(9, Math.floor(size * 2) / 2);
     var f = font(size, weight, text), lh = size * 1.3;
     var L = SF.arabic.layout(g, text, f, o.split || 'letters', lh);
+    // ink extent above the first baseline and below the last one (Arabic tails reach well below the baseline)
+    g.save();
+    g.font = f; g.direction = isRTL(text) ? 'rtl' : 'ltr';
+    var m0 = g.measureText(lines[0] || ' '), m1 = g.measureText(lines[lines.length - 1] || ' ');
+    g.restore();
+    var asc = Math.max(num(m0.actualBoundingBoxAscent, 0), size * 0.6), desc = Math.max(num(m1.actualBoundingBoxDescent, 0), size * 0.02);
     var cx = o.cx === undefined ? W / 2 : o.cx, cy = o.cy === undefined ? H / 2 : o.cy;
     var bx = cx - L.width / 2, by = cy - L.height / 2;
     var units = L.units.map(function (u) {
@@ -320,8 +327,9 @@
       units: units, font: f, size: size, lh: lh, rtl: L.rtl, text: text, cx: cx, cy: cy,
       x: bx, y: by, w: L.width, h: L.height,
       lines: L.lines.map(function (ln, i) { return { w: ln.w, x: cx - ln.w / 2, cy: by + i * lh + lh / 2, s: lines[i] }; }),
-      // bounds as sourceRectAtTime would report them
-      rect: { x: bx - size * 0.06, y: by + lh / 2 - size * 0.72, w: L.width + size * 0.12, h: L.height - lh + size * 1.12 }
+      // bounds as sourceRectAtTime would report them (ink box of the glyphs)
+      rect: { x: bx - size * 0.06, y: by + lh / 2 + size * 0.36 - asc - size * 0.04, w: L.width + size * 0.12,
+        h: (L.height - lh) + asc + desc + size * 0.08 }
     };
     if (blockCache.size > 60) { blockCache.clear(); }
     blockCache.set(key, res);

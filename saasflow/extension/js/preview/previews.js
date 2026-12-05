@@ -186,7 +186,7 @@
         if (b.rtl) { cx = -cx; }
         var dx = cx * (1 - rn) + rx * rn, dy = -0.6 * (1 - rn) * (1 - Math.abs(cx)) + ry * rn;
         var ax = dx * Pp, ay = dy * Pp + (G / S) * Pp * Pp;
-        var v = clamp(Pp * 1.25 - 0.25, 0, 1);
+        var v = clamp((p.mode === 'in' ? 1 - raw : raw) * 1.4 - 0.4, 0, 1);
         V.drawUnit(g, u, b, {
           dx: ax * num(p.strength, 320) * kt, dy: ay * num(p.strength, 320) * kt,
           rot: num(p.rotation, 180) * (rnd(i * 53 + seed * 7) * 2 - 1) * Pp, s: 1 - 0.6 * v, a: 1 - v, blur: blur * v * kt * 0.5
@@ -573,12 +573,13 @@
         Ld.push(EL >= A ? A : clamp(Math.floor(EL / px) * px, 0, A));
       }
       var pad = 4, L = env.layer();
+      function edge(e) { return e >= A ? A + pad : (e <= 0 ? -pad : e); }
       L.save();
       L.beginPath();
       for (j = 0; j < rows; j++) {
         var v0 = j === 0 ? -pad : j * px, v1 = j === rows - 1 ? B + pad : (j + 1) * px;
-        if (q.isOut) { if (A + pad > Ld[j]) { ax.band(L, Ld[j], A + pad, v0, v1); } }
-        else if (Cc[j] > -pad) { ax.band(L, -pad, Cc[j], v0, v1); }
+        if (q.isOut) { if (A + pad > edge(Ld[j])) { ax.band(L, edge(Ld[j]), A + pad, v0, v1); } }
+        else if (edge(Cc[j]) > -pad) { ax.band(L, -pad, edge(Cc[j]), v0, v1); }
       }
       L.clip();
       drawTarget(L, env, Tg);

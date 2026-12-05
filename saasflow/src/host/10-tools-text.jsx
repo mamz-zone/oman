@@ -192,6 +192,8 @@
             'seedRandom(textIndex * 31 + sfSeed * 101, true);',
             'var sfRx = random(-1, 1), sfRy = random(-1, 1);',
             'var sfCx = (sfN > 1) ? (sfI - sfC) / Math.max(sfC, 0.5) : 0;',
+            // right-to-left text: the first characters sit on the right, so they fly to the right
+            'if (/[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF]/.test("" + text.sourceText)) { sfCx = -sfCx; }',
             'var sfDx = sfCx * (1 - sfRnd) + sfRx * sfRnd;',
             'var sfDy = -0.6 * (1 - sfRnd) * (1 - Math.abs(sfCx)) + sfRy * sfRnd;',
             'var sfAx = sfDx * sfP, sfAy = sfDy * sfP + (sfG / sfS) * sfP * sfP;',
@@ -200,8 +202,11 @@
             'seedRandom(textIndex * 53 + sfSeed * 7, true);',
             'var sfV = random(-1, 1) * sfP * 100;',
             '[sfV, sfV, sfV];'].join('\n');
+        // the fade follows linear time, so pieces stay visible while they fly and fade near the end of the move
         var fadeSel = [explodeProgress(),
-            'var sfV = clamp(sfP * 1.25 - 0.25, 0, 1) * 100;',
+            'var sfF = (sfMode == 1) ? sfRaw : 1 - sfRaw;',
+            'if (sfEn == 0) { sfF = 0; }',
+            'var sfV = clamp(sfF * 1.4 - 0.4, 0, 1) * 100;',
             '[sfV, sfV, sfV];'].join('\n');
         addAnimator(L, 'SaaSFlow Explode Move', ['ADBE Text Position 3D'], basedOn, moveSel);
         setExpr(animProp(L, 'SaaSFlow Explode Move', 'ADBE Text Position 3D'), 'var sfS = ' + fx('Explode - Strength') + ';\n[sfS, sfS, 0];');

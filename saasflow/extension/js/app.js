@@ -820,7 +820,7 @@
     setView('home');
     renderStatus();
     poll();
-    setInterval(poll, 700);
+    setInterval(function () { if (!document.hidden) { poll(); } }, 700);
     setInterval(function () { if (S.deferRender && Date.now() - S.interact > 1200) { renderControls(); } }, 400);
     document.addEventListener('keydown', function (e) {
       var tag = (e.target && e.target.tagName) || '';

@@ -1,0 +1,35 @@
+﻿SaaSFlow 1.0 - أدوات موشن مجانية لأفتر إفكتس
+=============================================
+
+التثبيت على ويندوز
+1. فكّ ضغط الملف كاملًا (لا تشغّل الملفات من داخل الـ ZIP).
+2. اقفل أفتر إفكتس.
+3. شغّل Install-Windows.bat (دبل كليك).
+4. افتح أفتر إفكتس، ومن القائمة: Window > Extensions > SaaSFlow
+
+التثبيت على ماك
+- شغّل Install-macOS.command (أول مرة: كليك يمين > Open).
+
+الإزالة: Uninstall-Windows.bat أو Uninstall-macOS.command
+الطبقات اللي حرّكتها تبقى شغالة بعد الإزالة.
+
+للنص العربي: Edit > Preferences > Type > South Asian and Middle Eastern ثم أعد تشغيل البرنامج.
+المتطلبات: أفتر إفكتس 2022 أو أحدث.
+
+
+SaaSFlow 1.0 - free motion toolkit for After Effects
+====================================================
+
+Windows
+1. Extract the whole ZIP (do not run the files from inside it).
+2. Close After Effects.
+3. Double-click Install-Windows.bat.
+4. Open After Effects: Window > Extensions > SaaSFlow
+
+macOS
+- Run Install-macOS.command (the first time: right-click > Open).
+
+Uninstall: Uninstall-Windows.bat or Uninstall-macOS.command.
+Layers you already animated keep working after uninstalling.
+
+Requires After Effects 2022 or later. Full guide: README.md

@@ -116,8 +116,7 @@ html[dir='rtl'] .view.off-end { transform: translateX(-24%); }
 }
 .search input::placeholder { color: var(--faint); }
 .search input:focus { border-color: var(--v500); box-shadow: 0 0 0 3px rgba(139, 92, 246, .18); }
-.cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-.cats::-webkit-scrollbar { display: none; }
+.cats { display: flex; flex-wrap: wrap; gap: 6px; }
 .cat {
   flex: none; height: 26px; padding: 0 11px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); color: var(--muted);
   font-weight: 600; font-size: 11px; transition: all .15s; white-space: nowrap;
@@ -174,7 +173,8 @@ html[dir='rtl'] .flip-rtl svg { transform: scaleX(-1); }
 .stage canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; touch-action: none; }
 .stage .tag { position: absolute; top: 8px; inset-inline-start: 8px; pointer-events: none; }
 .stage .tag .pill { background: rgba(12, 6, 28, .6); border-color: rgba(167, 139, 250, .3); color: #e9e2ff; backdrop-filter: blur(6px); }
-.stage .hint { position: absolute; bottom: 8px; inset-inline-end: 9px; font-size: 10px; color: rgba(233, 226, 255, .65); pointer-events: none; }
+.stage .hint { position: absolute; bottom: 8px; inset-inline-end: 8px; font-size: 10px; color: rgba(233, 226, 255, .8); pointer-events: none; padding: 2px 8px; border-radius: 99px; background: rgba(12, 6, 28, .55); backdrop-filter: blur(6px); }
+.stage .hint:empty { display: none; }
 .transport { display: flex; align-items: center; gap: 8px; margin: 8px 2px 4px; }
 .transport .icon-btn { width: 26px; height: 26px; border-radius: 8px; }
 .transport .icon-btn svg { width: 13px; height: 13px; }

@@ -263,8 +263,15 @@ function toolTest(id, spec) {
       if (spec.afterUpdate) { spec.afterUpdate(ctx); }
       // switching the rig off returns layers to rest
     }
-    // disable through the header checkbox: nothing may throw
+    // disable through the header checkbox (the panel's On switch): nothing may throw
     c.select(spec.readSel ? spec.readSel(s, c) : spec.sel(s));
+    const off = call('update', id, '{"enabled": false}');
+    if (check(off.ok && off.code === 'updated', () => 'disable failed ' + JSON.stringify(off))) {
+      check(call('read', id).values.enabled === false, 'disable: header still on');
+      evalAll(c, 'disabled');
+      call('update', id, '{"enabled": true}');
+      check(call('read', id).values.enabled === true, 'enable: header still off');
+    }
     // remove
     c.select(spec.removeSel ? spec.removeSel(s, c) : spec.sel(s));
     const rm = call('remove', id);
@@ -768,6 +775,25 @@ test('errors: empty selection and wrong layer types', () => {
   check(call('remove', 'float').code === 'noRig', 'remove without rig');
   check(call('update', 'float', '{}').code === 'noRig', 'update without rig');
   check(call('read', 'float').found === false, 'read without rig');
+});
+test('update: auto direction per layer, exploder follows text direction', () => {
+  const { ae, call } = boot();
+  const s = scene(ae), c = s.c;
+  c.select([s.ar, s.en]);
+  check(call('apply', 'wipeReveal', asciiJSON({ direction: 'auto' })).ok, 'wipe apply');
+  const u = call('update', 'wipeReveal', asciiJSON({ direction: 'auto', duration: 1 }));
+  check(u.ok && u.n === 2, () => 'wipe update ' + JSON.stringify(u));
+  c.select([s.ar]);
+  check(call('read', 'wipeReveal').values.direction === 'rtl', 'auto stays right-to-left on Arabic text after update');
+  c.select([s.en]);
+  check(call('read', 'wipeReveal').values.direction === 'ltr', 'auto stays left-to-right on English text after update');
+  for (const [L, sign] of [[s.en, -1], [s.ar, 1]]) {
+    c.select([L]);
+    check(call('apply', 'exploder', asciiJSON({ randomness: 0, mode: 'out' })).ok, 'exploder apply');
+    const xs = selectorAmounts(L, 'SaaSFlow Explode Move', 0.5);
+    check(Math.sign(xs[0]) === sign && Math.sign(xs[xs.length - 1]) === -sign,
+      () => (sign > 0 ? 'Arabic' : 'English') + ' exploder: first/last pieces move ' + r2([xs[0], xs[xs.length - 1]]));
+  }
 });
 test('undo groups are balanced', () => {
   const { ae, call } = boot();

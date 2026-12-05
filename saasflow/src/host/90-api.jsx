@@ -66,6 +66,14 @@
         return js(res);
     }
     function toolOf(id) { return TOOLS.hasOwnProperty(id) ? TOOLS[id] : null; }
+    // 'auto' direction follows each layer's own text, exactly as apply resolves it
+    function resolveAuto(L, p) {
+        if (p.direction !== 'auto') { return p; }
+        var q = {};
+        for (var k in p) { if (p.hasOwnProperty(k)) { q[k] = p[k]; } }
+        q.direction = autoDir(L, p);
+        return q;
+    }
 
     // quick rig scan: one pass over the effect stack
     function rigsQuick(L) {
@@ -123,8 +131,9 @@
             if (!targets.length) { return fail('noRig'); }
             var n = 0;
             for (var i = 0; i < targets.length; i++) {
-                n += setControls(targets[i], def, p);
-                if (def.update) { def.update(targets[i], p, ctx); }
+                var q = resolveAuto(targets[i], p);
+                n += setControls(targets[i], def, q);
+                if (def.update) { def.update(targets[i], q, ctx); }
             }
             return { ok: true, code: 'updated', n: targets.length, changed: n };
         });

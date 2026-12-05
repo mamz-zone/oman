@@ -109,6 +109,9 @@
     ctx.save();
     ctx.font = font;
     var rtl = RTL_RE.test(text);
+    // the paragraph direction changes how joined letters shape: an Arabic letter wrapped in joiners measures
+    // (and draws) correctly only in an RTL context, whatever the direction of the panel itself
+    ctx.direction = rtl ? 'rtl' : 'ltr';
     var lines = String(text).split(/\r\n|\r|\n|\u0003/);
     var res = { units: [], lines: [], rtl: rtl, width: 0, height: lines.length * lineHeight };
     var gi = 0;

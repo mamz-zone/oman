@@ -469,6 +469,16 @@ var SaaSFlow = (function () {
                 if (!same) { e.property(1).setValue(nv); n++; }
             } catch (err) {}
         }
+        // the header checkbox switches the whole rig on or off
+        if (p.hasOwnProperty('enabled')) {
+            var h = findFx(L, HDR + def.title);
+            if (h && h.matchName === 'ADBE Checkbox Control') {
+                try {
+                    var on = p.enabled ? 1 : 0;
+                    if ((h.property(1).value ? 1 : 0) !== on) { h.property(1).setValue(on); n++; }
+                } catch (err2) {}
+            }
+        }
         return n;
     }
     function readControls(L, def) {

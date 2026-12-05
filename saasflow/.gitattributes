@@ -1,0 +1,5 @@
+# Windows batch files keep their CRLF line endings exactly as committed
+*.bat -text
+*.zip binary
+*.woff2 binary
+*.png binary
