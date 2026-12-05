@@ -62,9 +62,9 @@
   var ANCHOR_POS = [['tl', 'Top left', 'أعلى اليسار'], ['t', 'Top', 'الأعلى'], ['tr', 'Top right', 'أعلى اليمين'],
     ['l', 'Left', 'اليسار'], ['c', 'Center', 'المنتصف'], ['r', 'Right', 'اليمين'],
     ['bl', 'Bottom left', 'أسفل اليسار'], ['b', 'Bottom', 'الأسفل'], ['br', 'Bottom right', 'أسفل اليمين']];
-  var TIMING = ['duration', 'delay', 'stagger', 'start', 'inDur', 'outDur', 'hold', 'transition', 'moveTime', 'holdTime', 'period', 'smooth', 'atPlayhead', 'blink', 'speed'];
+  var TIMING = ['duration', 'delay', 'stagger', 'start', 'inDur', 'outDur', 'hold', 'transition', 'moveTime', 'holdTime', 'period', 'smooth', 'atPlayhead', 'blink', 'speed', 'steps'];
   var LOOK = ['blur', 'softness', 'roundness', 'padding', 'feather', 'dim', 'tintOpacity', 'border', 'borderWidth', 'size', 'depthScale', 'depthFade',
-    'opacity', 'ambient', 'spread', 'blend', 'ragged', 'pixels', 'tint', 'ripple'];
+    'opacity', 'ambient', 'spread', 'blend', 'ragged', 'pixels', 'tint', 'ripple', 'focusScale', 'depthBlur'];
 
   // ------------------------------------------------------------------ params
   function textIsArabic() {

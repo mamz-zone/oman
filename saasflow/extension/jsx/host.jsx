@@ -1368,6 +1368,7 @@ var SaaSFlow = (function () {
     });
 
     // ---------------- Carousel ----------------
+    // styles: 1 radial ring, 2 curved line, 3 cover flow, 4 stack, 5 wheel (drum around a horizontal axis)
     function carouselCommon(idx, n) {
         return [X_EASE,
             'var sfC = null;',
@@ -1382,13 +1383,27 @@ var SaaSFlow = (function () {
             'var sfDs = clamp(' + cfx('Carousel - Depth Scale') + ' / 100, 0, 1), sfDf = clamp(' + cfx('Carousel - Depth Fade') + ' / 100, 0, 1);',
             'var sfFace = ' + cfx('Carousel - Face Camera') + ';',
             'var sfEz = Math.round(' + cfx('Carousel - Easing') + ');',
+            'var sfAct = ' + cfx('Carousel - Active Item') + ' - 1;',
+            'var sfStp = Math.max(Math.round(' + cfx('Carousel - Step Size') + '), 1), sfMax = Math.max(Math.round(' + cfx('Carousel - Steps') + '), 0);',
+            'var sfRev = (' + cfx('Carousel - Reverse') + ' == 0) ? 1 : -1;',
+            'var sfFs = Math.max(' + cfx('Carousel - Focus Scale') + ', 0) / 100, sfDb = Math.max(' + cfx('Carousel - Depth Blur') + ', 0);',
+            'var sfAng = ' + cfx('Carousel - Side Angle') + ', sfSo = ' + cfx('Carousel - Stack Offset') + ', sfEx = Math.round(' + cfx('Carousel - Exit') + ');',
             'var sfN = ' + n + ', sfI = ' + idx + ';',
             'var sfEl = Math.max(time - (sfC.inPoint + ' + cfx('Carousel - Start') + '), 0);',
             'var sfOff = 0;',
-            'if (sfMo == 1) { var sfSeg = sfHo + sfTr; var sfK = Math.floor(sfEl / sfSeg); var sfFr = clamp((sfEl - sfK * sfSeg - sfHo) / sfTr, 0, 1); sfOff = sfK + sfE(sfFr, sfEz); }',
-            'else if (sfMo == 2) { sfOff = sfEl * sfSpd; }',
+            'if (sfMo == 1) {',
+            '  var sfSeg = sfHo + sfTr; var sfK = Math.floor(sfEl / sfSeg); var sfFr = clamp((sfEl - sfK * sfSeg - sfHo) / sfTr, 0, 1);',
+            '  if (sfMax > 0 && sfK >= sfMax) { sfK = sfMax; sfFr = 0; }',
+            '  sfOff = (sfK + sfE(sfFr, sfEz)) * sfStp * sfRev;',
+            '} else if (sfMo == 2) { sfOff = sfEl * sfSpd * sfRev; }',
+            'sfOff += sfAct;',
+            // slot of this item: 0 = in front; sfL in [0, n) counts the items in front of it
+            'var sfL = sfI - sfOff;',
+            'sfL = ((sfL % sfN) + sfN) % sfN;',
+            'var sfD = (sfL >= sfN / 2) ? sfL - sfN : sfL;',
+            'var sfFoc = 1 - clamp(Math.abs(sfD), 0, 1);',
             'var sfCen = sfC.toComp(sfC.transform.anchorPoint);',
-            'var sfX = 0, sfY = 0, sfZ = 0, sfDepth = 0, sfFade = 1, sfYr = 0, sfOri = [0, 0, 0], sfLook = false;',
+            'var sfX = 0, sfY = 0, sfZ = 0, sfDepth = 0, sfFade = 1, sfYr = 0, sfXr = 0, sfZr = 0, sfOri = [0, 0, 0], sfLook = false;',
             'if (sfSty == 1) {',
             '  var sfTh = ((sfI - sfOff) / sfN) * 2 * Math.PI + sfRy * Math.PI / 180;',
             '  var sfRxr = sfRx * Math.PI / 180;',
@@ -1397,6 +1412,38 @@ var SaaSFlow = (function () {
             '  sfZ = sfRad * Math.cos(sfRxr) * (1 - Math.cos(sfTh));',
             '  sfDepth = (1 - Math.cos(sfTh)) / 2;',
             '  if (sfFace == 0) { sfLook = true; sfOri = lookAt([sfX, sfY, sfZ], [sfCen[0], sfCen[1] - sfRad * Math.sin(sfRxr), sfRad * Math.cos(sfRxr)]); }',
+            '} else if (sfSty == 3) {',
+            // cover flow: the front item faces the camera, the others turn toward it and stack up on both sides
+            '  var sfAD = Math.abs(sfD), sfSg = (sfD < 0) ? -1 : 1, sfA1 = Math.min(sfAD, 1);',
+            '  sfX = sfCen[0] + ((sfAD <= 1) ? sfD * sfSp : sfSg * (sfSp + (sfAD - 1) * sfSp * 0.35));',
+            '  sfY = sfCen[1];',
+            '  sfZ = sfA1 * sfSp * 0.8 + Math.max(sfAD - 1, 0) * sfSp * 0.02;',
+            '  sfYr = sfSg * sfAng * sfA1;',
+            '  sfDepth = clamp(sfAD / 3, 0, 1);',
+            '  sfFade = clamp((sfN / 2 - sfAD) * 2, 0, 1);',
+            '} else if (sfSty == 4) {',
+            // stack: sfL 0 = top card, cards behind peek out by the offset; leaving cards (sfL in (n-1, n)) fly out
+            '  var sfQ = (sfL > sfN - 1) ? sfL - sfN : sfL;',
+            '  if (sfQ < 0) {',
+            '    var sfA = -sfQ, sfDx = [-1, 1, 0, 0][clamp(sfEx, 1, 4) - 1], sfDy = [0, 0, -1, 1][clamp(sfEx, 1, 4) - 1];',
+            '    var sfDist = Math.max(thisComp.width, thisComp.height) * 0.55 * sfA;',
+            '    sfX = sfCen[0] + sfDx * sfDist; sfY = sfCen[1] + sfDy * sfDist;',
+            '    sfZ = -80 * Math.sin(Math.PI * sfA);',
+            '    sfZr = ((sfDx != 0) ? sfDx : 1) * sfAng * 0.35 * sfA;',
+            '    sfFade = clamp((1 - sfA) / 0.45, 0, 1);',
+            '  } else {',
+            '    sfX = sfCen[0]; sfY = sfCen[1] - sfQ * sfSo; sfZ = sfQ * 40;',
+            '    sfDepth = clamp(sfQ / 3, 0, 1);',
+            '    sfFade = clamp(3 - sfQ, 0, 1);',
+            '    if (sfN > 2) { sfFade = Math.min(sfFade, clamp(sfN - 1 - sfQ, 0, 1)); }',
+            '  }',
+            '} else if (sfSty == 5) {',
+            // wheel: a drum turning around a horizontal axis, the front item in the middle
+            '  var sfPh = sfD * 2 * Math.PI / Math.max(sfN, 6);',
+            '  sfX = sfCen[0]; sfY = sfCen[1] + sfRad * Math.sin(sfPh); sfZ = sfRad * (1 - Math.cos(sfPh));',
+            '  sfDepth = (1 - Math.cos(sfPh)) / 2;',
+            '  sfFade = clamp(Math.cos(sfPh) * 2.5 + 0.25, 0, 1);',
+            '  if (sfFace == 0) { sfXr = sfPh * 180 / Math.PI; }',
             '} else {',
             '  var sfP1 = sfC.toComp(' + cfx('Carousel - Pin 1') + '), sfP2 = sfC.toComp(' + cfx('Carousel - Pin 2') + '), sfP3 = sfC.toComp(' + cfx('Carousel - Pin 3') + ');',
             '  var sfQc = [2 * sfP2[0] - (sfP1[0] + sfP3[0]) / 2, 2 * sfP2[1] - (sfP1[1] + sfP3[1]) / 2];',
@@ -1408,9 +1455,6 @@ var SaaSFlow = (function () {
             '    sfPrev = pk;',
             '  }',
             '  var sfTot = Math.max(sfLen[sfM], 0.001);',
-            '  var sfD = sfI - sfOff;',
-            '  sfD = ((sfD % sfN) + sfN) % sfN;',
-            '  if (sfD >= sfN / 2) { sfD -= sfN; }',
             '  var sfS = sfTot / 2 + sfD * sfSp;',
             '  var sfSc = clamp(sfS, 0, sfTot), sfU = 1;',
             '  for (k = 1; k <= sfM; k++) { if (sfLen[k] >= sfSc) { sfU = ((k - 1) + (sfSc - sfLen[k - 1]) / Math.max(sfLen[k] - sfLen[k - 1], 0.0001)) / sfM; break; } }',
@@ -1435,30 +1479,67 @@ var SaaSFlow = (function () {
         var common = carouselCommon(idx, n);
         if (!L.threeDLayer) { L.threeDLayer = true; }
         applyPosBlock(L, 'carousel', 30, common, true);
-        setBlock(tr(L).property('ADBE Scale'), 'carousel', 30, wrapFn(common, 'return mul(v, 1 - sfDs * sfDepth);'));
+        setBlock(tr(L).property('ADBE Scale'), 'carousel', 30, wrapFn(common, 'return mul(v, (1 - sfDs * sfDepth) * (1 + (sfFs - 1) * sfFoc));'));
         setBlock(tr(L).property('ADBE Opacity'), 'carousel', 30, wrapFn(common, 'return v * (1 - sfDf * sfDepth) * sfFade;'));
+        setBlock(tr(L).property('ADBE Rotate X'), 'carousel', 30, wrapFn(common, 'return v + sfXr;'));
         setBlock(tr(L).property('ADBE Rotate Y'), 'carousel', 30, wrapFn(common, 'return v + sfYr;'));
+        setBlock(tr(L).property('ADBE Rotate Z'), 'carousel', 30, wrapFn(common, 'return v + sfZr;'));
         setBlock(tr(L).property('ADBE Orientation'), 'carousel', 30, wrapFn(common, 'if (sfLook) { return sfOri; }\nreturn v;'));
+        // depth blur: items away from the front go soft
+        removeFx(L, 'Carousel - Blur FX');
+        var b = addFx(L, 'ADBE Gaussian Blur 2', 'Carousel - Blur FX');
+        setExpr(fxParam(b, ['ADBE Gaussian Blur 2-0001', 1]),
+            'var sf = 0;\nsf = (function (v) {\n' + common + '\nreturn sfDb * Math.max(sfDepth, 1 - sfFoc);\n})(0);\nsf;');
+    }
+    // members in their current carousel order (the slot each one's expressions were built with)
+    function carouselOrderNow(c, def, N) {
+        var ms = membersOf(c, def, N), items = [], i;
+        for (i = 0; i < ms.length; i++) {
+            var k = 100000 + i;
+            try {
+                var bl = parseManaged(tr(ms[i]).property('ADBE Opacity').expression).blocks;
+                for (var b = 0; b < bl.length; b++) {
+                    if (bl[b].id !== 'carousel') { continue; }
+                    var m = bl[b].code.match(/var sfN = \d+, sfI = (\d+);/);
+                    if (m) { k = parseInt(m[1], 10); }
+                }
+            } catch (e) {}
+            items.push({ L: ms[i], k: k });
+        }
+        items.sort(function (a, b2) { return a.k - b2.k; });
+        var out = [];
+        for (i = 0; i < items.length; i++) { out.push(items[i].L); }
+        return out;
     }
     function removeCarouselItem(L) {
         removeAllBlocks(L, 'carousel');
+        removeFx(L, 'Carousel - Blur FX');
         removeFx(L, HDR + 'Carousel');
     }
 
     T({
         id: 'carousel', title: 'Carousel', prefix: 'Carousel - ', controller: true, motion: true,
         controls: [
-            ['style', 'dd', 'Style', { items: ['Radial', 'Curved Line'], values: ['radial', 'line'] }, 'radial'],
+            ['style', 'dd', 'Style', { items: ['Radial', 'Curved Line', 'Cover Flow', 'Stack', 'Wheel'], values: ['radial', 'line', 'coverflow', 'stack', 'wheel'] }, 'radial'],
             ['motion', 'dd', 'Motion', { items: ['Step', 'Continuous', 'Static'], values: ['step', 'continuous', 'static'] }, 'step'],
+            ['active', 'sl', 'Active Item', null, 1],
+            ['stepSize', 'sl', 'Step Size', null, 1],
+            ['steps', 'sl', 'Steps', null, 0],
+            ['reverse', 'cb', 'Reverse', null, false],
             ['rotX', 'sl', 'Rotation X', null, 22],
             ['rotY', 'sl', 'Rotation Y', null, 0],
             ['radius', 'sl', 'Radius', null, 520],
             ['spacing', 'sl', 'Spacing', null, 420],
+            ['sideAngle', 'sl', 'Side Angle', null, 55],
+            ['stackOffset', 'sl', 'Stack Offset', null, 44],
+            ['exitDir', 'dd', 'Exit', { items: ['Left', 'Right', 'Up', 'Down'], values: ['left', 'right', 'up', 'down'] }, 'left'],
             ['hold', 'sl', 'Hold', null, 1.2],
             ['transition', 'sl', 'Transition', null, 0.8],
             ['speed', 'sl', 'Speed', null, 0.25],
+            ['focusScale', 'sl', 'Focus Scale', null, 100],
             ['depthScale', 'sl', 'Depth Scale', null, 35],
             ['depthFade', 'sl', 'Depth Fade', null, 45],
+            ['depthBlur', 'sl', 'Depth Blur', null, 0],
             ['faceCamera', 'cb', 'Face Camera', null, true],
             ['easing', 'dd', 'Easing', EASE, 'inout'],
             ['start', 'sl', 'Start', null, 0],
@@ -1488,11 +1569,21 @@ var SaaSFlow = (function () {
             return ok(ordered.length);
         },
         update: function (N, p) {
-            if (!p.hasOwnProperty('order')) { return; }
             var c = N.containingComp;
-            var ordered = memberIndexOrder(membersOf(c, this, N), p.order, c.time);
-            for (var k = 0; k < ordered.length; k++) { buildCarouselItem(ordered[k], k, ordered.length); }
-            metaSet(N, 'order', p.order);
+            // a carousel made by an earlier version: rebuild its controls (keeping their values) and its members
+            var older = !findFx(N, 'Carousel - Active Item');
+            if (older) {
+                var vals = readControls(N, this), k;
+                for (k in p) { if (p.hasOwnProperty(k)) { vals[k] = p[k]; } }
+                var on = vals.hasOwnProperty('enabled') ? vals.enabled : true;
+                removeControls(N, this);
+                makeControls(N, this, vals);
+                if (!on) { setControls(N, this, { enabled: false }); }
+            }
+            if (!older && !p.hasOwnProperty('order')) { return; }
+            var ordered = p.hasOwnProperty('order') ? memberIndexOrder(membersOf(c, this, N), p.order, c.time) : carouselOrderNow(c, this, N);
+            for (var j = 0; j < ordered.length; j++) { buildCarouselItem(ordered[j], j, ordered.length); }
+            if (p.hasOwnProperty('order')) { metaSet(N, 'order', p.order); }
         },
         read: function (N, out) { out.order = metaGet(N, 'order') || 'layers'; out.count = membersOf(N.containingComp, this, N).length; },
         remove: function (L) { removeControllerRig(L, this, removeCarouselItem); }

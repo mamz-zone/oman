@@ -960,6 +960,80 @@ test('expression errors are reported to the panel', () => {
   check(r2.ok && !(r2.warn || []).includes('exprError'), 'a fresh apply rebuilds a clean rig');
 });
 
+// ---------------------------------------------------------------- carousel v2
+function carouselScene(params) {
+  const { ae, call } = boot();
+  const s = scene(ae), c = s.c;
+  const cards = s.cards.concat([addRectShape(ae, c, 'Card 4', 360, 220, [700, 300]), addRectShape(ae, c, 'Card 5', 360, 220, [1200, 300])]);
+  c.select(cards);
+  const r = call('apply', 'carousel', asciiJSON(Object.assign({ order: 'selection' }, params)));
+  check(r.ok, () => 'carousel apply ' + JSON.stringify(r));
+  syntaxAll(c, 'carousel');
+  evalAll(c, 'carousel');
+  const at = (k, mn, t) => prop(cards[k], mn)._post(t);
+  return { ae, call, s, c, cards, at, N: c.layer('SaaSFlow Carousel') };
+}
+test('carousel: cover flow', () => {
+  const { at } = carouselScene({ style: 'coverflow', motion: 'static', spacing: 420, sideAngle: 55 });
+  check(near(at(0, 'ADBE Position', 0), [960, 540, 0], 0.5) && near(at(0, 'ADBE Rotate Y', 0), 0), () => 'front item faces the camera ' + JSON.stringify(r2(at(0, 'ADBE Position', 0))));
+  check(near(at(1, 'ADBE Position', 0), [1380, 540, 336], 0.5) && near(at(1, 'ADBE Rotate Y', 0), 55), () => 'next item on the right, turned toward the front ' + JSON.stringify(r2(at(1, 'ADBE Position', 0))));
+  check(near(at(4, 'ADBE Position', 0), [540, 540, 336], 0.5) && near(at(4, 'ADBE Rotate Y', 0), -55), () => 'previous item on the left ' + JSON.stringify(r2(at(4, 'ADBE Position', 0))));
+  check(near(at(2, 'ADBE Position', 0)[0], 1527, 0.5) && at(2, 'ADBE Position', 0)[2] > 336, 'outer items stack up behind');
+  check(near(at(1, 'ADBE Opacity', 0), 85, 0.01) && near(at(2, 'ADBE Opacity', 0), 70, 0.01), () => 'depth fade ' + at(1, 'ADBE Opacity', 0) + ' ' + at(2, 'ADBE Opacity', 0));
+});
+test('carousel: stack', () => {
+  const { at } = carouselScene({ style: 'stack', motion: 'step', hold: 1.2, transition: 0.8, stackOffset: 44, exitDir: 'left' });
+  check(near(at(0, 'ADBE Position', 0), [960, 540, 0], 0.5), 'top card in the middle');
+  check(near(at(1, 'ADBE Position', 0), [960, 496, 40], 0.5), () => 'next card peeks out above ' + JSON.stringify(r2(at(1, 'ADBE Position', 0))));
+  check(at(1, 'ADBE Scale', 0)[0] < 100 && near(at(1, 'ADBE Opacity', 0), 85, 0.01), 'cards behind are smaller and dimmer');
+  check(near(at(3, 'ADBE Opacity', 0), 0) && near(at(4, 'ADBE Opacity', 0), 0), 'only three cards show behind the top one');
+  const mid = at(0, 'ADBE Position', 1.6);
+  check(mid[0] < 860 && at(0, 'ADBE Rotate Z', 1.6) < 0, () => 'the top card flies out to the left, tilting ' + JSON.stringify(r2(mid)));
+  check(at(0, 'ADBE Opacity', 1.95) < 50, 'and fades out');
+  check(near(at(1, 'ADBE Position', 2.5), [960, 540, 0], 0.5), 'the next card is on top after the step');
+  check(near(at(0, 'ADBE Opacity', 2.5), 0), 'the old top card waits hidden at the back');
+});
+test('carousel: wheel', () => {
+  const { at } = carouselScene({ style: 'wheel', motion: 'static', radius: 520, faceCamera: false });
+  check(near(at(0, 'ADBE Position', 0), [960, 540, 0], 0.5), 'front item in the middle');
+  const y1 = 540 + 520 * Math.sin(Math.PI / 3);
+  check(near(at(1, 'ADBE Position', 0), [960, y1, 260], 0.5) && near(at(1, 'ADBE Rotate X', 0), 60, 0.01), () => 'next item below, turned with the drum ' + JSON.stringify(r2(at(1, 'ADBE Position', 0))));
+  check(near(at(4, 'ADBE Position', 0)[1], 540 - 520 * Math.sin(Math.PI / 3), 0.5), 'previous item above');
+  check(near(at(2, 'ADBE Opacity', 0), 0), 'items on the back of the drum are hidden');
+});
+test('carousel: active item, steps, reverse, step size, focus and depth blur', () => {
+  let k = carouselScene({ motion: 'static', active: 3 });
+  check(near(k.at(2, 'ADBE Position', 0), [960, 540, 0], 0.5), 'active item 3 is in front');
+  // keyframe the active item: the carousel follows
+  fxOf(k.N, 'Carousel - Active Item').property(1).setValueAtTime(0, 1);
+  fxOf(k.N, 'Carousel - Active Item').property(1).setValueAtTime(1, 2);
+  check(near(k.at(0, 'ADBE Position', 0), [960, 540, 0], 0.5) && near(k.at(1, 'ADBE Position', 1), [960, 540, 0], 0.5), 'keyframed active item drives it');
+  k = carouselScene({ motion: 'step', steps: 2, hold: 1.2, transition: 0.8 });
+  check(near(k.at(2, 'ADBE Position', 9.9), [960, 540, 0], 0.5), 'stops after two steps');
+  k = carouselScene({ motion: 'step', reverse: true, hold: 1.2, transition: 0.8 });
+  check(near(k.at(4, 'ADBE Position', 2.5), [960, 540, 0], 0.5), 'reverse goes back one item');
+  k = carouselScene({ motion: 'step', stepSize: 2, hold: 1.2, transition: 0.8 });
+  check(near(k.at(2, 'ADBE Position', 2.5), [960, 540, 0], 0.5), 'step size 2 skips an item');
+  k = carouselScene({ motion: 'static', focusScale: 120, depthBlur: 10 });
+  check(near(k.at(0, 'ADBE Scale', 0), [120, 120, 120], 0.01), () => 'focus scale on the front item ' + JSON.stringify(k.at(0, 'ADBE Scale', 0)));
+  const blur = (j) => fxOf(k.cards[j], 'Carousel - Blur FX').property(1)._post(0);
+  check(near(blur(0), 0) && near(blur(1), 10, 0.01), () => 'depth blur ' + blur(0) + ' ' + blur(1));
+  const rm = (k.c.select([k.N]), k.call('remove', 'carousel'));
+  check(rm.ok && k.cards.every((L) => !fxOf(L, 'Carousel - Blur FX')), 'remove takes the blur effect away');
+});
+test('carousel: a carousel from 1.0 is upgraded when edited', () => {
+  const k = carouselScene({ motion: 'static' });
+  for (const n of ['Active Item', 'Step Size', 'Steps', 'Reverse', 'Side Angle', 'Stack Offset', 'Exit', 'Focus Scale', 'Depth Blur']) { fxOf(k.N, 'Carousel - ' + n).remove(); }
+  k.c.select([k.cards[0]]);
+  const u = k.call('update', 'carousel', asciiJSON({ style: 'coverflow', radius: 600 }));
+  check(u.ok && !(u.warn || []).includes('exprError'), () => 'update ' + JSON.stringify(u));
+  check(!!fxOf(k.N, 'Carousel - Active Item') && near(fxVal(k.N, 'Carousel - Radius'), 600), 'controls rebuilt with the new values');
+  evalAll(k.c, 'carousel upgraded');
+  check(near(k.at(1, 'ADBE Position', 0), [1380, 540, 336], 0.5), () => 'members follow the new style ' + JSON.stringify(r2(k.at(1, 'ADBE Position', 0))));
+  const rd = k.call('read', 'carousel');
+  check(rd.found && rd.values.style === 'coverflow' && rd.values.active === 1, () => 'read-back ' + JSON.stringify(rd.values && rd.values.style));
+});
+
 // ---------------------------------------------------------------- motion blur
 test('motion blur: switch, strength and read-back', () => {
   const { ae, call } = boot();

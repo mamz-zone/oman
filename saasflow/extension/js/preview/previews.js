@@ -334,10 +334,58 @@
     var q = (v && v.length === 2) ? v : d;
     return [q[0] * W, q[1] * H];
   }
+  // the carousel's offset at time t: steps, step size, a step count, reverse and the active item
+  function carouselOff(p, t, n) {
+    var el = Math.max(t, 0), off = 0, rev = p.reverse ? -1 : 1;
+    if (p.motion === 'step') {
+      var ho = Math.max(num(p.hold, 1.2), 0), tr = Math.max(num(p.transition, 0.8), 0.001), seg = ho + tr;
+      var K = Math.floor(el / seg), fr = clamp((el - K * seg - ho) / tr, 0, 1), mx = Math.max(Math.round(num(p.steps, 0)), 0);
+      if (mx > 0 && K >= mx) { K = mx; fr = 0; }
+      off = (K + E(fr, p.easing)) * Math.max(Math.round(num(p.stepSize, 1)), 1) * rev;
+    } else if (p.motion === 'continuous') { off = el * num(p.speed, 0.25) * rev; }
+    return off + (num(p.active, 1) - 1);
+  }
+  // perspective of After Effects' default camera (zoom 2666.7 for a 1920 px comp), centred on the comp
+  function proj(env, X, Y, Z) {
+    var zm = 2666.7 * env.k, f = zm / Math.max(zm + Z, 1);
+    return [W / 2 + (X - W / 2) * f, H / 2 + (Y - H / 2) * f, f];
+  }
+  // a w x h card painted by paint(x, cx, cy) and mapped onto a plane turned around Y (it.yr) or X (it.xr), in strips
+  function plane3d(g, env, it, w, h, paint) {
+    var src = env.layer();
+    paint(src, W / 2, H / 2);
+    var out = (it.a < 0.999 || it.blur > 0.2) ? env.layer() : g;
+    var px = env.px, hw = w / 2, hh = h / 2, n = 28, k, u0, u1;
+    var sx0 = (W / 2 - hw) * px, sy0 = (H / 2 - hh) * px, sw = w * px, sh = h * px;
+    var byX = !!it.xr, rad = (byX ? it.xr : it.yr) * Math.PI / 180, co = Math.cos(rad), si = Math.sin(rad);
+    for (k = 0; k < n; k++) {
+      u0 = k / n; u1 = (k + 1) / n;
+      if (byX) {
+        // local y turns toward +z: (0, cos, sin)
+        var v0 = -hh + u0 * h, v1 = -hh + u1 * h;
+        var a0 = proj(env, it.x - hw, it.y + v0 * co, it.z + v0 * si), b0 = proj(env, it.x + hw, it.y + v0 * co, it.z + v0 * si);
+        var a1 = proj(env, it.x - hw, it.y + v1 * co, it.z + v1 * si), b1 = proj(env, it.x + hw, it.y + v1 * co, it.z + v1 * si);
+        if (a1[1] - a0[1] <= 0.01) { continue; }
+        var xl = (a0[0] + a1[0]) / 2, xr = (b0[0] + b1[0]) / 2;
+        out.drawImage(src.canvas, sx0, sy0 + u0 * sh, sw, sh / n, xl, a0[1], xr - xl, a1[1] - a0[1] + 0.4);
+      } else {
+        // local x turns toward -z: (cos, 0, -sin), so a positive angle brings the right edge closer
+        var q0 = -hw + u0 * w, q1 = -hw + u1 * w;
+        var p0 = proj(env, it.x + q0 * co, it.y, it.z - q0 * si), p1 = proj(env, it.x + q1 * co, it.y, it.z - q1 * si);
+        if (p1[0] - p0[0] <= 0.01) { continue; }
+        var top = H / 2 + (it.y - hh - H / 2) * (p0[2] + p1[2]) / 2, bot = H / 2 + (it.y + hh - H / 2) * (p0[2] + p1[2]) / 2;
+        out.drawImage(src.canvas, sx0 + u0 * sw, sy0, sw / n, sh, p0[0], top, p1[0] - p0[0] + 0.4, bot - top);
+      }
+    }
+    if (out !== g) { env.blit(g, out, { a: it.a, blur: it.blur }); }
+  }
   P.carousel = {
     dur: function (p, env) {
       var n = carouselCount(env);
-      if (p.motion === 'step') { return n * (Math.max(num(p.hold, 1.2), 0) + Math.max(num(p.transition, 0.8), 0.001)); }
+      if (p.motion === 'step') {
+        var seg = Math.max(num(p.hold, 1.2), 0) + Math.max(num(p.transition, 0.8), 0.001), mx = Math.max(Math.round(num(p.steps, 0)), 0);
+        return mx > 0 ? mx * seg + Math.max(num(p.hold, 1.2), 1) : n * seg;
+      }
       if (p.motion === 'continuous') { var sp = Math.abs(num(p.speed, 0.25)); return sp > 0.001 ? clamp(n / sp, 2, 40) : 4; }
       return 4;
     },
@@ -346,31 +394,18 @@
       return [1, 2, 3].map(function (k) { var q = pinOf(p, k); return { id: 'pin' + k, x: q[0], y: q[1], label: String(k) }; });
     },
     draw: function (g, env) {
-      var p = env.p, n = carouselCount(env), el = Math.max(env.t, 0), off = 0, k;
-      if (p.motion === 'step') {
-        var ho = Math.max(num(p.hold, 1.2), 0), tr = Math.max(num(p.transition, 0.8), 0.001), seg = ho + tr;
-        var K = Math.floor(el / seg), fr = clamp((el - K * seg - ho) / tr, 0, 1);
-        off = K + E(fr, p.easing);
-      } else if (p.motion === 'continuous') { off = el * num(p.speed, 0.25); }
+      var p = env.p, n = carouselCount(env), off = carouselOff(p, env.t, n), sty = p.style || 'radial', k;
       var cen = [W / 2, H / 2], Ds = clamp(num(p.depthScale, 35) / 100, 0, 1), Df = clamp(num(p.depthFade, 45) / 100, 0, 1);
-      var ry = num(p.rotY, 0), zoom = 2666.7 * env.k, iw = 150, ih = 96;
+      var Fs = Math.max(num(p.focusScale, 100), 0) / 100, Db = Math.max(num(p.depthBlur, 0), 0) * env.k;
+      var ry = num(p.rotY, 0), iw = 150, ih = 96, sp = Math.max(num(p.spacing, 420), 1) * env.k;
       var items = [];
-      if (p.style !== 'line') {
-        var rad = num(p.radius, 520) * env.k, rx = num(p.rotX, 22) * Math.PI / 180;
-        for (k = 0; k < n; k++) {
-          var th = ((k - off) / n) * TAU + ry * Math.PI / 180;
-          var X = cen[0] + rad * Math.sin(th), Y = cen[1] + rad * (Math.cos(th) - 1) * Math.sin(rx), Z = rad * Math.cos(rx) * (1 - Math.cos(th));
-          var depth = (1 - Math.cos(th)) / 2, f = zoom / Math.max(zoom + Z, 1);
-          items.push({ k: k, z: Z, x: cen[0] + (X - cen[0]) * f, y: cen[1] + (Y - cen[1]) * f, s: (1 - Ds * depth) * f,
-            sx: p.faceCamera === false ? Math.cos(th) : 1, a: (1 - Df * depth) });
-        }
-      } else {
+      if (sty === 'line') {
         var P1 = pinOf(p, 1), P2 = pinOf(p, 2), P3 = pinOf(p, 3);
         var Qc = [2 * P2[0] - (P1[0] + P3[0]) / 2, 2 * P2[1] - (P1[1] + P3[1]) / 2];
         var M = 40, len = [0], prev = P1, q;
         var bz = function (u) { var a1 = (1 - u) * (1 - u), b1 = 2 * (1 - u) * u, c1 = u * u; return [a1 * P1[0] + b1 * Qc[0] + c1 * P3[0], a1 * P1[1] + b1 * Qc[1] + c1 * P3[1]]; };
         for (q = 1; q <= M; q++) { var pk = bz(q / M); len.push(len[q - 1] + Math.sqrt(Math.pow(pk[0] - prev[0], 2) + Math.pow(pk[1] - prev[1], 2))); prev = pk; }
-        var tot = Math.max(len[M], 0.001), sp = Math.max(num(p.spacing, 420), 1) * env.k;
+        var tot = Math.max(len[M], 0.001);
         g.save();
         g.setLineDash([4, 6]); g.strokeStyle = 'rgba(196,181,253,.3)'; g.lineWidth = 1.3;
         g.beginPath(); g.moveTo(P1[0], P1[1]); g.quadraticCurveTo(Qc[0], Qc[1], P3[0], P3[1]); g.stroke();
@@ -387,15 +422,65 @@
             var over = S < 0 ? -S : S - tot;
             pt = [e1[0] + gx / gl * over, e1[1] + gy / gl * over];
           }
-          var dep = Math.min(Math.abs(D), 2) / 2, fade = clamp(Math.min(S, tot - S) / (sp * 0.6) + 0.5, 0, 1);
+          var dep = Math.min(Math.abs(D), 2) / 2, fade = clamp(Math.min(S, tot - S) / (sp * 0.6) + 0.5, 0, 1), foc = 1 - clamp(Math.abs(D), 0, 1);
           var yr = -ry * clamp(D / 1.5, -1, 1);
-          items.push({ k: k, z: dep, x: pt[0], y: pt[1], s: 1 - Ds * dep, sx: Math.cos(yr * Math.PI / 180), a: (1 - Df * dep) * fade });
+          items.push({ k: k, z: dep, x: pt[0], y: pt[1], s: (1 - Ds * dep) * (1 + (Fs - 1) * foc), sx: Math.cos(yr * Math.PI / 180), a: (1 - Df * dep) * fade, blur: Db * Math.max(dep, 1 - foc) });
+        }
+      } else {
+        var rad = num(p.radius, 520) * env.k, rx = num(p.rotX, 22) * Math.PI / 180, ang = num(p.sideAngle, 55), so = num(p.stackOffset, 44) * env.k;
+        var ex = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[p.exitDir] || [-1, 0];
+        for (k = 0; k < n; k++) {
+          var L = (((k - off) % n) + n) % n, Dd = L >= n / 2 ? L - n : L, fo = 1 - clamp(Math.abs(Dd), 0, 1);
+          var it = { k: k, x: cen[0], y: cen[1], z: 0, s: 1, sx: 1, yr: 0, xr: 0, rot: 0, a: 1, depth: 0, plane: false };
+          if (sty === 'coverflow') {
+            var AD = Math.abs(Dd), sg = Dd < 0 ? -1 : 1, A1 = Math.min(AD, 1);
+            it.x = cen[0] + (AD <= 1 ? Dd * sp : sg * (sp + (AD - 1) * sp * 0.35));
+            it.z = A1 * sp * 0.8 + Math.max(AD - 1, 0) * sp * 0.02;
+            it.yr = sg * ang * A1; it.plane = Math.abs(it.yr) > 0.05;
+            it.depth = clamp(AD / 3, 0, 1); it.a = clamp((n / 2 - AD) * 2, 0, 1);
+          } else if (sty === 'stack') {
+            var Qs = L > n - 1 ? L - n : L;
+            if (Qs < 0) {
+              var A = -Qs, dist = Math.max(W, H) * 0.55 * A;
+              it.x = cen[0] + ex[0] * dist; it.y = cen[1] + ex[1] * dist; it.z = -80 * env.k * Math.sin(Math.PI * A);
+              it.rot = (ex[0] !== 0 ? ex[0] : 1) * ang * 0.35 * A; it.a = clamp((1 - A) / 0.45, 0, 1);
+            } else {
+              it.y = cen[1] - Qs * so; it.z = Qs * 40 * env.k; it.depth = clamp(Qs / 3, 0, 1);
+              it.a = clamp(3 - Qs, 0, 1);
+              if (n > 2) { it.a = Math.min(it.a, clamp(n - 1 - Qs, 0, 1)); }
+            }
+          } else if (sty === 'wheel') {
+            var ph = Dd * TAU / Math.max(n, 6);
+            it.y = cen[1] + rad * Math.sin(ph); it.z = rad * (1 - Math.cos(ph));
+            it.depth = (1 - Math.cos(ph)) / 2; it.a = clamp(Math.cos(ph) * 2.5 + 0.25, 0, 1);
+            if (p.faceCamera === false) { it.xr = ph * 180 / Math.PI; it.plane = Math.abs(it.xr) > 0.05; }
+          } else {
+            var th = ((k - off) / n) * TAU + ry * Math.PI / 180;
+            it.x = cen[0] + rad * Math.sin(th); it.y = cen[1] + rad * (Math.cos(th) - 1) * Math.sin(rx); it.z = rad * Math.cos(rx) * (1 - Math.cos(th));
+            it.depth = (1 - Math.cos(th)) / 2;
+            if (p.faceCamera === false) { it.sx = Math.cos(th); }
+          }
+          it.s = (1 - Ds * it.depth) * (1 + (Fs - 1) * fo);
+          it.a *= (1 - Df * it.depth);
+          it.blur = Db * Math.max(it.depth, 1 - fo);
+          items.push(it);
         }
       }
       items.sort(function (a, b) { return b.z - a.z; });
       items.forEach(function (it) {
-        asLayer(g, env, it.x, it.y, { s: it.s, sx: it.s * it.sx, sy: it.s, a: it.a }, function (x) {
-          V.card(x, it.x - iw / 2, it.y - ih / 2, iw, ih, { kind: CAR_KINDS[it.k % 8], accent: CAR_ACC[it.k % 8], title: it.k ? 'Screen ' + (it.k + 1) : env.text, px: env.px, seed: it.k });
+        var opts = { kind: CAR_KINDS[it.k % 8], accent: CAR_ACC[it.k % 8], title: it.k ? 'Screen ' + (it.k + 1) : env.text, px: env.px, seed: it.k };
+        if (it.a <= 0.004) { return; }
+        if (it.plane) {
+          plane3d(g, env, it, iw * it.s, ih * it.s, function (x, cx, cy) {
+            x.save(); x.translate(cx, cy); x.scale(it.s, it.s); x.translate(-cx, -cy);
+            V.card(x, cx - iw / 2, cy - ih / 2, iw, ih, opts);
+            x.restore();
+          });
+          return;
+        }
+        var pr = sty === 'line' ? [it.x, it.y, 1] : proj(env, it.x, it.y, it.z), sc = it.s * pr[2];
+        asLayer(g, env, pr[0], pr[1], { s: sc, sx: sc * it.sx, sy: sc, a: it.a, rot: it.rot, blur: it.blur }, function (x) {
+          V.card(x, pr[0] - iw / 2, pr[1] - ih / 2, iw, ih, opts);
         });
       });
     }
