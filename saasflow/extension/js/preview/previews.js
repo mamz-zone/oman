@@ -557,6 +557,286 @@
     }
   };
 
+  // ------------------------------------------------------------------ PATHS
+  // a path of bezier segments (stage px), flattened with its arc lengths: positions are shares of the length
+  function flattenPath(Vv, I, O, closed) {
+    var n = Vv.length, pts = [Vv[0].slice()], segs = closed ? n : n - 1, i, k;
+    for (i = 0; i < segs; i++) {
+      var a = Vv[i], d = Vv[(i + 1) % n], b = [a[0] + O[i][0], a[1] + O[i][1]], c = [d[0] + I[(i + 1) % n][0], d[1] + I[(i + 1) % n][1]];
+      for (k = 1; k <= 48; k++) {
+        var u = k / 48, v = 1 - u;
+        pts.push([v * v * v * a[0] + 3 * v * v * u * b[0] + 3 * v * u * u * c[0] + u * u * u * d[0], v * v * v * a[1] + 3 * v * v * u * b[1] + 3 * v * u * u * c[1] + u * u * u * d[1]]);
+      }
+    }
+    var acc = [0];
+    for (i = 1; i < pts.length; i++) { acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+    return { pts: pts, acc: acc, len: acc[acc.length - 1] };
+  }
+  function pathAt(F, u) {
+    var want = clamp(u, 0, 1) * F.len, lo = 1, hi = F.acc.length - 1;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (F.acc[mid] < want) { lo = mid + 1; } else { hi = mid; } }
+    var seg = (F.acc[lo] - F.acc[lo - 1]) || 1, w = (want - F.acc[lo - 1]) / seg, a = F.pts[lo - 1], b = F.pts[lo];
+    return [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w];
+  }
+  function strokePart(g, F, u0, u1) {
+    if (u1 - u0 <= 0.0005) { return; }
+    var n = Math.max(2, Math.ceil((u1 - u0) * 180));
+    g.beginPath();
+    for (var k = 0; k <= n; k++) { var q = pathAt(F, u0 + (u1 - u0) * k / n); if (k) { g.lineTo(q[0], q[1]); } else { g.moveTo(q[0], q[1]); } }
+    g.stroke();
+  }
+  // Trim Paths: the window [a, b] moved by o (shares of the length) wraps past the end, like After Effects
+  function trimWindows(a, b, o) {
+    var w0 = a + o, w1 = b + o, sh = Math.floor(w0);
+    w0 -= sh; w1 -= sh;
+    if (w1 - w0 >= 1) { return [[0, 1]]; }
+    return w1 <= 1 ? [[w0, w1]] : [[w0, 1], [0, w1 - 1]];
+  }
+  // a swoosh, a ring and a tick
+  var DRAW_PATHS = [
+    flattenPath([[70, 262], [236, 214], [372, 250]], [[0, 0], [-70, 16], [-60, -10]], [[60, -28], [70, -16], [0, 0]], false),
+    flattenPath([[468, 122], [522, 176], [468, 230], [414, 176]], [[-29.8, 0], [0, -29.8], [29.8, 0], [0, 29.8]], [[29.8, 0], [0, 29.8], [-29.8, 0], [0, -29.8]], true),
+    flattenPath([[442, 178], [462, 200], [496, 154]], [[0, 0], [0, 0], [0, 0]], [[0, 0], [0, 0], [0, 0]], false)
+  ];
+  P.pathDraw = {
+    dur: function (p) { var du = Math.max(num(p.duration, 1.5), 0.05); return p.mode === 'loop' ? Math.min(du * 2, 12) : timeline(p.mode, du).dur; },
+    draw: function (g, env) {
+      var p = env.p, du = Math.max(num(p.duration, 1.5), 0.05), a = 0, b = 1, o = 0;
+      if (p.mode === 'loop') {
+        b = clamp(num(p.length, 30), 0, 100) / 100;
+        o = (p.direction === 'reverse' ? -1 : 1) * env.t / du;
+      } else {
+        var T = timeline(p.mode, du);
+        T.du = du; T.t1 = T.out - du;
+        var q = transP(T, p, env.t), Pp = E(q.P, p.easing);
+        if (!q.isOut) {
+          if (p.direction === 'reverse') { a = 1 - Pp; } else if (p.direction === 'center') { a = 0.5 - 0.5 * Pp; b = 0.5 + 0.5 * Pp; } else { b = Pp; }
+        } else if (p.direction === 'reverse') { b = 1 - Pp; } else if (p.direction === 'center') { a = 0.5 * Pp; b = 1 - 0.5 * Pp; } else { a = Pp; }
+      }
+      g.save();
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      g.lineWidth = 2; g.strokeStyle = 'rgba(196,181,253,.16)'; g.setLineDash([3, 6]);
+      DRAW_PATHS.forEach(function (F) { strokePart(g, F, 0, 1); });
+      g.setLineDash([]);
+      g.lineWidth = 7; g.strokeStyle = V.vgrad(g, 60, 0, 560, 0, '#a78bfa', '#f0abfc');
+      var wins = b > a ? trimWindows(a, b, o) : [];
+      if (p.sequential) {
+        // one by one: the window runs over all paths as one line, in stacking order
+        var total = 0, acc0 = 0;
+        DRAW_PATHS.forEach(function (F) { total += F.len; });
+        DRAW_PATHS.forEach(function (F) {
+          var s0 = acc0 / total, s1 = (acc0 + F.len) / total;
+          acc0 += F.len;
+          wins.forEach(function (w) {
+            var lo = Math.max(w[0], s0), hi = Math.min(w[1], s1);
+            if (hi > lo) { strokePart(g, F, (lo - s0) / (s1 - s0), (hi - s0) / (s1 - s0)); }
+          });
+        });
+      } else {
+        DRAW_PATHS.forEach(function (F) { wins.forEach(function (w) { strokePart(g, F, w[0], w[1]); }); });
+      }
+      g.restore();
+    }
+  };
+
+  // the guide path SaaSFlow draws when the selection holds no path (same curve, in stage px)
+  var GUIDE = flattenPath([[0.1 * W, 0.62 * H], [0.5 * W, 0.5 * H], [0.9 * W, 0.38 * H]], [[0, 0], [-0.16 * W, 0], [-0.14 * W, 0.3 * H]],
+    [[0.14 * W, -0.3 * H], [0.16 * W, 0], [0, 0]], false);
+  var CHIP_COLS = ['#7c3aed', '#a855f7', '#6366f1', '#c026d3'];
+  function followChip(x, cx, cy, rot, i) {
+    x.save();
+    x.translate(cx, cy);
+    x.rotate(rot * Math.PI / 180);
+    x.shadowColor = 'rgba(4,1,14,.5)'; x.shadowBlur = 12; x.shadowOffsetY = 4;
+    V.rr(x, -32, -20, 64, 40, 12);
+    x.fillStyle = V.vgrad(x, -32, -20, 32, 20, CHIP_COLS[i % CHIP_COLS.length], '#c4b5fd');
+    x.fill();
+    x.shadowColor = 'transparent';
+    x.beginPath(); x.moveTo(-11, 0); x.lineTo(10, 0); x.moveTo(3, -7); x.lineTo(10, 0); x.lineTo(3, 7);
+    x.strokeStyle = '#fff'; x.lineWidth = 3.2; x.lineCap = 'round'; x.lineJoin = 'round'; x.stroke();
+    x.restore();
+  }
+  P.followPath = {
+    dur: function (p, env) {
+      var du = Math.max(num(p.duration, 2.5), 0.05), n = clamp((env && env.n) || 1, 1, 4), dl = Math.max(num(p.delay, 0.15), 0) * (n - 1);
+      if (p.mode === 'manual') { return 3; }
+      if (p.mode === 'once') { return Math.min(0.4 + du + dl + 1, 14); }
+      return Math.min(0.4 + du * 2 + dl, 14);
+    },
+    draw: function (g, env) {
+      var p = env.p, du = Math.max(num(p.duration, 2.5), 0.05), n = clamp(env.n || 1, 1, 4), i;
+      g.save();
+      g.lineWidth = 2.5; g.strokeStyle = 'rgba(167,139,250,.55)'; g.setLineDash([6, 7]); g.lineCap = 'round';
+      strokePart(g, GUIDE, 0, 1);
+      g.setLineDash([]);
+      [0, 1].forEach(function (u) { var q = pathAt(GUIDE, u); g.beginPath(); g.arc(q[0], q[1], 4.5, 0, TAU); g.fillStyle = 'rgba(196,181,253,.75)'; g.fill(); });
+      g.restore();
+      for (i = n - 1; i >= 0; i--) {
+        var tx = (env.t - 0.4 - i * Math.max(num(p.delay, 0.15), 0)) / du, u = 0, back = false;
+        if (p.mode === 'manual') { u = clamp(num(p.progress, 50) / 100, 0, 1); }
+        else if (p.mode === 'loop') { u = Math.max(tx, 0); u -= Math.floor(u); }
+        else if (p.mode === 'pingpong') { var kk = Math.floor(Math.max(tx, 0)); u = E(Math.max(tx, 0) - kk, p.easing); if (kk % 2 === 1) { u = 1 - u; back = true; } }
+        else { u = E(clamp(tx, 0, 1), p.easing); }
+        if (p.reverse) { u = 1 - u; back = !back; }
+        u = clamp(u + (num(p.offset, 0) + i * num(p.spacing, 0)) / 100, 0, 1);
+        var c = pathAt(GUIDE, u), A = pathAt(GUIDE, u - 0.002), B = pathAt(GUIDE, u + 0.002), rot = 0;
+        if (p.orient !== false) { rot = Math.atan2(B[1] - A[1], B[0] - A[0]) * 180 / Math.PI + (back ? 180 : 0) + num(p.angle, 0); }
+        followChip(g, c[0], c[1], rot, i);
+      }
+    }
+  };
+
+  // ------------------------------------------------------------------ QUICK FX
+  P.pulse = {
+    dur: function (p) { return Math.min(Math.max(num(p.period, 1.2), 0.1) * 3, 12); },
+    draw: function (g, env) {
+      var p = env.p, pe = Math.max(num(p.period, 1.2), 0.05), am = num(p.amount, 8) / 100, ph = env.t / pe - Math.floor(env.t / pe), w;
+      if (p.style === 'heartbeat') { w = Math.exp(-Math.pow((ph - 0.14) / 0.06, 2)) + 0.7 * Math.exp(-Math.pow((ph - 0.36) / 0.07, 2)); }
+      else if (p.style === 'pop') { w = ph < 0.1 ? ph / 0.1 : Math.exp(-(ph - 0.1) * 9); }
+      else { w = 0.5 - 0.5 * Math.cos(TAU * ph); }
+      var T = target(g, env);
+      asLayer(g, env, T.cx, T.cy, { s: 1 + am * w }, function (x) { drawTarget(x, env, T); });
+    }
+  };
+  var PIVOTS = { top: [0.5, 0], center: [0.5, 0.5], bottom: [0.5, 1], left: [0, 0.5], right: [1, 0.5] };
+  function pin(g, x, y) {
+    g.save();
+    g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fillStyle = 'rgba(139,92,246,.35)'; g.fill();
+    g.beginPath(); g.arc(x, y, 3.6, 0, TAU); g.fillStyle = '#fff'; g.fill();
+    g.restore();
+  }
+  P.swing = {
+    dur: function (p) { return Math.min(Math.max(num(p.period, 1.6), 0.1) * 3, 12); },
+    draw: function (g, env) {
+      var p = env.p, pe = Math.max(num(p.period, 1.6), 0.05), dc = Math.max(num(p.decay, 0), 0), f = PIVOTS[p.pivot] || PIVOTS.top;
+      var th = num(p.angle, 14) * Math.sin(TAU * env.t / pe) * Math.exp(-dc * env.t);
+      var T = target(g, env), px = T.rect.x + T.rect.w * f[0], py = T.rect.y + T.rect.h * f[1];
+      asLayer(g, env, px, py, { rot: th }, function (x) { drawTarget(x, env, T); });
+      pin(g, px, py);
+    }
+  };
+  P.spin = {
+    dur: function (p) {
+      var du = Math.max(num(p.duration, 2), 0.05), re = num(p.repeat, 0);
+      if (p.style === 'loop') { return Math.min(du * 2, 12); }
+      return Math.min(0.3 + (re > 0 ? Math.max(re, du) * 2 : du + 1), 14);
+    },
+    draw: function (g, env) {
+      var p = env.p, du = Math.max(num(p.duration, 2), 0.01), n = Math.max(Math.round(num(p.turns, 1)), 1), sg = p.reverse ? -1 : 1, re = num(p.repeat, 0);
+      var t = env.t - (p.style === 'loop' ? 0 : 0.3), th = 0, sx = 1, sy = 1;
+      if (p.style !== 'loop' && re > 0 && t > 0) { re = Math.max(re, du); t -= re * Math.floor(t / re); }
+      if (t > 0) {
+        if (p.style === 'loop') { th = sg * 360 * n * t / du; }
+        else if (p.style === 'once') { th = sg * 360 * n * E(clamp(t / du, 0, 1), p.easing); }
+        else { var c = Math.cos(TAU * n * E(clamp(t / du, 0, 1), p.easing)); if (p.style === 'flipX') { sx = c; } else { sy = c; } }
+      }
+      var T = target(g, env);
+      asLayer(g, env, T.cx, T.cy, { rot: th, sx: sx, sy: sy }, function (x) { drawTarget(x, env, T); });
+    }
+  };
+  P.blink = {
+    dur: function (p) { var du = num(p.duration, 0); return du > 0 ? Math.min(du + 1.2, 14) : 3; },
+    draw: function (g, env) {
+      var p = env.p, f = Math.max(num(p.speed, 2), 0.05), du = num(p.duration, 0), mn = clamp(num(p.minOpacity, 0), 0, 100) / 100, t = env.t, k = 1;
+      if (du <= 0 || t < du) {
+        var ph = t * f - Math.floor(t * f);
+        if (p.style === 'strobe') { k = ph < 0.5 ? 1 : 0; }
+        else if (p.style === 'flicker') { var s = Math.floor(t * f * 6); k = rnd(s * 3.1 + 17) < 0.3 ? 0.4 * rnd(s * 1.9 + 5) : 1; }
+        else { k = clamp(0.5 + 2.5 * Math.cos(TAU * ph), 0, 1); }
+      }
+      var T = target(g, env);
+      asLayer(g, env, T.cx, T.cy, { a: mn + (1 - mn) * k }, function (x) { drawTarget(x, env, T); });
+    }
+  };
+  P.jelly = {
+    dur: function (p) { var re = num(p.repeat, 0); return re > 0 ? Math.min(re * 2, 12) : 2.6; },
+    draw: function (g, env) {
+      var p = env.p, t = env.t - 0.25, am = num(p.amount, 18) / 100, fq = Math.max(num(p.frequency, 2.5), 0.1), dc = Math.max(num(p.decay, 2.5), 0), re = num(p.repeat, 0);
+      if (re > 0 && t > 0) { t -= re * Math.floor(t / re); }
+      var w = t > 0 ? am * Math.sin(TAU * fq * t) * Math.exp(-dc * t) : 0;
+      var T = target(g, env), py = p.pivot === 'center' ? T.cy : T.rect.y + T.rect.h;
+      asLayer(g, env, T.cx, py, { sx: 1 + w, sy: 1 - w }, function (x) { drawTarget(x, env, T); });
+    }
+  };
+  // jumps, a flicker and Wave Warp's square-wave slices, from the same hashed numbers as the rig
+  P.glitch = {
+    dur: function () { return 4; },
+    draw: function (g, env) {
+      var p = env.p, t = env.t, F = Math.max(num(p.frequency, 1), 0.05), ln = Math.max(num(p.length, 0.25), 0.02), seed = Math.round(num(p.seed, 1)), am = num(p.strength, 28), G = 0;
+      var slot = Math.floor(t * F), at = rnd(slot * 13 + seed * 977) * Math.max(1 / F - ln, 0), inn = t - slot / F - at;
+      if (rnd(slot * 29 + seed * 311) < 0.85 && inn >= 0 && inn < ln) { G = 1; }
+      var fr = Math.floor(t * 24) + seed * 131, T = target(g, env), k = T.text ? T.scale : env.k;
+      var jx = G * am * (rnd(fr * 7.1) * 2 - 1) * k, jy = G * am * 0.12 * (rnd(fr * 3.7 + 1) * 2 - 1) * k, js = G * (rnd(fr * 5.3 + 2) * 2 - 1);
+      var a = G ? 0.75 + 0.25 * Math.abs(js) : 1;
+      if (!G || p.slices === false) { asLayer(g, env, T.cx, T.cy, { dx: jx, dy: jy, a: a }, function (x) { drawTarget(x, env, T); }); return; }
+      var L = env.layer();
+      L.save(); L.translate(jx, jy); drawTarget(L, env, T); L.restore();
+      var h = Math.abs(am) * (0.4 + 0.6 * rnd(fr * 9.7 + 3)) * k, wv = Math.max((16 + 180 * rnd(fr * 2.3 + 4)) * k, 3), ph = rnd(fr * 4.9 + 5), sc = env.px;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = a;
+      for (var m = Math.floor(2 * ph); m < 4000; m++) {
+        var y0 = (m / 2 - ph) * wv, y1 = y0 + wv / 2;
+        if (y0 >= H) { break; }
+        var a0 = Math.max(y0, 0), a1 = Math.min(y1, H);
+        if (a1 <= a0) { continue; }
+        var off = (m % 2 === 0 ? 1 : -1) * h, sy = Math.floor(a0 * sc), sh = Math.ceil(a1 * sc) - sy;
+        g.drawImage(L.canvas, 0, sy, W * sc, sh, Math.round(off * sc), sy, W * sc, sh);
+      }
+      g.restore();
+    }
+  };
+  // the layer's outline, for glows
+  function silhouette(x, T) {
+    if (T.text) { drawLines(x, T.b, '#fff'); return; }
+    V.rr(x, T.rect.x, T.rect.y, T.rect.w, T.rect.h, 16); x.fillStyle = '#fff'; x.fill();
+  }
+  P.neon = {
+    dur: function () { return 3.2; },
+    draw: function (g, env) {
+      var p = env.p, t = env.t, I = clamp(num(p.intensity, 85), 0, 100) / 100, rad = Math.max(num(p.radius, 24), 0), pu = clamp(num(p.pulse, 0), 0, 100) / 100, fk = 1;
+      if (p.flicker) { var fl = Math.floor(t * 14); if (rnd(fl * 3.3 + 7) < 0.1) { fk = 0.15 + 0.4 * rnd(fl * 1.7 + 2); } }
+      var K = (1 - pu * (0.5 - 0.5 * Math.cos(TAU * t / 1.6))) * fk;
+      var T = target(g, env), k = T.text ? T.scale : env.k, col = p.color || '#c084fc', L = env.layer();
+      // three glows at distance 0, wide to tight (the rig's drop shadows)
+      [[2.4, 0.55], [1, 0.85], [0.35, 1]].forEach(function (gl) {
+        var al = Math.min(I * gl[1] * K, 1);
+        if (al <= 0.003) { return; }
+        L.save();
+        L.shadowColor = V.rgba(col, al); L.shadowBlur = Math.max(rad * gl[0] * k, 0.5) * env.px; L.shadowOffsetX = 4000 * env.px;
+        L.translate(-4000, 0);
+        silhouette(L, T);
+        L.restore();
+      });
+      drawTarget(L, env, T);
+      env.blit(g, L, { a: fk });
+    }
+  };
+  P.shine = {
+    dur: function (p) { var du = Math.max(num(p.duration, 0.9), 0.05), re = num(p.repeat, 2.5); return Math.min(0.3 + (re > 0 ? Math.max(re, du) * 2 : du + 1.4), 14); },
+    draw: function (g, env) {
+      var p = env.p, du = Math.max(num(p.duration, 0.9), 0.05), re = num(p.repeat, 2.5), t = env.t - 0.3;
+      if (re > 0) { re = Math.max(re, du); if (t > 0) { t -= re * Math.floor(t / re); } }
+      var pr = t / du, T = target(g, env), R = T.rect, k = T.text ? T.scale : env.k;
+      // light text, so a white sweep shows on it
+      if (T.text) { drawLines(g, T.b, '#c9bcf7'); } else { drawTarget(g, env, T); }
+      if (pr < 0 || pr > 1) { return; }
+      var ang = clamp(num(p.angle, -25), -75, 75), w = Math.max(num(p.width, 70), 1) * k, I = Math.max(num(p.intensity, 80), 0) / 100;
+      var mg = w + Math.abs(Math.tan(ang * Math.PI / 180)) * R.h / 2 + 20 * k, x0 = R.x - mg, x1 = R.x + R.w + mg;
+      var cx = x0 + (x1 - x0) * E(clamp(pr, 0, 1), p.easing), cy = R.y + R.h / 2, col = p.color || '#ffffff';
+      var L = env.layer();
+      silhouette(L, T);
+      L.globalCompositeOperation = 'source-in';
+      L.translate(cx, cy);
+      L.rotate(ang * Math.PI / 180);
+      var gr = L.createLinearGradient(-w / 2, 0, w / 2, 0);
+      gr.addColorStop(0, V.rgba(col, 0)); gr.addColorStop(0.5, V.rgba(col, Math.min(0.95 * I, 1))); gr.addColorStop(1, V.rgba(col, 0));
+      L.fillStyle = gr;
+      L.fillRect(-w / 2, -R.h * 3 - 400, w, R.h * 6 + 800);
+      env.blit(g, L, { op: 'lighter' });
+    }
+  };
+
   // ------------------------------------------------------------------ TRANSITIONS
   // alpha ramp along the wipe axis: visible between u0 and u1, feathered by f
   function rampMask(x, ax, R, u0, u1, f, pad) {
@@ -678,6 +958,82 @@
         g.fill();
         g.restore();
       }
+    }
+  };
+
+  // the Shape Reveal mask at openness K, as the rig builds it (centre in % of the layer, covering at every rotation)
+  function revealPath(x, p, R, K, k) {
+    var cx = R.x + R.w * num(p.centerX, 50) / 100, cy = R.y + R.h * num(p.centerY, 50) / 100, F = Math.max(num(p.feather, 0), 0) * k;
+    var rot = num(p.rotation, 0) * Math.PI / 180, cs = Math.cos(rot), sn = Math.sin(rot);
+    var Ax = Math.max(cx - R.x, R.x + R.w - cx) + F + 4 * k, By = Math.max(cy - R.y, R.y + R.h - cy) + F + 4 * k;
+    var Hx = Ax * Math.abs(cs) + By * Math.abs(sn), Hy = Ax * Math.abs(sn) + By * Math.abs(cs), Rad = Math.hypot(Ax, By);
+    var sh = p.shape || 'circle', i, pts = [];
+    function at(px, py) { return [cx + px * cs - py * sn, cy + px * sn + py * cs]; }
+    function poly(l) { x.moveTo(l[0][0], l[0][1]); for (var j = 1; j < l.length; j++) { x.lineTo(l[j][0], l[j][1]); } x.closePath(); }
+    x.beginPath();
+    if (sh === 'circle') { x.arc(cx, cy, Math.max(Rad * K, 0), 0, TAU); }
+    else if (sh === 'diamond') { poly([at(0, -2 * Hy * K), at(2 * Hx * K, 0), at(0, 2 * Hy * K), at(-2 * Hx * K, 0)]); }
+    else if (sh === 'blinds') {
+      var N = Math.max(Math.round(num(p.count, 8)), 1), Sw = 2 * Hx / N;
+      for (i = 0; i < N; i++) { var xa = -Hx + i * Sw + Sw * (1 - K) / 2, xb = xa + Sw * Math.min(K, 1); poly([at(xa, Hy), at(xa, -Hy), at(xb, -Hy), at(xb, Hy)]); }
+    } else if (sh === 'clock' && K < 0.999) {
+      var R2 = Rad * 1.5, Sp = TAU * K, M = Math.max(Math.ceil(36 * K), 2);
+      pts.push(at(0, 0));
+      for (i = 0; i <= M; i++) { var aa = -Math.PI / 2 + Sp * i / M; pts.push(at(R2 * Math.cos(aa), R2 * Math.sin(aa))); }
+      poly(pts);
+    } else if (sh === 'star') {
+      var Np = Math.max(Math.round(num(p.points, 5)), 3), Ri = 1.02 * Rad / Math.cos(Math.PI / Np) * K, Tw = (1 - Math.min(K, 1)) * Math.PI / Np;
+      for (i = 0; i < 2 * Np; i++) { var as = -Math.PI / 2 + Tw + i * Math.PI / Np, rs = i % 2 === 0 ? 2 * Ri : Ri; pts.push(at(rs * Math.cos(as), rs * Math.sin(as))); }
+      poly(pts);
+    } else {
+      var Wx = sh === 'splitV' ? Hx : Hx * K, Wy = sh === 'splitH' ? Hy : Hy * K;
+      if (sh === 'clock') { Wx = Hx * 1.5; Wy = Hy * 1.5; }
+      poly([at(-Wx, -Wy), at(Wx, -Wy), at(Wx, Wy), at(-Wx, Wy)]);
+    }
+  }
+  P.shapeReveal = {
+    dur: function (p) { return transTimes(p).dur; },
+    draw: function (g, env) {
+      var p = env.p, T = transTimes(p), q = transP(T, p, env.t), Tg = target(g, env), k = Tg.text ? Tg.scale : env.k;
+      var Q = E(q.P, p.easing), K = Math.max(q.isOut ? 1 - Q : Q, 0);
+      if (K <= 0.0005) { return; }
+      var M = env.layer();
+      revealPath(M, p, Tg.rect, K, k);
+      M.fillStyle = '#000'; M.fill();
+      var F = Math.max(num(p.feather, 0), 0) * k, Mb = M;
+      if (F > 0.3) { Mb = env.layer(); env.blit(Mb, M, { blur: F * 0.4 }); }
+      var L = env.layer();
+      drawTarget(L, env, Tg);
+      env.blit(L, Mb, { op: 'destination-in' });
+      env.blit(g, L);
+    }
+  };
+  // Mosaic: blocks shrink from the block size down to one pixel (the untouched layer)
+  var pixCanvas = null;
+  P.pixelate = {
+    dur: function (p) { return transTimes(p).dur; },
+    draw: function (g, env) {
+      var p = env.p, T = transTimes(p), q = transP(T, p, env.t), Tg = target(g, env), k = Tg.text ? Tg.scale : env.k;
+      var Q = E(q.P, p.easing), K = clamp(q.isOut ? Q : 1 - Q, 0, 1), st = Math.round(num(p.steps, 0));
+      if (st > 0) { K = Math.ceil(K * st - 1e-6) / st; }
+      var a = 1;
+      if (p.fade !== false) { a = q.isOut ? 1 - clamp((q.P - 0.6) / 0.4, 0, 1) : clamp(q.P / 0.4, 0, 1); }
+      if (a <= 0.004) { return; }
+      var L = env.layer();
+      drawTarget(L, env, Tg);
+      var cell = Math.pow(Math.max(num(p.size, 64), 1), K) * k * env.px;
+      if (cell <= 1.01) { env.blit(g, L, { a: a }); return; }
+      var cw = L.canvas.width, ch = L.canvas.height, sw = Math.max(1, Math.round(cw / cell)), shh = Math.max(1, Math.round(ch / cell));
+      if (!pixCanvas) { pixCanvas = document.createElement('canvas'); }
+      pixCanvas.width = sw; pixCanvas.height = shh;
+      var sx = pixCanvas.getContext('2d');
+      sx.imageSmoothingEnabled = true; sx.imageSmoothingQuality = 'high';
+      sx.drawImage(L.canvas, 0, 0, sw, shh);
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = a; g.imageSmoothingEnabled = false;
+      g.drawImage(pixCanvas, 0, 0, cw, ch);
+      g.restore();
     }
   };
 

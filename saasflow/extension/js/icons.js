@@ -27,6 +27,18 @@
     smartEase: '<path d="M4 19.5C11 19.5 13 4.5 20 4.5"/><path d="M4 19.5h5.5M20 4.5h-5.5" opacity=".5"/><circle cx="9.5" cy="19.5" r="1.4" fill="currentColor"/><circle cx="14.5" cy="4.5" r="1.4" fill="currentColor"/>',
     loop: '<path d="M7 8.8a3.2 3.2 0 1 0 0 6.4c2.6 0 4.4-6.4 7-6.4a3.2 3.2 0 1 1 0 6.4c-2.6 0-4.4-6.4-7-6.4z"/>',
     anchor: '<rect x="5" y="5" width="14" height="14" rx="2" opacity=".45"/><circle cx="12" cy="12" r="2.4"/><path d="M12 2.5v7M12 14.5v7M2.5 12h7M14.5 12h7"/>',
+    pathDraw: '<path d="M3.5 17.5c2-4.2 4.6-5.8 7.4-3.6"/><path d="M10.9 13.9c2.4 1.9 5 1.1 8.6-4.6" stroke-dasharray="1.4 2.6" opacity=".55"/><circle cx="10.9" cy="13.9" r="1.7" fill="currentColor" stroke="none"/><path d="M15.5 4.5l3 3" opacity=".55"/>',
+    followPath: '<path d="M3 18c3.6 0 4.6-11.5 9-11.5S17.4 18 21 18" stroke-dasharray="1.5 2.5" opacity=".55"/><circle cx="9.2" cy="10.2" r="2.4" fill="currentColor" stroke="none"/><path d="M13.2 6.2l2.6-.9-.6 2.7"/>',
+    shapeReveal: '<rect x="3.5" y="5" width="17" height="14" rx="2" opacity=".45"/><circle cx="12" cy="12" r="4.6"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" opacity=".6"/>',
+    pixelate: '<rect x="4" y="4" width="7" height="7" rx="1.2"/><rect x="13" y="4" width="7" height="7" rx="1.2" opacity=".55"/><rect x="4" y="13" width="7" height="7" rx="1.2" opacity=".55"/><rect x="13" y="13" width="3" height="3" rx=".6" fill="currentColor" stroke="none"/><rect x="17" y="17" width="3" height="3" rx=".6" fill="currentColor" stroke="none" opacity=".6"/>',
+    pulse: '<path d="M2.5 12.5h4l2.2-5 3.4 10 2.6-7 1.6 2h5.2"/>',
+    swing: '<path d="M12 3.2v2.6"/><circle cx="12" cy="3.2" r="1" fill="currentColor" stroke="none"/><path d="M12 5.8l-6.2 4.4M12 5.8l6.2 4.4" opacity=".5"/><rect x="5" y="10" width="14" height="8.5" rx="2" transform="rotate(-9 12 14)"/><path d="M3 19.5c.8 1 1.8 1.5 3 1.5M21 19.5c-.8 1-1.8 1.5-3 1.5" opacity=".5"/>',
+    spin: '<path d="M5 9.5a7.5 7.5 0 0 1 13.4-2.8M19 14.5a7.5 7.5 0 0 1-13.4 2.8"/><path d="M18.8 3.4v3.8H15M5.2 20.6v-3.8H9"/>',
+    blink: '<rect x="6" y="6" width="12" height="12" rx="3" opacity=".45"/><rect x="9.2" y="9.2" width="5.6" height="5.6" rx="1.4" fill="currentColor" stroke="none"/><path d="M3 4.5l2.2 1.6M21 4.5l-2.2 1.6M3 19.5l2.2-1.6M21 19.5l-2.2-1.6"/>',
+    jelly: '<path d="M3.5 19h17"/><path d="M5.5 19c0-5.2 2.8-9 6.5-9s6.5 3.8 6.5 9"/><path d="M8.6 6.2c1-.9 2.1-1.3 3.4-1.3s2.4.4 3.4 1.3" opacity=".55"/>',
+    glitch: '<path d="M4 6h10M7 10h13M3 14h9M9 18h11"/><path d="M15.5 14h4.5M17 6h3" opacity=".5"/>',
+    neon: '<rect x="3" y="6" width="18" height="12" rx="6" opacity=".3"/><rect x="6" y="8.8" width="12" height="6.4" rx="3.2"/><path d="M12 2.5v1.6M12 19.9v1.6" opacity=".5"/>',
+    shine: '<rect x="3.5" y="6.5" width="17" height="11" rx="3"/><path d="M10.5 6.5l-3.4 11M14.6 6.5l-3.4 11" opacity=".55"/><path d="M19.5 1.8l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z" fill="currentColor" stroke="none"/>',
     // interface
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
@@ -45,6 +57,7 @@
     eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.6A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.9 3.7M6.3 6.4C3.9 8.1 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.2-1"/>',
     reset: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4.5H8"/>',
     sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/><path d="M4 12h5M13 12h7" opacity=".55"/>',
+    bolt: '<path d="M13.4 2.5L5 13.6h6.2l-1 7.9 8.4-11.2h-6.3z" fill="currentColor" stroke="none"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>'
   };
   function icon(name, extra) {

@@ -62,7 +62,7 @@
   var ANCHOR_POS = [['tl', 'Top left', 'أعلى اليسار'], ['t', 'Top', 'الأعلى'], ['tr', 'Top right', 'أعلى اليمين'],
     ['l', 'Left', 'اليسار'], ['c', 'Center', 'المنتصف'], ['r', 'Right', 'اليمين'],
     ['bl', 'Bottom left', 'أسفل اليسار'], ['b', 'Bottom', 'الأسفل'], ['br', 'Bottom right', 'أسفل اليمين']];
-  var TIMING = ['duration', 'delay', 'stagger', 'start', 'inDur', 'outDur', 'hold', 'transition', 'moveTime', 'holdTime', 'period', 'smooth', 'atPlayhead', 'blink', 'speed', 'steps'];
+  var TIMING = ['duration', 'delay', 'stagger', 'start', 'inDur', 'outDur', 'hold', 'transition', 'moveTime', 'holdTime', 'period', 'smooth', 'atPlayhead', 'blink', 'speed', 'steps', 'repeat'];
   var LOOK = ['blur', 'softness', 'roundness', 'padding', 'feather', 'dim', 'tintOpacity', 'border', 'borderWidth', 'size', 'depthScale', 'depthFade',
     'opacity', 'ambient', 'spread', 'blend', 'ragged', 'pixels', 'tint', 'ripple', 'focusScale', 'depthBlur'];
 
@@ -131,16 +131,18 @@
     if (typeof a === 'string' && typeof b === 'string') { return a.toLowerCase() === b.toLowerCase(); }
     return a === b;
   }
-  function payload() {
-    var m = meta(), out = {};
-    if (m.action === 'ease') { return withBlur({ x1: S.p.x1, y1: S.p.y1, x2: S.p.x2, y2: S.p.y2 }, S.p); }
-    if (m.action === 'anchor') { return { pos: S.p.pos || 'c' }; }
-    TL.controlsOf(S.tool).forEach(function (c) {
-      var v = toHost(c, S.p[c.id]);
+  // the values a tool sends to After Effects for params p
+  function payloadFor(id, p) {
+    var m = TL.meta[id] || {}, out = {};
+    if (m.action === 'ease') { return withBlur({ x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2 }, p); }
+    if (m.action === 'anchor') { return { pos: p.pos || 'c' }; }
+    TL.controlsOf(id).forEach(function (c) {
+      var v = toHost(c, p[c.id]);
       if (v !== undefined) { out[c.id] = v; }
     });
     return out;
   }
+  function payload() { return payloadFor(S.tool, S.p); }
 
   // ------------------------------------------------------------------ host link
   var polling = false;
@@ -436,12 +438,16 @@
   }
   function toolCard(id) {
     var m = TL.meta[id];
-    return el('button', { class: 'tcard', 'data-id': id, onclick: function () { openTool(id); } }, [
+    var card = el('button', { class: 'tcard', 'data-id': id, onclick: function () { openTool(id); } }, [
       el('span', { class: 'ic', html: icon(id) }),
       el('span', { class: 'nm', text: pick(m.name) }),
       el('span', { class: 'ds', text: pick(m.desc) }),
       el('span', { class: 'badge', html: rigOnSelection(id) ? '<span class="pill live">' + esc(t('liveLink')) + '</span>' : '' })
     ]);
+    if (m.action) { return el('div', { class: 'tcell' }, [card]); }
+    var qa = el('button', { class: 'qa' + (m.cat === 'quick' ? ' hot' : ''), title: t('quickApply'), 'aria-label': pick(m.name) + ' · ' + t('quickApply'),
+      html: icon('bolt'), onclick: function (e) { e.stopPropagation(); quickApply(id, qa); } });
+    return el('div', { class: 'tcell' }, [card, qa]);
   }
   function renderGrid() {
     var wrap = $('#gridWrap');
@@ -909,11 +915,13 @@
   }
 
   // ------------------------------------------------------------------ footer: link state + actions
-  function canApply() {
+  function canApply() { return canApplyTool(S.tool); }
+  function canApplyTool(id) {
     if (!SF.host.inAE) { return true; }
-    var m = meta(), sel = S.host.sel || [];
+    var m = TL.meta[id] || {}, sel = S.host.sel || [];
     if (!S.host.comp) { return false; }
     if (m.need === 'text') { return sel.some(function (s) { return s.t === 'text'; }); }
+    if (m.need === 'shape') { return sel.some(function (s) { return s.t === 'shape'; }); }
     if (m.need === 'textOrNone') { return true; }
     if (m.need === 'two') { return sel.length >= 2; }
     if (m.need === 'keys') { return m.action ? sel.some(function (s) { return s.keys > 0; }) : sel.length > 0; }
@@ -968,6 +976,22 @@
         S.selSig = null;
         poll();
         if (!m.action) { setTimeout(readLink, 120); }
+      } else { showErr(r); }
+    });
+  }
+  // one click from the tool grid: the tool's last settings (or its defaults) on the current selection
+  function quickApply(id, btn) {
+    var m = TL.meta[id];
+    if (!m || m.action) { openTool(id); return; }
+    if (btn) { btn.classList.add('busy'); }
+    SF.host.call('apply', id, payloadFor(id, loadParams(id))).then(function (r) {
+      if (btn) { btn.classList.remove('busy'); }
+      if (r && r.ok) {
+        remember(id);
+        toast('ok', t('quickApplied', { tool: pick(m.name), n: r.n === undefined ? 1 : r.n }));
+        showWarnings(r);
+        S.selSig = null;
+        poll();
       } else { showErr(r); }
     });
   }

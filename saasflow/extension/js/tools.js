@@ -212,6 +212,166 @@
         start: START
       }
     },
+    pathDraw: {
+      cat: 'animate', need: 'shape', preview: 'path',
+      name: ['Path Draw', 'رسم المسار'],
+      kw: ['path draw trim paths stroke line write on draw on erase signature handwriting outline', 'رسم مسار خط تريم ستروك حدود كتابة يدوية توقيع مسح'],
+      desc: ['Draw strokes on, erase them, or run a dash along them.', 'ارسم الخطوط تدريجيًا أو امسحها أو حرّك جزءًا منها على المسار.'],
+      extras: [PLAYHEAD],
+      c: {
+        mode: { ar: 'الوضع', items: ['رسم', 'مسح', 'رسم ثم مسح', 'تكرار'],
+          hint: ['Works on shape layers. For text, use Layer › Create › Create Shapes from Text first.', 'يعمل على طبقات الأشكال. للنص: Layer › Create › Create Shapes from Text أولاً.'] },
+        direction: { ar: 'الاتجاه', items: ['للأمام', 'عكسي', 'من المنتصف'] },
+        easing: { ar: 'التسارع', ui: 'chips', items: EASE_AR, vis: function (p) { return p.mode !== 'loop'; } },
+        duration: S('المدة', 0.1, 10, 0.05, 's'),
+        length: S('طول الجزء المرسوم', 1, 100, 1, '%', { vis: function (p) { return p.mode === 'loop'; } }),
+        sequential: { ar: 'المسارات واحدًا تلو الآخر' },
+        start: START
+      }
+    },
+    followPath: {
+      cat: 'animate', need: 'layers', preview: 'path',
+      name: ['Follow Path', 'التحرك على مسار'],
+      kw: ['follow path motion path orient along curve mask pen route travel trajectory', 'تحريك على مسار مسار حركة منحنى قلم ماسك اتجاه تتبع خط سير'],
+      desc: ['Move layers along a pen path, a mask or a ready-made curve.', 'حرّك الطبقات على مسار مرسوم بالقلم أو ماسك أو منحنى جاهز.'],
+      extras: [{ id: 'source', type: 'dd', label: ['Path', 'المسار'], def: 'auto', applyOnly: true,
+        items: [['auto', 'Selected path, or a new one', 'المسار المحدد أو مسار جديد'], ['new', 'Always draw a new guide path', 'ارسم مسارًا إرشاديًا جديدًا دائمًا']],
+        hint: ['Select the layers, then last a shape layer with a pen path (or a layer with a mask). With no path in the selection, SaaSFlow draws a guide path you can reshape with the Pen tool.',
+          'حدّد الطبقات، ثم حدّد أخيرًا طبقة شكل فيها مسار مرسوم بالقلم (أو طبقة فيها ماسك). إذا ما فيه مسار في التحديد، SaaSFlow يرسم لك مسارًا إرشاديًا تقدر تعدّله بأداة القلم.'] },
+        { id: 'centerAnchor', type: 'cb', label: ['Centre the anchor point on the path', 'توسيط نقطة الارتكاز على المسار'], def: true, applyOnly: true }, PLAYHEAD],
+      c: {
+        mode: { ar: 'الحركة', items: ['مرة واحدة', 'تكرار', 'ذهاب وإياب', 'يدوي'] },
+        duration: S('المدة', 0.1, 30, 0.05, 's', { vis: function (p) { return p.mode !== 'manual'; } }),
+        easing: { ar: 'التسارع', ui: 'chips', items: EASE_AR, vis: function (p) { return p.mode === 'once' || p.mode === 'pingpong'; } },
+        progress: S('التقدّم على المسار', 0, 100, 0.1, '%', { vis: function (p) { return p.mode === 'manual'; },
+          hint: ['Keyframe it in After Effects to drive the motion by hand.', 'تقدر تعمل له كي فريم في أفتر إفكتس وتتحكم بالحركة بنفسك.'] }),
+        reverse: { ar: 'عكس الاتجاه' },
+        orient: { ar: 'الاتجاه مع المسار' },
+        angle: S('زاوية إضافية', -180, 180, 1, '°', { vis: function (p) { return p.orient !== false; } }),
+        offset: S('الإزاحة على المسار', -100, 100, 0.5, '%'),
+        spacing: S('المسافة بين الطبقات', -50, 50, 0.5, '%'),
+        delay: S('التأخير بين الطبقات', 0, 2, 0.01, 's', { vis: function (p) { return p.mode !== 'manual'; } }),
+        start: START
+      }
+    },
+    // ---------------------------------------------------------------- QUICK FX (one click)
+    pulse: {
+      cat: 'quick', need: 'layers', preview: 'ui',
+      name: ['Pulse', 'النبض'],
+      kw: ['pulse heartbeat beat scale pop breathe throb attention button cta', 'نبض نبضة قلب تكبير تنفس لفت انتباه زر'],
+      desc: ['A looping pulse: smooth, heartbeat or pop.', 'نبضة متكررة: ناعمة أو كنبض القلب أو قفزة.'],
+      extras: [PLAYHEAD],
+      c: {
+        style: { ar: 'النمط', items: ['ناعم', 'نبض القلب', 'قفزة'] },
+        amount: S('قوة التكبير', 0, 100, 0.5, '%'),
+        period: S('مدة النبضة', 0.1, 5, 0.05, 's'),
+        start: START
+      }
+    },
+    swing: {
+      cat: 'quick', need: 'layers', preview: 'ui',
+      name: ['Swing', 'التأرجح'],
+      kw: ['swing pendulum sway hang hanging sign rock tilt', 'تأرجح بندول تمايل معلق لافتة ميلان'],
+      desc: ['Sway like a hanging sign, around any edge.', 'تمايل مثل لافتة معلقة، حول أي طرف.'],
+      extras: [PLAYHEAD],
+      c: {
+        angle: S('الزاوية', 0, 90, 0.5, '°'),
+        period: S('مدة الدورة', 0.1, 6, 0.05, 's'),
+        decay: S('التخامد', 0, 5, 0.05, ''),
+        pivot: { ar: 'نقطة التعليق', items: ['الأعلى', 'المنتصف', 'الأسفل', 'اليسار', 'اليمين'] },
+        start: START
+      }
+    },
+    spin: {
+      cat: 'quick', need: 'layers', preview: 'ui',
+      name: ['Spin', 'الدوران'],
+      kw: ['spin rotate turn flip card coin 360 loader spinner', 'دوران لف تدوير قلب بطاقة عملة تحميل'],
+      desc: ['Spin non-stop, turn once or flip like a card.', 'دوران مستمر أو لفة واحدة أو قلب مثل البطاقة.'],
+      extras: [PLAYHEAD],
+      c: {
+        style: { ar: 'النمط', items: ['مستمر', 'مرة واحدة', 'قلب أفقي', 'قلب عمودي'] },
+        duration: S('مدة الدورة', 0.1, 10, 0.05, 's'),
+        turns: S('عدد اللفات', 1, 10, 1, ''),
+        easing: { ar: 'التسارع', ui: 'chips', items: EASE_AR, vis: function (p) { return p.style !== 'loop'; } },
+        repeat: S('التكرار كل (0 = مرة واحدة)', 0, 20, 0.1, 's', { vis: function (p) { return p.style !== 'loop'; } }),
+        reverse: { ar: 'عكس الاتجاه' },
+        start: START
+      }
+    },
+    blink: {
+      cat: 'quick', need: 'layers', preview: 'ui',
+      name: ['Blink', 'الوميض'],
+      kw: ['blink flash strobe flicker on off alert notification', 'وميض ومضة فلاش ستروب ارتعاش تشغيل إطفاء تنبيه'],
+      desc: ['Blink, strobe, or flicker like a faulty light.', 'وميض أو ستروب أو ارتعاش مثل ضوء متقطع.'],
+      extras: [PLAYHEAD],
+      c: {
+        style: { ar: 'النمط', items: ['وميض', 'ستروب', 'ارتعاش'] },
+        speed: S('السرعة', 0.1, 20, 0.1, 'Hz'),
+        minOpacity: S('أقل شفافية', 0, 100, 1, '%'),
+        duration: S('المدة (0 = دائم)', 0, 20, 0.1, 's'),
+        start: START
+      }
+    },
+    jelly: {
+      cat: 'quick', need: 'layers', preview: 'ui',
+      name: ['Jelly', 'الجيلي'],
+      kw: ['jelly wobble squash stretch rubber jiggle bouncy', 'جيلي اهتزاز مطاطي ضغط مط هلام ارتجاج'],
+      desc: ['A rubbery squash-and-stretch wobble.', 'اهتزاز مطاطي بالضغط والمط.'],
+      extras: [PLAYHEAD],
+      c: {
+        amount: S('القوة', 0, 60, 0.5, '%'),
+        frequency: S('التردد', 0.5, 10, 0.1, 'Hz'),
+        decay: S('التخامد', 0, 10, 0.1, ''),
+        repeat: S('التكرار كل (0 = مرة واحدة)', 0, 20, 0.1, 's'),
+        pivot: { ar: 'نقطة الارتكاز', items: ['الأسفل', 'المنتصف'] },
+        start: START
+      }
+    },
+    glitch: {
+      cat: 'quick', need: 'layers', preview: 'ui',
+      name: ['Glitch', 'الجلتش'],
+      kw: ['glitch digital distortion error jitter slices noise broken cyber', 'جلتش تشويش رقمي خلل اهتزاز شرائح تقطيع عطل'],
+      desc: ['Digital jumps, flicker and sliced distortion.', 'قفزات رقمية ووميض وتقطيع مشوّه.'],
+      extras: [PLAYHEAD],
+      c: {
+        strength: S('القوة', 0, 200, 1, 'px'),
+        frequency: S('عدد المرات في الثانية', 0.1, 10, 0.1, ''),
+        length: S('مدة كل خلل', 0.02, 2, 0.01, 's'),
+        slices: { ar: 'تقطيع إلى شرائح' },
+        seed: S('البذرة', 1, 100, 1, ''),
+        start: START
+      }
+    },
+    neon: {
+      cat: 'quick', need: 'layers', preview: 'ui',
+      name: ['Neon', 'النيون'],
+      kw: ['neon glow light tube sign bright outline flicker', 'نيون توهج ضوء أنبوب لافتة مضيء ارتعاش'],
+      desc: ['A glowing neon tube, with an optional pulse and flicker.', 'توهج مثل أنبوب النيون، مع نبض وارتعاش اختياريين.'],
+      c: {
+        color: { ar: 'لون التوهج' },
+        intensity: S('الشدة', 0, 100, 1, '%'),
+        radius: S('انتشار التوهج', 0, 200, 1, 'px'),
+        pulse: S('النبض', 0, 100, 1, '%'),
+        flicker: { ar: 'ارتعاش مثل الأنبوب المعطوب' }
+      }
+    },
+    shine: {
+      cat: 'quick', need: 'layers', preview: 'ui',
+      name: ['Shine', 'اللمعة'],
+      kw: ['shine gloss sweep light reflection shimmer glint sheen button', 'لمعة لمعان بريق انعكاس ضوء مسح زر'],
+      desc: ['A light sweep glides across the layer every few seconds.', 'لمعة ضوء تعبر الطبقة كل بضع ثوانٍ.'],
+      extras: [PLAYHEAD],
+      c: {
+        color: { ar: 'لون اللمعة' },
+        angle: S('الزاوية', -75, 75, 1, '°'),
+        width: S('العرض', 5, 400, 1, 'px'),
+        intensity: S('الشدة', 0, 200, 1, ''),
+        duration: S('مدة العبور', 0.1, 5, 0.05, 's'),
+        repeat: S('التكرار كل (0 = مرة واحدة)', 0, 20, 0.1, 's'),
+        easing: { ar: 'التسارع', ui: 'chips', items: EASE_AR },
+        start: START
+      }
+    },
     // ---------------------------------------------------------------- TRANSITIONS
     wipeReveal: {
       cat: 'transitions', need: 'layers', preview: 'reveal',
@@ -265,6 +425,42 @@
         softness: S('عرض الحافة', 0, 100, 1, '%'),
         color: { ar: 'لون الحافة' },
         seed: S('البذرة', 1, 100, 1, ''),
+        start: START
+      }
+    },
+    shapeReveal: {
+      cat: 'transitions', need: 'layers', preview: 'reveal',
+      name: ['Shape Reveal', 'كشف بالأشكال'],
+      kw: ['shape reveal mask transition circle iris box diamond star clock wipe split blinds', 'كشف أشكال ماسك قناع انتقال دائرة مربع معين نجمة ساعة انقسام ستائر'],
+      desc: ['Reveal layers through an opening circle, star, clock, blinds and more.', 'اكشف الطبقات عبر دائرة أو نجمة أو ساعة أو ستائر تنفتح.'],
+      extras: [PLAYHEAD],
+      c: {
+        shape: { ar: 'الشكل', ui: 'chips', items: ['دائرة', 'مربع', 'معيّن', 'انقسام أفقي', 'انقسام عمودي', 'ستائر', 'ساعة', 'نجمة'] },
+        mode: { ar: 'الوضع', items: MODE_AR },
+        easing: { ar: 'التسارع', ui: 'chips', items: EASE_AR },
+        duration: S('المدة', 0.1, 5, 0.05, 's'),
+        centerX: S('المركز أفقيًا', 0, 100, 1, '%'),
+        centerY: S('المركز عموديًا', 0, 100, 1, '%'),
+        rotation: S('الدوران', -180, 180, 1, '°', { vis: function (p) { return p.shape !== 'circle'; } }),
+        count: S('عدد الشرائح', 1, 40, 1, '', { vis: function (p) { return p.shape === 'blinds'; } }),
+        points: S('عدد رؤوس النجمة', 3, 16, 1, '', { vis: function (p) { return p.shape === 'star'; } }),
+        feather: S('نعومة الحواف', 0, 200, 1, 'px'),
+        start: START
+      }
+    },
+    pixelate: {
+      cat: 'transitions', need: 'layers', preview: 'reveal',
+      name: ['Pixelate', 'البكسلة'],
+      kw: ['pixelate pixel pixels mosaic 8-bit 8bit blocks retro digital transition', 'بكسلة بكسل بكسلات فسيفساء مربعات ريترو رقمي انتقال'],
+      desc: ['Build a layer up from big pixels, or break it down into them.', 'أظهر الطبقة من بكسلات كبيرة أو فكّكها إليها.'],
+      extras: [PLAYHEAD],
+      c: {
+        mode: { ar: 'الوضع', items: MODE_AR },
+        easing: { ar: 'التسارع', ui: 'chips', items: EASE_AR },
+        duration: S('المدة', 0.1, 5, 0.05, 's'),
+        size: S('حجم البكسل', 2, 400, 1, 'px'),
+        steps: S('عدد الخطوات (0 = ناعم)', 0, 20, 1, ''),
+        fade: { ar: 'تلاشي مع البكسلة' },
         start: START
       }
     },
@@ -420,9 +616,11 @@
     }
   };
 
-  var CATS = ['text', 'animate', 'transitions', 'interaction', 'appearance', 'utilities'];
-  var ORDER_LIST = ['textAnim', 'typing', 'exploder', 'counter', 'uiSequence', 'bounce', 'carousel', 'autoInOut', 'float', 'shake',
-    'wipeReveal', 'gradientReveal', 'pixelWipe', 'cursor', 'hover', 'smartZoom', 'spotlight', 'glass', 'gradient', 'shadow', 'smartEase', 'loop', 'anchor'];
+  var CATS = ['text', 'animate', 'quick', 'transitions', 'interaction', 'appearance', 'utilities'];
+  var ORDER_LIST = ['textAnim', 'typing', 'exploder', 'counter', 'uiSequence', 'bounce', 'carousel', 'autoInOut', 'float', 'shake', 'pathDraw', 'followPath',
+    'pulse', 'swing', 'spin', 'blink', 'jelly', 'glitch', 'neon', 'shine',
+    'wipeReveal', 'gradientReveal', 'pixelWipe', 'shapeReveal', 'pixelate', 'cursor', 'hover', 'smartZoom', 'spotlight', 'glass', 'gradient', 'shadow',
+    'smartEase', 'loop', 'anchor'];
 
   // merged control list for a tool: host controls (+ UI meta) followed by panel-only extras
   function controlsOf(id) {

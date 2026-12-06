@@ -133,8 +133,23 @@ html[dir='rtl'] .sec-title { letter-spacing: 0; font-size: 11.5px; }
   display: flex; flex-direction: column; gap: 7px; min-height: 92px; transition: transform .16s, border-color .16s, box-shadow .16s, background .16s; overflow: hidden;
 }
 .tcard::before { content: ''; position: absolute; inset: 0; background: var(--grad); opacity: 0; transition: opacity .2s; }
-.tcard:hover { transform: translateY(-2px); border-color: var(--line2); box-shadow: var(--shadow); }
-.tcard:hover::before { opacity: .07; }
+.tcell { position: relative; display: flex; transition: transform .16s; }
+.tcell > .tcard { flex: 1; min-width: 0; }
+.tcell:hover { transform: translateY(-2px); }
+.tcell:hover .tcard { border-color: var(--line2); box-shadow: var(--shadow); }
+.tcell:hover .tcard::before { opacity: .07; }
+/* one-click apply */
+.qa {
+  position: absolute; bottom: 8px; inset-inline-end: 8px; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center;
+  background: var(--surface2); border: 1px solid var(--line); color: var(--v300); opacity: .8; transition: all .15s;
+}
+[data-theme='light'] .qa { color: var(--v700); }
+.qa svg { width: 13px; height: 13px; }
+.tcell:hover .qa, .qa:focus-visible { opacity: 1; border-color: var(--line2); }
+.qa:hover, .qa.hot { background: var(--grad-btn); color: #fff; border-color: transparent; opacity: 1; box-shadow: 0 4px 12px rgba(124, 58, 237, .35); }
+.qa.hot:hover { filter: brightness(1.12); }
+.qa.busy { pointer-events: none; animation: qaBusy .8s linear infinite; }
+@keyframes qaBusy { 50% { opacity: .45; } }
 .tcard > * { position: relative; }
 .tcard .ic {
   width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(135deg, rgba(124, 58, 237, .26), rgba(196, 181, 253, .12));
@@ -143,7 +158,7 @@ html[dir='rtl'] .sec-title { letter-spacing: 0; font-size: 11.5px; }
 [data-theme='light'] .tcard .ic { color: var(--v700); }
 .tcard .ic svg { width: 18px; height: 18px; }
 .tcard .nm { font-weight: 600; font-size: 12.5px; color: var(--text); padding-inline-end: 44px; }
-.tcard .ds { font-size: 10.5px; color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tcard .ds { font-size: 10.5px; color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-inline-end: 22px; }
 .tcard .badge { position: absolute; top: 9px; inset-inline-end: 9px; }
 .tcard .badge .pill { font-size: 9.5px; padding: 1px 6px; }
 .empty { text-align: center; color: var(--faint); padding: 40px 10px; }
@@ -348,4 +363,4 @@ html[dir='rtl'] .check .switch.on::after { transform: translateX(-12px); }
   .tcard .ds { display: none; }
   .tcard { min-height: 70px; }
 }
-@media (prefers-reduced-motion: reduce) { .view, .tcard { transition: none; } .palette, .pal-box { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .view, .tcard, .tcell, .qa { transition: none; } .palette, .pal-box, .qa.busy { animation: none; } }
