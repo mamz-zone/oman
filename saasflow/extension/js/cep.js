@@ -78,10 +78,12 @@
     else if (fn === 'defs') { res = window.SF_DEFS; }
     else if (fn === 'version') { res = { ok: true, v: window.SF_HOST_VERSION || '' }; }
     else if (fn === 'apply') {
-      var tool = (SF.tools && SF.tools.meta[id]) || {};
-      if (!tool.action) { demo.rigs[id] = Object.assign({}, demo.rigs[id] || {}, p); }
-      if (p.mb) { demoShutter(p); }
-      res = { ok: true, code: 'applied', n: demo.sel.length };
+      var tool = (SF.tools && SF.tools.meta[id]) || {}, da = SF.host.demoA && SF.host.demoA[id];
+      if (da) { res = da(p, demo); } else {
+        if (!tool.action) { demo.rigs[id] = Object.assign({}, demo.rigs[id] || {}, p); }
+        if (p.mb) { demoShutter(p); }
+        res = { ok: true, code: 'applied', n: demo.sel.length };
+      }
     } else if (fn === 'update') {
       if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else {
         Object.assign(demo.rigs[id], p);
@@ -107,6 +109,7 @@
     call: cep ? call : demoCall,
     demo: demo,
     demoQ: {},
+    demoA: {},
     asciiLiteral: asciiLiteral
   };
 })();

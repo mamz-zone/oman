@@ -107,6 +107,8 @@
     'need.audio': ['Works on layers with audio', 'تعمل على الطبقات التي فيها صوت'],
     'err.needFootage': ['Select a video (footage) layer first.', 'حدّد طبقة فيديو أولاً.'],
     'err.needAudio': ['Select a layer that has audio.', 'حدّد طبقة فيها صوت.'],
+    'stack.done': ['Effects reordered', 'تم ترتيب التأثيرات'],
+    'stack.same': ['Already in that order', 'التأثيرات مرتبة بالفعل'],
     'err.fxMissing': ['An After Effects effect this tool needs is not installed.', 'تأثير من تأثيرات أفتر إفكتس تحتاجه الأداة غير مثبّت.'],
     'warn.fxMissing': ['Some After Effects effects were not found; the rest was applied.', 'لم يُعثر على بعض تأثيرات أفتر إفكتس، وطُبّق الباقي.'],
     theme: ['Light / dark', 'الوضع الفاتح / الداكن'],

@@ -248,7 +248,10 @@
         identityTransform(D);
         try { D.parent = L; } catch (e4) {}
         try { D.shy = false; } catch (e5) {}
-        coverSpan(c, D, [L]);
+        // the copy keeps L's clock (same start time, so video shows the same frame); it is only stretched
+        // over the comp where its source allows, and its expressions hide it outside L's in and out points
+        try { D.outPoint = Math.max(c.duration, L.outPoint); } catch (e6) {}
+        try { D.inPoint = Math.min(0, L.inPoint); } catch (e7) {}
         return D;
     }
     // after another rig changes L, its mirrors are rebuilt so they carry L's new look

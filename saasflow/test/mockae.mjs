@@ -362,6 +362,8 @@ export function createAE() {
     }
     get maskMode() { this._chk(); return this._maskMode; }
     set maskMode(v) { this._chk(); if (!this._def.mask) { throw new Error('not a mask'); } this._maskMode = v; }
+    get inverted() { this._chk(); return !!this._inverted; }
+    set inverted(v) { this._chk(); if (!this._def.mask) { throw new Error('not a mask'); } this._inverted = !!v; }
     get selected() { return false; }
   }
   function findSuccessor(p) { let q = p; while (q && q._successor) { q = q._successor; } return q; }
@@ -555,7 +557,7 @@ export function createAE() {
     let n;
     if (src._kids) {
       n = new Group(Object.assign({}, src._def, { kids: [] }), parent, layer);
-      n._def = src._def; n._name = src._name; n._maskMode = src._maskMode;
+      n._def = src._def; n._name = src._name; n._maskMode = src._maskMode; n._inverted = src._inverted;
       n._kids = src._kids.map((k) => cloneProp(k, n, layer));
     } else {
       n = new Leaf(src._def, parent, layer);

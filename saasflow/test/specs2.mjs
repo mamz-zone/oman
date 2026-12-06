@@ -2,12 +2,15 @@
 // shape layers, mid-timeline layers) and calls register() with its helpers for the per-tool tests.
 
 // layer rigs: every one must work on 3D, separated and parented layers and on a lone text or shape layer
-export const LAYER2 = ['glow', 'lightRays', 'kenBurns'];
+export const LAYER2 = ['glow', 'lightRays', 'kenBurns', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'contactShadow', 'outline', 'dashedBorder'];
 // rigs that only take text layers
 export const TEXT2 = [];
 // mid-timeline specs (layers trimmed or slid to 4-9 s)
 export const TIMED2 = {
-  glow: { sel: (s) => [s.en], still: true }, lightRays: { sel: (s) => [s.img], still: true }, kenBurns: { sel: (s) => [s.img] }
+  glow: { sel: (s) => [s.en], still: true }, lightRays: { sel: (s) => [s.img], still: true }, kenBurns: { sel: (s) => [s.img] },
+  reflection: { sel: (s) => [s.en, s.cards[0]], still: true }, waterReflect: { sel: (s) => [s.cards[1]], loop: true }, castShadow: { sel: (s) => [s.cards[2]], still: true },
+  longShadow: { sel: (s) => [s.en], still: true }, contactShadow: { sel: (s) => [s.cards[0]], still: true }, outline: { sel: (s) => [s.en], still: true },
+  dashedBorder: { sel: (s) => [s.cards[1]] }
 };
 // rigs that make their own layer; layers = how many layers one apply makes
 export const CREATORS2 = {
@@ -247,6 +250,163 @@ export function register(h) {
       const bar = (t) => S.property('ADBE Root Vectors Group').property('Top').property('ADBE Vectors Group').property('Bar').property('ADBE Vector Rect Size')._post(t);
       check(near(bar(0)[1], 0) && near(bar(2)[1], (1080 - 1920 / 2.39) / 2, 0.5), () => 'bars slide in to 2.39:1 ' + r2([bar(0), bar(2)]));
     }
+  });
+
+  // ---------------------------------------------------------------- depth: reflections, shadows, outlines
+  const mirrorOf = (c, L, tag) => c._layers.find((H) => H.comment === 'saasflow:' + tag && H.parent === L);
+  // where a point of the layer's own space lands in the comp, through the copy's flip (2D, no rotation)
+  const viaCopy = (ae, D, p, t) => ae.toComp(D, p, t);
+  toolTest('reflection', {
+    sel: (s) => [s.cards[0], s.en], params: { opacity: 50, gap: 10 }, update: { side: 'top', stretch: 80 }, animated: false, created: 2,
+    after: ({ s, c, ae }) => {
+      const L = s.cards[0], D = mirrorOf(c, L, 'reflect');
+      if (!check(D, 'a reflection copy parented to the card')) { return; }
+      check(D.index === L.index + 1, 'the copy sits right under its layer');
+      // the card's bottom edge (layer y = 110) maps 10 px below itself; the top edge (y = -110) lands 220 px further down
+      const bot = viaCopy(ae, D, [0, 110], 0), top = viaCopy(ae, D, [0, -110], 0);
+      check(near(bot, [480, 760 + 110 + 10], 0.6) && near(top, [480, 760 + 110 + 10 + 220], 0.6), () => 'flipped below ' + r2([bot, top]));
+      check(near(prop(D, 'ADBE Opacity')._post(0), 50), 'opacity');
+      const fade = D.property('ADBE Mask Parade').property('Reflection - Fade');
+      check(fade && near(fade.property('ADBE Mask Feather')._post(0)[1], 220 * 0.6, 0.6), 'the fade covers 60 % of the height');
+    },
+    afterUpdate: ({ s, c, ae }) => {
+      const D = mirrorOf(c, s.cards[0], 'reflect');
+      const top = viaCopy(ae, D, [0, -110], 0), bot = viaCopy(ae, D, [0, 110], 0);
+      check(near(top, [480, 760 - 110 - 10], 0.6) && near(bot, [480, 760 - 110 - 10 - 220 * 0.8], 0.6), () => 'flipped above, stretched ' + r2([top, bot]));
+    }
+  });
+  test('reflection: shadow only, on a 3D layer, follows the layer and its glow', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.cards[1];
+    L.threeDLayer = true;
+    c.select([L]);
+    check(call('apply', 'glow', '{}').ok, 'glow');
+    const r = call('apply', 'reflection', asciiJSON({ mode: 'shadow', skew: 20 }));
+    if (!check(r.ok, () => 'apply ' + JSON.stringify(r))) { return; }
+    const D = mirrorOf(c, L, 'reflect');
+    syntaxAll(c, 'shadow');
+    evalAll(c, 'shadow');
+    check(D && D.threeDLayer, 'the copy is 3D too');
+    check(near(fxOf(D, 'Reflection - Fill FX').property('ADBE Fill-0005')._post(0), 1, 0.001), 'shadow only: filled');
+    const gr = fxOf(D, 'Glow - Radius');
+    check(fxOf(D, 'Glow - Pass 1') && gr && /parent\.effect/.test(gr.property(1).expression), 'the glow is carried into the copy and follows the layer');
+    const scl = prop(D, 'ADBE Scale')._post(0);
+    check(scl.length === 3 && scl[1] < 0, () => '3D scale ' + r2(scl));
+    // a rig added after the reflection is carried into it too
+    c.select([L]);
+    check(call('apply', 'gradient', '{}').ok, 'gradient');
+    const D2 = mirrorOf(c, L, 'reflect');
+    check(D2 && D2 !== D, 'the reflection was rebuilt');
+    // selecting the copy links the panel to the layer's rig
+    c.select([D2]);
+    check(call('read', 'reflection').found, 'reading through the copy');
+    c.select([L]);
+    check(call('remove', 'reflection').ok && !mirrorOf(c, L, 'reflect'), 'removed');
+  });
+  toolTest('waterReflect', { sel: (s) => [s.en], params: { waveHeight: 8 }, update: { turbulence: 20 }, created: 1, t2: 1.3 });
+  toolTest('castShadow', {
+    sel: (s) => [s.cards[2]], params: { angle: 30, length: 50 }, update: { fade: 60 }, created: 1, animated: false,
+    after: ({ s, c }) => {
+      const D = mirrorOf(c, s.cards[2], 'castShadow');
+      check(D && near(fxOf(D, 'Cast Shadow - Skew FX').property('ADBE Geometry2-0005')._post(0), 30), 'skewed by the light');
+      check(near(prop(D, 'ADBE Scale')._post(0)[1], -50), 'flattened to half');
+    }
+  });
+  toolTest('longShadow', {
+    sel: (s) => [s.en], params: { length: 510 }, update: { angle: 90 }, created: 1, animated: false,
+    after: ({ s, c }) => {
+      const D = mirrorOf(c, s.en, 'longShadow');
+      check(D && near(fxOf(D, 'Long Shadow - Step 8').property('ADBE Drop Shadow-0004')._post(0), 256), 'the last step is half the length');
+    }
+  });
+  toolTest('contactShadow', {
+    sel: (s) => [s.cards[0]], params: { floor: 30, opacity: 60 }, update: { width: 120 }, created: 1, animated: false,
+    after: ({ s, c }) => {
+      const H = c._layers.find((x) => x.comment === 'saasflow:contactShadow');
+      if (!check(H, 'a contact shadow layer')) { return; }
+      const pos = prop(H, 'ADBE Position')._post(0), op0 = prop(H, 'ADBE Opacity')._post(0);
+      check(near(pos, [480, 900], 0.6), () => 'under the card, 30 px below its bottom ' + r2(pos));
+      // the card lifts: the shadow stays on the floor, smaller and fainter
+      prop(s.cards[0], 'ADBE Position').setValue([480, 500]);
+      check(near(prop(H, 'ADBE Position')._post(0)[1], 900) && prop(H, 'ADBE Opacity')._post(0) < op0 * 0.8, 'fainter as the card lifts');
+      prop(s.cards[0], 'ADBE Position').setValue([480, 760]);
+    }
+  });
+  toolTest('outline', {
+    sel: (s) => [s.en, s.cards[1]], params: { width: 8, glow: 60 }, update: { color: '#22d3ee' }, created: 2, animated: false,
+    after: ({ s, c }) => {
+      const D = mirrorOf(c, s.en, 'outline');
+      check(D && near(fxOf(D, 'Outline - Grow FX').property('ADBE Minimax-0002')._post(0), 8), 'grown by the width');
+    }
+  });
+  toolTest('dashedBorder', {
+    sel: (s) => [s.cards[1]], params: { padding: 20, dash: 12 }, update: { speed: 80 }, created: 1,
+    after: ({ s, c }) => {
+      const H = c._layers.find((x) => x.comment === 'saasflow:dashedBorder');
+      const box = H.property('ADBE Root Vectors Group').property('Border').property('ADBE Vectors Group').property('Box');
+      check(near(box.property('ADBE Vector Rect Size')._post(0), [400, 260]), 'card plus padding');
+      const trim = H.property('ADBE Root Vectors Group').property('Border').property('ADBE Vectors Group').property('Trim').property('ADBE Vector Trim End');
+      check(trim._post(0) < 1 && near(trim._post(2), 100), 'draws itself on');
+    }
+  });
+
+  // ---------------------------------------------------------------- effect stack
+  const fxNames = (L) => { const g = L.property('ADBE Effect Parade'), out = []; for (let i = 1; i <= g.numProperties; i++) { out.push(g.property(i).name); } return out; };
+  const firstOf = (names, re) => names.findIndex((n) => re.test(n));
+  test('effect order: shadow then glow, reordered so the glow lights the text only', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.en;
+    c.select([L]);
+    check(call('apply', 'shadow', '{}').ok && call('apply', 'glow', '{}').ok, 'shadow + glow');
+    const g = L.property('ADBE Effect Parade');
+    const user = g.addProperty('ADBE Gaussian Blur 2');
+    user.name = 'My Blur';
+    let names = fxNames(L);
+    check(firstOf(names, /^Shadow - /) < firstOf(names, /^Glow - Pass/), 'applied in that order');
+    const q = call('query', 'effectOrder', '{}');
+    if (!check(q.ok && q.blocks, () => 'query ' + JSON.stringify(q))) { return; }
+    check(q.blocks.map((b) => b.key).join() === 'rig:shadow,rig:glow,fx:' + names.indexOf('My Blur') + 1 || q.blocks.length === 3, () => 'blocks ' + JSON.stringify(q.blocks));
+    check(q.blocks.some((b) => b.rig === 'glow' && b.n === 4) && q.blocks.some((b) => b.title === 'My Blur'), () => 'rig blocks count their effects ' + JSON.stringify(q.blocks));
+    // the panel's order: glow first, then the shadow, then the user's blur
+    const order = ['rig:glow', 'rig:shadow', q.blocks.find((b) => b.title === 'My Blur').key];
+    const r = call('apply', 'effectOrder', asciiJSON({ op: 'move', order }));
+    check(r.ok && r.n === 1, () => 'moved ' + JSON.stringify(r));
+    names = fxNames(L);
+    check(firstOf(names, /^Glow - Pass/) < firstOf(names, /^Shadow - /) && names.indexOf('My Blur') === names.length - 1, () => 'new order ' + names.join(' | '));
+    // each rig moves as one block: its header and controls stay above its own effects, and the rigs still work
+    check(names.indexOf('SaaSFlow | Glow') < firstOf(names, /^Glow - Pass/) && names.indexOf('SaaSFlow | Shadow') < firstOf(names, /^Shadow - (?!.*(Opacity|Angle|Distance|Softness|Color|Ambient))/), () => 'blocks ' + names.join(' | '));
+    syntaxAll(c, 'reordered');
+    evalAll(c, 'reordered');
+    c.select([L]);
+    check(call('read', 'glow').found && call('read', 'shadow').found, 'both rigs still found');
+    // auto: glow (40) before blur (50) before shadow (60)
+    call('apply', 'effectOrder', asciiJSON({ op: 'move', order: [order[2], 'rig:shadow', 'rig:glow'] }));
+    check(call('apply', 'effectOrder', '{"op": "auto"}').ok, 'auto');
+    names = fxNames(L);
+    check(firstOf(names, /^Glow - Pass/) < names.indexOf('My Blur') && names.indexOf('My Blur') < firstOf(names, /^Shadow - /), () => 'natural order ' + names.join(' | '));
+    check(call('apply', 'effectOrder', '{"op": "auto"}').msgKey === 'stack.same', 'nothing to move the second time');
+  });
+  test('copy rigs and clean up', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c;
+    c.select([s.cards[0]]);
+    call('apply', 'glow', asciiJSON({ radius: 77 }));
+    call('apply', 'float', '{}');
+    call('apply', 'reflection', '{}');
+    const n0 = c.numLayers;
+    c.select([s.cards[0], s.cards[1], s.cards[2]]);
+    const r = call('apply', 'copyRig', '{}');
+    check(r.ok && r.n === 2, () => 'copied ' + JSON.stringify(r));
+    c.select([s.cards[2]]);
+    check(call('read', 'glow').values.radius === 77 && call('read', 'float').found && call('read', 'reflection').found, 'same rigs with the same values');
+    check(c.numLayers === n0 + 2, 'each copy got its own reflection');
+    syntaxAll(c, 'copied');
+    evalAll(c, 'copied');
+    c.select([s.cards[0], s.cards[1], s.cards[2]]);
+    const cl = call('apply', 'cleanup', '{}');
+    check(cl.ok && cl.n === 3 && c.numLayers === n0 - 1, () => 'cleaned ' + JSON.stringify(cl) + ' layers ' + c.numLayers);
+    c.select([s.cards[1]]);
+    check(!call('read', 'glow').found && !call('read', 'float').found, 'nothing left');
   });
 
   // ---------------------------------------------------------------- creators in a 3D scene
