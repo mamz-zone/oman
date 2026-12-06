@@ -213,7 +213,7 @@
             ['strength', 'sl', 'Strength', rg(0, 200, 'px'), 26],
             ['decay', 'sl', 'Decay', rg(1, 30, '', 0.5), 9],
             ['punch', 'sl', 'Punch Zoom', rg(0, 30, '%', 0.5), 5],
-            ['markers', 'ly', 'Marker Layer', null, 0]
+            ['markers', 'ly', 'Marker Layer', { pick: true }, 0]
         ]
     }, function (K, R) {
         return ['var sfEv2 = Math.round(' + K('Hit On') + '), sfPer = 60 / Math.max(' + K('BPM') + ', 1) * (sfEv2 == 2 ? 2 : (sfEv2 == 3 ? 4 : 1));',
@@ -274,7 +274,7 @@
     }, makeCamNull('SaaSFlow Camera Rig'), function (N, p, ctx) {
         var d = TOOLS.camRig, K = kx(d), c = ctx.comp, Z = camZoomOf(c);
         var dr = [X_FNOISE, 'var sfD = ' + K('Handheld Drift') + ' / 100, sfT = time - inPoint;'].join('\n');
-        setExpr(tr(N).property('ADBE Position'), dr + '\n' + onOr(d, '', '[thisComp.width / 2 + ' + K('Truck (X)') + ' + sfD * 30 * sfN(sfT * 0.5, 1, 0.3), thisComp.height / 2 + ' + K('Pedestal (Y)') + ' + sfD * 24 * sfN(sfT * 0.45, 5, 0.3), -' + K('Dolly (Z)') + ']', 'value'));
+        setExpr(tr(N).property('ADBE Position'), dr + '\n' + onOr(d, '', '[thisComp.width / 2 + ' + K('Truck (X)') + ' + sfD * 30 * sfN(sfT * 0.5, 1, 0.3), thisComp.height / 2 + ' + K('Pedestal (Y)') + ' + sfD * 24 * sfN(sfT * 0.45, 5, 0.3), ' + K('Dolly (Z)') + ']', 'value'));
         setExpr(tr(N).property('ADBE Rotate Y'), dr + '\n' + onOr(d, '', K('Orbit') + ' + sfD * 1.2 * sfN(sfT * 0.4, 9, 0.3)', 'value'));
         setExpr(tr(N).property('ADBE Rotate X'), dr + '\n' + onOr(d, '', '-' + K('Tilt') + ' + sfD * 0.9 * sfN(sfT * 0.38, 13, 0.3)', 'value'));
         setExpr(tr(N).property('ADBE Rotate Z'), dr + '\n' + onOr(d, '', K('Roll') + ' + sfD * 0.6 * sfN(sfT * 0.33, 17, 0.3)', 'value'));
@@ -296,7 +296,7 @@
             ['tilt', 'sl', 'Tilt', rg(-80, 80, 'deg'), 12],
             ['distance', 'sl', 'Distance', rg(20, 300, '%'), 100],
             ['bob', 'sl', 'Bob', rg(0, 200, 'px'), 20],
-            ['target', 'ly', 'Target', null, 0],
+            ['target', 'ly', 'Target', { pick: true }, 0],
             ['ease', 'sl', 'Ease In', rg(0, 5, 's', 0.05), 1]
         ],
         extra: function (N, p, ctx, targets) { return targets.length ? { target: targets[0].index } : {}; }

@@ -121,6 +121,7 @@
       else if (c.type === 'co') { out[k] = String(v).toLowerCase(); }
       else if (c.type === 'cb') { out[k] = !!v; }
       else if (c.type === 'sl' || c.type === 'an') { out[k] = r4(Number(v)); }
+      else if (c.type === 'ly') { out[k] = Math.round(Number(v)) || 0; }
       else { out[k] = v; }
     });
     return out;
@@ -806,6 +807,17 @@
         onclick: function () { var d = c.def && c.def.slice ? c.def.slice() : null; setParam(c.id, d); updatePointRow(c.id); } })
     ]);
   }
+  // a layer of the open comp (0 = none); the list comes with the host state
+  function layerRow(c) {
+    var ls = comp().ls || [], cur = Math.round(Number(S.p[c.id])) || 0;
+    var sel = el('select', { class: 'layer-in', 'aria-label': label(c) });
+    sel.appendChild(el('option', { value: '0', text: t('none') }));
+    ls.forEach(function (it) { var o = el('option', { value: String(it[0]), text: it[0] + '. ' + it[1] }); if (it[0] === cur) { o.selected = true; } sel.appendChild(o); });
+    if (cur && !ls.some(function (it) { return it[0] === cur; })) { sel.appendChild(el('option', { value: String(cur), text: '#' + cur, selected: 'selected' })); }
+    sel.value = String(cur);
+    sel.addEventListener('change', function () { setParam(c.id, Number(sel.value) || 0); });
+    return el('div', { class: 'row inline' }, [el('div', { class: 'lbl' }, [el('span', { text: label(c) })]), sel]);
+  }
   function updatePointRow(id) { var s = document.querySelector('[data-pt="' + id + '"]'); if (s) { s.textContent = pointText(S.p[id]); } }
   var GROUPS = [['settings', 'settings'], ['look', 'look'], ['timing', 'timing'], ['motion', 'motionBlur'], ['points', 'points']];
   function renderControls() {
@@ -838,6 +850,7 @@
         else if (c.type === 'dd') { row = choiceRow(c); }
         else if (c.type === 'text') { row = el('div', { class: 'row' }, [textInput(c)]); }
         else if (c.type === 'pt') { row = pointRow(c); }
+        else if (c.type === 'ly') { row = layerRow(c); }
         if (row && c.m && c.m.hint) { row.appendChild(el('div', { class: 'row-hint', text: pick(c.m.hint) })); }
         if (row) { row.setAttribute('data-ctrl', c.id); g.appendChild(row); }
       }

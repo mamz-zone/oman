@@ -523,7 +523,7 @@ var SaaSFlow = (function () {
         var n = 0;
         for (var i = 0; i < def.controls.length; i++) {
             var spec = def.controls[i], id = spec[0];
-            if (!p.hasOwnProperty(id) || spec[1] === 'ly') { continue; }
+            if (!p.hasOwnProperty(id) || (spec[1] === 'ly' && !(spec[3] && spec[3].pick))) { continue; }
             var e = findFx(L, ctrlName(def, spec));
             if (!e) { continue; }
             try {
@@ -553,7 +553,7 @@ var SaaSFlow = (function () {
         var out = {};
         for (var i = 0; i < def.controls.length; i++) {
             var spec = def.controls[i];
-            if (spec[1] === 'ly') { continue; }
+            if (spec[1] === 'ly' && !(spec[3] && spec[3].pick)) { continue; }
             var e = findFx(L, ctrlName(def, spec));
             if (!e) { continue; }
             try { out[spec[0]] = fromAEValue(L, spec, e.property(1).value); } catch (err) {}
@@ -2974,7 +2974,7 @@ var SaaSFlow = (function () {
             ['strength', 'sl', 'Strength', rg(0, 200, 'px'), 26],
             ['decay', 'sl', 'Decay', rg(1, 30, '', 0.5), 9],
             ['punch', 'sl', 'Punch Zoom', rg(0, 30, '%', 0.5), 5],
-            ['markers', 'ly', 'Marker Layer', null, 0]
+            ['markers', 'ly', 'Marker Layer', { pick: true }, 0]
         ]
     }, function (K, R) {
         return ['var sfEv2 = Math.round(' + K('Hit On') + '), sfPer = 60 / Math.max(' + K('BPM') + ', 1) * (sfEv2 == 2 ? 2 : (sfEv2 == 3 ? 4 : 1));',
@@ -3057,7 +3057,7 @@ var SaaSFlow = (function () {
             ['tilt', 'sl', 'Tilt', rg(-80, 80, 'deg'), 12],
             ['distance', 'sl', 'Distance', rg(20, 300, '%'), 100],
             ['bob', 'sl', 'Bob', rg(0, 200, 'px'), 20],
-            ['target', 'ly', 'Target', null, 0],
+            ['target', 'ly', 'Target', { pick: true }, 0],
             ['ease', 'sl', 'Ease In', rg(0, 5, 's', 0.05), 1]
         ],
         extra: function (N, p, ctx, targets) { return targets.length ? { target: targets[0].index } : {}; }
@@ -4005,7 +4005,7 @@ var SaaSFlow = (function () {
             ['brightness', 'sl', 'Brightness', rg(0, 300, '%'), 110],
             ['center', 'pt', 'Center', { comp: true }, [576, 270]],
             ['path', 'dd', 'Motion', FLARE_PATH, 'drift'],
-            ['follow', 'ly', 'Follow Layer', null, 0],
+            ['follow', 'ly', 'Follow Layer', { pick: true }, 0],
             ['speed', 'sl', 'Speed', rg(0, 4, '', 0.05), 0.5],
             ['flicker', 'sl', 'Flicker', rg(0, 100, '%'), 10],
             ['fadeIn', 'sl', 'Fade In', rg(0, 5, 's', 0.05), 0.4],
@@ -4739,6 +4739,8 @@ var SaaSFlow = (function () {
             if (!c) { return js(out); }
             out.comp = { id: c.id, name: c.name, w: c.width, h: c.height, fps: c.frameRate, t: c.time, d: c.duration, n: c.numLayers };
             try { out.comp.sa = c.shutterAngle; out.comp.mb = !!c.motionBlur; } catch (eM) {}
+            // layer names for the panel's layer pickers
+            try { out.comp.ls = []; for (var li = 1; li <= Math.min(c.numLayers, 300); li++) { out.comp.ls.push([li, c.layer(li).name]); } } catch (eL) {}
             var sel = c.selectedLayers;
             for (var i = 0; i < sel.length && i < 40; i++) {
                 var L = sel[i];

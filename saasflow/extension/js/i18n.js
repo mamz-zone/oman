@@ -88,6 +88,7 @@
     searchBtn: ['Search', 'بحث'],
     searchKeys: ['↑ ↓ move · Enter open · Esc close', '↑ ↓ للتنقل · Enter للفتح · Esc للإغلاق'],
     recent: ['Recent', 'المستخدمة مؤخرًا'],
+    none: ['None', 'بدون'],
     allTools: ['All tools', 'كل الأدوات'],
     tools: ['Tools', 'الأدوات'],
     settingsFound: ['Settings', 'الإعدادات'],

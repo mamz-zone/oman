@@ -188,7 +188,7 @@ export function register(h) {
     after: ({ c }) => {
       const N = c.layer(1), C = camOf(c);
       check(C && C.parent === N && N.threeDLayer, 'a camera parented to a 3D controller null');
-      check(near(prop(N, 'ADBE Position')._post(0)[2], -400), 'dolly moves the rig along Z');
+      check(near(prop(N, 'ADBE Position')._post(0)[2], 400), 'dolly in moves the rig towards the layers');
       check(near(prop(N, 'ADBE Rotate Y')._post(0), 30), 'orbit');
       const zoom = C.property('ADBE Camera Options Group').property('ADBE Camera Zoom')._post(0);
       check(near(zoom, 1920 * 35 / 36, 1), () => 'a 35 mm lens ' + zoom);

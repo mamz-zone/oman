@@ -129,7 +129,7 @@
             ['brightness', 'sl', 'Brightness', rg(0, 300, '%'), 110],
             ['center', 'pt', 'Center', { comp: true }, [576, 270]],
             ['path', 'dd', 'Motion', FLARE_PATH, 'drift'],
-            ['follow', 'ly', 'Follow Layer', null, 0],
+            ['follow', 'ly', 'Follow Layer', { pick: true }, 0],
             ['speed', 'sl', 'Speed', rg(0, 4, '', 0.05), 0.5],
             ['flicker', 'sl', 'Flicker', rg(0, 100, '%'), 10],
             ['fadeIn', 'sl', 'Fade In', rg(0, 5, 's', 0.05), 0.4],

@@ -201,6 +201,8 @@
             if (!c) { return js(out); }
             out.comp = { id: c.id, name: c.name, w: c.width, h: c.height, fps: c.frameRate, t: c.time, d: c.duration, n: c.numLayers };
             try { out.comp.sa = c.shutterAngle; out.comp.mb = !!c.motionBlur; } catch (eM) {}
+            // layer names for the panel's layer pickers
+            try { out.comp.ls = []; for (var li = 1; li <= Math.min(c.numLayers, 300); li++) { out.comp.ls.push([li, c.layer(li).name]); } } catch (eL) {}
             var sel = c.selectedLayers;
             for (var i = 0; i < sel.length && i < 40; i++) {
                 var L = sel[i];

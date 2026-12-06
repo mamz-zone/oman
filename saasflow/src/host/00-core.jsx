@@ -523,7 +523,7 @@ var SaaSFlow = (function () {
         var n = 0;
         for (var i = 0; i < def.controls.length; i++) {
             var spec = def.controls[i], id = spec[0];
-            if (!p.hasOwnProperty(id) || spec[1] === 'ly') { continue; }
+            if (!p.hasOwnProperty(id) || (spec[1] === 'ly' && !(spec[3] && spec[3].pick))) { continue; }
             var e = findFx(L, ctrlName(def, spec));
             if (!e) { continue; }
             try {
@@ -553,7 +553,7 @@ var SaaSFlow = (function () {
         var out = {};
         for (var i = 0; i < def.controls.length; i++) {
             var spec = def.controls[i];
-            if (spec[1] === 'ly') { continue; }
+            if (spec[1] === 'ly' && !(spec[3] && spec[3].pick)) { continue; }
             var e = findFx(L, ctrlName(def, spec));
             if (!e) { continue; }
             try { out[spec[0]] = fromAEValue(L, spec, e.property(1).value); } catch (err) {}

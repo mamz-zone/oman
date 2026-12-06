@@ -697,7 +697,7 @@
     var out = [];
     for (var i = 0; i < def.controls.length; i++) {
       var c = def.controls[i], m = normMeta(meta.c[c[0]], c);
-      if (c[1] === 'ly') { continue; }
+      if (c[1] === 'ly' && !(c[3] && c[3].pick)) { continue; }
       var o = { id: c[0], type: c[1], en: c[2], ar: m.ar || c[2], def: c[4], host: true, m: m };
       if (c[1] === 'dd') {
         o.values = c[3].values;
