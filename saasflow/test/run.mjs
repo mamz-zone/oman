@@ -1208,6 +1208,35 @@ for (const variant of ['3D', 'separated', 'parented']) {
   });
 }
 
+// After Effects: `instanceof AVLayer` is false for text and shape layers. Every tool must still take a lone
+// text layer and a lone shape layer (1.1 answered "select one or more layers" for every tool outside Text).
+test('every tool applies to a lone text layer and a lone shape layer', () => {
+  {
+    const { ae } = boot();
+    const s = scene(ae), AV = ae.globals.AVLayer;
+    check(!(s.en instanceof AV) && !(s.cards[0] instanceof AV) && (s.img instanceof AV), 'mock: text and shape layers must not be AVLayer instances');
+  }
+  const TEXT_ONLY = ['textAnim', 'typing', 'exploder'];
+  for (const id of LAYER_TOOLS.concat(['smartZoom', 'anchor', 'loop'])) {
+    for (const kind of ['text', 'shape']) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, L = kind === 'text' ? s.en : s.cards[0];
+      if (id === 'loop') { const R = prop(L, 'ADBE Rotate Z'); R.setValueAtTime(0, 0); R.setValueAtTime(1, 90); }
+      c.select([L]);
+      const r = call('apply', id, id === 'anchor' ? asciiJSON({ pos: 'tl' }) : '{}');
+      let want = null;
+      if (id === 'carousel') { want = 'needTwo'; }
+      else if (kind === 'shape' && TEXT_ONLY.includes(id)) { want = 'needText'; }
+      else if (kind === 'text' && id === 'pathDraw') { want = 'needShape'; }
+      if (want) { check(!r.ok && r.code === want, () => `${id} on a ${kind} layer: expected ${want}, got ${JSON.stringify(r)}`); continue; }
+      if (!check(r.ok, () => `${id} on a ${kind} layer: ${JSON.stringify(r)}`)) { continue; }
+      if (id !== 'counter' && id !== 'cursor') { check(r.n === 1, () => `${id} on a ${kind} layer: n = ${r.n}`); }
+      syntaxAll(c, id + ' on ' + kind);
+      evalAll(c, id + ' on ' + kind);
+    }
+  }
+});
+
 // ---------------------------------------------------------------- layers that start mid-timeline
 // Every tool on layers trimmed or slid to [4s, 9s], with the playhead before, inside and after them, and with
 // After Effects creating new layers at the playhead ("Create Layers at Composition Start Time" off).

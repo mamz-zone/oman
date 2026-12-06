@@ -501,6 +501,12 @@ export function createAE() {
   }
   class AVLayer extends Layer {
     constructor(comp, kind, name, w, h) { super(comp, kind, name); this.width = w; this.height = h; this.adjustmentLayer = false; this.source = null; }
+    // as in After Effects: `layer instanceof AVLayer` is false for text and shape layers
+    static [Symbol.hasInstance](o) {
+      const plain = Function.prototype[Symbol.hasInstance];
+      if (this !== AVLayer) { return plain.call(this, o); }
+      return plain.call(AVLayer, o) && !plain.call(TextLayer, o) && !plain.call(ShapeLayer, o);
+    }
   }
   class TextLayer extends AVLayer {}
   class ShapeLayer extends AVLayer {}

@@ -19,6 +19,8 @@
 
 ## الجديد في 1.1
 
+**1.1.1:** إصلاح: كل الأدوات خارج قسم النصوص كانت ترفض طبقات النص والأشكال في أفتر إفكتس وتقول «حدّد طبقة واحدة أو أكثر أولاً». الحين تشتغل عليها.
+
 - **12 أداة جديدة:** رسم المسار، التحرك على مسار، كشف بالأشكال (ترانزشن بالماسكات)، البكسلة، و**8 مؤثرات سريعة**: النبض، التأرجح، الدوران، الوميض، الجيلي، الجلتش، النيون، اللمعة.
 - **تطبيق بضغطة زر:** زر ⚡ على كل بطاقة أداة يطبّقها على الطبقات المحددة بآخر إعدادات استخدمتها (أو الافتراضية) بدون ما تفتح الأداة.
 - **بحث شامل:** زر البحث 🔍 أعلى اللوحة يلقى أي أداة أو أي إعداد داخل الأدوات.
@@ -33,7 +35,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-1.1.0.zip`](dist/SaaSFlow-1.1.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-1.1.1.zip`](dist/SaaSFlow-1.1.1.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -51,7 +53,7 @@
 
 طريقة بدون أي تحذير: افتح **Terminal**، اكتب `bash` ومسافة، اسحب ملف `Install-macOS.command` داخل النافذة، واضغط Return.
 
-**التحديث من 1.0:** نفس الخطوات. ملف التثبيت يستبدل النسخة القديمة، والطبقات اللي حرّكتها بنسخة 1.0 تبقى شغالة.
+**التحديث من نسخة سابقة:** نفس الخطوات. ملف التثبيت يستبدل النسخة القديمة، والطبقات اللي حرّكتها بالنسخة القديمة تبقى شغالة.
 
 **يدويًا:**
 
@@ -150,6 +152,8 @@ SaaSFlow is an After Effects panel with **35 tools** for animating app interface
 
 ### What's new in 1.1
 
+**1.1.1:** fix: every tool outside the Text category turned text and shape layers away in After Effects with "Select one or more layers first". They work on them now.
+
 - **12 new tools:** Path Draw, Follow Path, Shape Reveal (mask transitions), Pixelate, and **8 Quick FX**: Pulse, Swing, Spin, Blink, Jelly, Glitch, Neon and Shine.
 - **One-click apply:** the ⚡ button on every tool card applies the tool to the selected layers with your last settings (or the defaults), without opening it.
 - **Search everything:** the 🔍 button at the top of the panel finds any tool, or any setting inside a tool.
@@ -160,7 +164,7 @@ SaaSFlow is an After Effects panel with **35 tools** for animating app interface
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-1.1.0.zip`](dist/SaaSFlow-1.1.0.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-1.1.1.zip`](dist/SaaSFlow-1.1.1.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 
@@ -170,7 +174,7 @@ SaaSFlow is an After Effects panel with **35 tools** for animating app interface
 - If macOS asks to let Terminal open your Downloads folder, click **Allow**.
 - Without any warning: open **Terminal**, type `bash` and a space, drag `Install-macOS.command` into the window and press Return.
 
-**Updating from 1.0:** the same steps. The installer replaces the old version, and layers you animated with 1.0 keep working.
+**Updating from an earlier version:** the same steps. The installer replaces the old version, and layers you animated with it keep working.
 
 **Manually:** copy the `com.saasflow.ae` folder to `%APPDATA%\Adobe\CEP\extensions\` (macOS: `~/Library/Application Support/Adobe/CEP/extensions/`) and set `PlayerDebugMode` = `1` (a string value) under `HKEY_CURRENT_USER\Software\Adobe\CSXS.12` (macOS: `defaults write com.adobe.CSXS.12 PlayerDebugMode 1`), and the same for the neighbouring CSXS numbers.
 
