@@ -1033,7 +1033,7 @@
     $('#aboutTitle').textContent = t('about');
     var b = $('#aboutBody');
     b.innerHTML = '';
-    b.appendChild(el('div', { class: 'about-hero' }, [el('span', { html: SF.icons.logo }), el('div', {}, [el('h3', { text: 'SaaSFlow 1.0' }), el('p', { text: t('tagline') })])]));
+    b.appendChild(el('div', { class: 'about-hero' }, [el('span', { html: SF.icons.logo }), el('div', {}, [el('h3', { text: 'SaaSFlow ' + String(window.SF_HOST_VERSION || '').replace(/\.0$/, '') }), el('p', { text: t('tagline') })])]));
     b.appendChild(el('p', { text: t('aboutText') }));
     b.appendChild(el('p', { text: (S.lang === 'ar' ? 'الأدوات: ' : 'Tools: ') + TL.list.length }));
     b.appendChild(el('p', { class: 'fine', text: S.lang === 'ar' ? 'الخطوط: Inter و IBM Plex Sans Arabic — رخصة SIL Open Font License 1.1.' : 'Fonts: Inter and IBM Plex Sans Arabic — SIL Open Font License 1.1.' }));

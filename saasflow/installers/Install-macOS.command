@@ -4,7 +4,7 @@ cd "$(dirname "$0")" || exit 1
 SRC="$PWD/com.saasflow.ae"
 DEST="$HOME/Library/Application Support/Adobe/CEP/extensions/com.saasflow.ae"
 echo
-echo "  SaaSFlow 1.0 - free motion toolkit for After Effects"
+echo "  SaaSFlow 1.1 - free motion toolkit for After Effects"
 echo
 if [ ! -f "$SRC/CSXS/manifest.xml" ]; then
   echo "  The folder com.saasflow.ae was not found next to this file. Extract the whole ZIP first."

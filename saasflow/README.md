@@ -4,7 +4,7 @@
 
 **أدوات موشن مجانية لأفتر إفكتس — للتطبيقات والواجهات والنصوص العربية.**
 
-لوحة (Panel) لأفتر إفكتس فيها **23 أداة** لتحريك واجهات التطبيقات والنصوص، مع **معاينة حية** داخل اللوحة تتحرك على طول، و**ربط مباشر** مع الكومب: بعد ما تطبّق الأداة، أي تعديل في اللوحة يتحدّث على الطبقة فورًا.
+لوحة (Panel) لأفتر إفكتس فيها **35 أداة** لتحريك واجهات التطبيقات والنصوص، مع **معاينة حية** داخل اللوحة تتحرك على طول، و**ربط مباشر** مع الكومب: بعد ما تطبّق الأداة، أي تعديل في اللوحة يتحدّث على الطبقة فورًا.
 
 - مجانية بالكامل للجميع: بدون ترخيص ولا تفعيل ولا حساب.
 - الواجهة بالعربي والإنجليزي (زر «ع / EN»)، ووضع داكن وفاتح.
@@ -17,15 +17,31 @@
 
 <div dir="rtl">
 
+## الجديد في 1.1
+
+- **12 أداة جديدة:** رسم المسار، التحرك على مسار، كشف بالأشكال (ترانزشن بالماسكات)، البكسلة، و**8 مؤثرات سريعة**: النبض، التأرجح، الدوران، الوميض، الجيلي، الجلتش، النيون، اللمعة.
+- **تطبيق بضغطة زر:** زر ⚡ على كل بطاقة أداة يطبّقها على الطبقات المحددة بآخر إعدادات استخدمتها (أو الافتراضية) بدون ما تفتح الأداة.
+- **بحث شامل:** زر البحث أو `Ctrl+K` أو `/` يلقى أي أداة أو أي إعداد داخل الأدوات.
+- **موشن بلور** لكل أداة حركية، مع شريط لقوة البلور.
+- **الدوّار:** أنماط جديدة (كوفر فلو، رزمة، عجلة)، وعنصر نشط وخطوات واتجاه وتكبير وتمويه للعمق.
+- كل الأدوات تشتغل على الطبقات اللي تبدأ من نص التايملاين أو المقصوصة من بدايتها.
+- المعاينة ثابتة فوق، والإعدادات بس هي اللي تتمرر.
+
+</div>
+
+<div dir="rtl">
+
 ## التثبيت
 
 **ويندوز**
 
-1. حمّل الملف [`dist/SaaSFlow-1.0.0.zip`](dist/SaaSFlow-1.0.0.zip) وفكّ الضغط.
+1. حمّل الملف [`dist/SaaSFlow-1.1.0.zip`](dist/SaaSFlow-1.1.0.zip) وفكّ الضغط.
 2. اقفل أفتر إفكتس، ثم شغّل `Install-Windows.bat` (دبل كليك).
 3. افتح أفتر إفكتس، ومن القائمة: **Window ‹ Extensions ‹ SaaSFlow**.
 
 **ماك:** شغّل `Install-macOS.command` (أول مرة: كليك يمين ‹ Open).
+
+**التحديث من 1.0:** نفس الخطوات. ملف التثبيت يستبدل النسخة القديمة، والطبقات اللي حرّكتها بنسخة 1.0 تبقى شغالة.
 
 **يدويًا:** انسخ مجلد `com.saasflow.ae` إلى `%APPDATA%\Adobe\CEP\extensions\`، وأضف القيمة `PlayerDebugMode` = `1` (نوع String) في `HKEY_CURRENT_USER\Software\Adobe\CSXS.12` (وكرّرها لأرقام CSXS القريبة مثل 11 و13).
 
@@ -39,10 +55,15 @@
 4. اضغط **«تطبيق»**. الحين الطبقة مربوطة (يظهر «ربط مباشر»): أي تعديل في اللوحة يتحدّث في الكومب فورًا.
 5. زر **«مفعّل»** يوقف الأداة أو يشغلها، و**«إزالة»** يشيلها ويرجّع الطبقة مثل ما كانت.
 
+للسرعة: زر ⚡ على بطاقة الأداة يطبّقها مباشرة بدون ما تفتحها.
+
 نصائح:
 
 - النقاط (مثل مركز التكبير أو نقطة بداية المؤشر) تسحبها بالماوس داخل شاشة المعاينة.
 - «البدء من مؤشر الوقت»: الحركة تبدأ من مكان مؤشر الوقت الحالي في التايملاين.
+- «موشن بلور» في الأدوات الحركية يشغّل البلور للطبقة والكومب، و«قوة البلور» تغيّر زاوية الغالق للكومب كله.
+- رسم المسار يحتاج طبقة أشكال (Shape Layer). للنصوص: Layer ‹ Create ‹ Create Shapes from Text أولًا.
+- التحرك على مسار: حدّد الطبقات، ثم حدّد أخيرًا طبقة أشكال فيها مسار مرسوم بالقلم (أو طبقة فيها ماسك) والحركة تمشي عليه. إذا ما فيه مسار في التحديد، تنضاف طبقة «SaaSFlow Path» بمنحنى جاهز تقدر تعدّله بأداة القلم.
 - تقدر تعدّل القيم من Effect Controls مباشرة، واللوحة تقرأها وتتحدّث.
 - للنص العربي: خلّ محرك النصوص في أفتر إفكتس على **South Asian and Middle Eastern** من Edit ‹ Preferences ‹ Type، ثم أعد التشغيل.
 
@@ -56,13 +77,25 @@
 | | العدّاد | عدّاد أرقام بفواصل وبادئة ولاحقة وأرقام عربية (٠١٢٣). |
 | **الحركة** | تتابع الواجهة | إظهار عناصر الواجهة واحدًا تلو الآخر (بالترتيب، عكسي، من اليمين، عشوائي…). |
 | | الارتداد | ظهور نابض أو سقوط أو انزلاق، أو ارتداد بعد مفاتيحك. |
-| | الدوّار | تدوير البطاقات في حلقة ثلاثية الأبعاد أو على خط منحني. |
+| | الدوّار | بطاقات في حلقة ثلاثية الأبعاد أو على منحنى أو كوفر فلو أو رزمة أو عجلة. |
 | | دخول وخروج تلقائي | دخول وخروج يتبعان بداية الطبقة ونهايتها تلقائيًا. |
 | | الطفو | حركة طفو هادئة ومتكررة تمنح العناصر حيوية. |
 | | الاهتزاز | اهتزاز رسالة خطأ أو صدمة أو اهتزاز مستمر. |
+| | رسم المسار | ارسم الخطوط تدريجيًا أو امسحها أو حرّك جزءًا منها على المسار (طبقات الأشكال). |
+| | التحرك على مسار | حرّك الطبقات على مسار مرسوم بالقلم أو ماسك أو منحنى جاهز، وتتوجّه مع المسار. |
+| **مؤثرات سريعة** | النبض | نبضة متكررة: ناعمة أو كنبض القلب أو قفزة. |
+| | التأرجح | تمايل مثل لافتة معلقة، حول أي طرف. |
+| | الدوران | دوران مستمر أو لفة واحدة أو قلب مثل البطاقة. |
+| | الوميض | وميض أو ستروب أو ارتعاش مثل ضوء متقطع. |
+| | الجيلي | اهتزاز مطاطي بالضغط والمط. |
+| | الجلتش | قفزات رقمية ووميض وتقطيع إلى شرائح. |
+| | النيون | توهج مثل أنبوب النيون، مع نبض وارتعاش اختياريين. |
+| | اللمعة | لمعة ضوء تعبر الطبقة كل بضع ثوانٍ. |
 | **الانتقالات** | كشف بالمسح | اكشف أي طبقة بمسح ناعم أو بكتلة لونية. |
 | | كشف متدرج | كشف ناعم بحافة متوهجة بلونين. |
 | | مسح بكسلي | مسح بكسلي بحافة متعرجة ومضيئة. |
+| | كشف بالأشكال | ترانزشن بالماسك: دائرة أو معيّن أو مربع أو نجمة أو ساعة أو ستائر أو انقسام. |
+| | البكسلة | أظهر الطبقة من بكسلات كبيرة أو فكّكها إليها. |
 | **التفاعل** | مؤشر الفأرة | مؤشر متحرك ينتقل إلى طبقاتك وينقر عليها. |
 | | التمرير | تكبر الطبقات أو تميل أو تتحرك عند اقتراب المؤشر. |
 | | تكبير ذكي | تكبير إلى أي نقطة في الشاشة ثم العودة. |
@@ -79,6 +112,7 @@
 - **ويندوز يعرض تحذير «Windows protected your PC» عند تشغيل ملف التثبيت:** اضغط More info ثم Run anyway (الملف غير موقّع لأنه مجاني ومفتوح المصدر).
 - **اللوحة ما تظهر في Window ‹ Extensions:** شغّل `Install-Windows.bat` مرة ثانية وأعد تشغيل أفتر إفكتس.
 - **رسالة «تعذّر تحميل سكربت SaaSFlow»:** أعد تشغيل أفتر إفكتس.
+- **الأدوات الجديدة تعطي خطأ بعد التحديث:** اقفل أفتر إفكتس وافتحه من جديد (اللوحة تحاول تعيد تحميل السكربت الجديد تلقائيًا).
 - **الإزالة:** `Uninstall-Windows.bat`. الطبقات اللي حرّكتها تبقى شغالة لأن تعابيرها ما تحتاج اللوحة.
 
 ## عن مستقبل CEP
@@ -93,18 +127,30 @@
 
 **Free motion toolkit for After Effects — for SaaS, UI and Arabic text.**
 
-SaaSFlow is an After Effects panel with **23 tools** for animating app interfaces and text. Every tool has a **live preview** inside the panel that animates continuously, and a **live link** with your composition: once a tool is applied, every change in the panel updates the layer straight away.
+SaaSFlow is an After Effects panel with **35 tools** for animating app interfaces and text. Every tool has a **live preview** inside the panel that animates continuously, and a **live link** with your composition: once a tool is applied, every change in the panel updates the layer straight away.
 
 - Free for everyone: no license, activation or account.
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions driven by Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 1.1
+
+- **12 new tools:** Path Draw, Follow Path, Shape Reveal (mask transitions), Pixelate, and **8 Quick FX**: Pulse, Swing, Spin, Blink, Jelly, Glitch, Neon and Shine.
+- **One-click apply:** the ⚡ button on every tool card applies the tool to the selected layers with your last settings (or the defaults), without opening it.
+- **Search everything:** the search button, `Ctrl+K` or `/` finds any tool, or any setting inside a tool.
+- **Motion blur** for every motion tool, with a strength slider.
+- **Carousel:** new cover flow, stack and wheel styles, plus an active item, steps, direction, focus scale and depth blur.
+- Every tool works on layers that start mid-timeline or are trimmed.
+- The preview stays put; only the settings scroll.
+
 ### Install
 
-**Windows:** download [`dist/SaaSFlow-1.0.0.zip`](dist/SaaSFlow-1.0.0.zip), extract it, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
+**Windows:** download [`dist/SaaSFlow-1.1.0.zip`](dist/SaaSFlow-1.1.0.zip), extract it, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 
 **macOS:** run `Install-macOS.command` (the first time: right-click › Open).
+
+**Updating from 1.0:** the same steps. The installer replaces the old version, and layers you animated with 1.0 keep working.
 
 **Manually:** copy the `com.saasflow.ae` folder to `%APPDATA%\Adobe\CEP\extensions\` (macOS: `~/Library/Application Support/Adobe/CEP/extensions/`) and set `PlayerDebugMode` = `1` (a string value) under `HKEY_CURRENT_USER\Software\Adobe\CSXS.12` (macOS: `defaults write com.adobe.CSXS.12 PlayerDebugMode 1`), and the same for the neighbouring CSXS numbers.
 
@@ -118,15 +164,20 @@ Requires After Effects 2022 or later.
 4. Click **Apply**. The layer is now linked ("Live link"): every change in the panel updates it immediately.
 5. **On** switches the rig off and on; **Remove** takes it away and restores the layer.
 
+In a hurry? The ⚡ button on a tool card applies it straight away.
+
 Drag the points (zoom focus, cursor start point, carousel pins) directly on the preview. For Arabic text, set After Effects' text engine to *South Asian and Middle Eastern* (Edit › Preferences › Type).
+
+Path Draw needs a shape layer; for text, use Layer › Create › Create Shapes from Text first. For Follow Path, select the layers, then last a shape layer with a pen path (or a layer with a mask): the layers travel along it. With no path in the selection, it adds a "SaaSFlow Path" layer with a ready-made curve that you can reshape with the Pen tool.
 
 ### Tools
 
 | Category | Tools |
 |---|---|
 | Text | Text Animation (12 styles), Typing, Exploder, Counter |
-| Animate | UI Sequence, Bounce, Carousel, Auto In-Out, Float, Shake |
-| Transitions | Wipe Reveal, Gradient Reveal, Pixel Wipe |
+| Animate | UI Sequence, Bounce, Carousel, Auto In-Out, Float, Shake, Path Draw, Follow Path |
+| Quick FX | Pulse, Swing, Spin, Blink, Jelly, Glitch, Neon, Shine |
+| Transitions | Wipe Reveal, Gradient Reveal, Pixel Wipe, Shape Reveal, Pixelate |
 | Interaction | Cursor, Hover, Smart Zoom, Spotlight |
 | Appearance | Glass, Gradient, Shadow |
 | Utilities | Smart Ease, Loop, Anchor Point |

@@ -25,12 +25,13 @@
     } catch (e) { return ''; }
   }
   var loading = null;
-  // makes sure the host script is loaded (ScriptPath normally does it; this covers a failed or stale load)
+  // makes sure the host script is loaded (ScriptPath normally does it; this covers a failed load, and a host
+  // script of another version still loaded after an update while After Effects was open)
   function ensureHost() {
     if (loading) { return loading; }
     loading = evalScript('typeof SaaSFlow === "object" ? SaaSFlow.version() : "none"').then(function (r) {
       var ok = false;
-      try { ok = JSON.parse(r).ok === true; } catch (e) { ok = false; }
+      try { var v = JSON.parse(r); ok = v.ok === true && (!window.SF_HOST_VERSION || v.v === window.SF_HOST_VERSION); } catch (e) { ok = false; }
       if (ok) { return true; }
       var path = extensionPath();
       if (!path) { return false; }
@@ -73,9 +74,9 @@
     var p = {};
     try { p = typeof s === 'string' ? JSON.parse(s) : (s || {}); } catch (e) { p = {}; }
     var res;
-    if (fn === 'state') { res = { ok: true, v: '1.0.0', comp: demo.comp, sel: demo.sel.map(function (x) { var y = JSON.parse(JSON.stringify(x)); y.rigs = Object.keys(demo.rigs); return y; }) }; }
+    if (fn === 'state') { res = { ok: true, v: window.SF_HOST_VERSION || '', comp: demo.comp, sel: demo.sel.map(function (x) { var y = JSON.parse(JSON.stringify(x)); y.rigs = Object.keys(demo.rigs); return y; }) }; }
     else if (fn === 'defs') { res = window.SF_DEFS; }
-    else if (fn === 'version') { res = { ok: true, v: '1.0.0' }; }
+    else if (fn === 'version') { res = { ok: true, v: window.SF_HOST_VERSION || '' }; }
     else if (fn === 'apply') {
       var tool = (SF.tools && SF.tools.meta[id]) || {};
       if (!tool.action) { demo.rigs[id] = Object.assign({}, demo.rigs[id] || {}, p); }

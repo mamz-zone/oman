@@ -2,7 +2,7 @@
 setlocal
 title SaaSFlow - install
 echo.
-echo   SaaSFlow 1.0 - free motion toolkit for After Effects
+echo   SaaSFlow 1.1 - free motion toolkit for After Effects
 echo   ---------------------------------------------------
 echo.
 set "SRC=%~dp0com.saasflow.ae"
