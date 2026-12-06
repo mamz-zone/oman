@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as acorn from 'acorn';
-import { createAE } from './mockae.mjs';
+import { createAE, BlendingMode } from './mockae.mjs';
 import { LAYER2, TEXT2, TIMED2, register } from './specs2.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -160,7 +160,8 @@ function changedBetween(c, t1, t2) {
 }
 // static state of the whole project (to prove remove() leaves nothing behind)
 function statics(c) {
-  const o = { __layers: c._layers.map((L) => L._name + (L._3d ? ' [3D]' : '') + (L.comment ? ' {' + L.comment + '}' : '')).join(' | ') };
+  const o = { __layers: c._layers.map((L) => L._name + (L._3d ? ' [3D]' : '') + (L.enabled ? '' : ' [hidden]') + (L._matte ? ' <matte ' + L._matte._name + '>' : '') +
+    (L.blendingMode !== BlendingMode.NORMAL ? ' (blend ' + L.blendingMode + ')' : '') + (L.comment ? ' {' + L.comment + '}' : '')).join(' | ') };
   for (const L of c._layers) {
     for (const lf of leaves(L._root)) {
       const v = lf._def.dims === 'layer' ? (lf._ref ? lf._ref._name : 0) : lf._value;

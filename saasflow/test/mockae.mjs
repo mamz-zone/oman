@@ -36,6 +36,7 @@ export class FileSource {}
 export const BlendingMode = { NORMAL: 5212, DISSOLVE: 5213, DARKEN: 5214, MULTIPLY: 5215, COLOR_BURN: 5216, LINEAR_BURN: 5217, ADD: 5218, LIGHTEN: 5219,
   SCREEN: 5220, COLOR_DODGE: 5221, LINEAR_DODGE: 5222, OVERLAY: 5223, SOFT_LIGHT: 5224, HARD_LIGHT: 5225, DIFFERENCE: 5226, HUE: 5227, SATURATION: 5228, COLOR: 5229, LUMINOSITY: 5230 };
 export const LightType = { PARALLEL: 4412, SPOT: 4413, POINT: 4414, AMBIENT: 4415 };
+export const AutoOrientType = { NO_AUTO_ORIENT: 4212, ALONG_PATH: 4213, CAMERA_OR_POINT_OF_INTEREST: 4214, CHARACTERS_TOWARD_CAMERA: 4215 };
 export const TrackMatteType = { NO_TRACK_MATTE: 5012, ALPHA: 5013, ALPHA_INVERTED: 5014, LUMA: 5015, LUMA_INVERTED: 5016 };
 export class MarkerValue { constructor(comment) { this.comment = String(comment || ''); this.duration = 0; } }
 
@@ -106,6 +107,9 @@ const FX = {
   'ADBE Tint': ['Tint', [L4('ADBE Tint-0001', 'Map Black To', [0, 0, 0, 1]), L4('ADBE Tint-0002', 'Map White To', [1, 1, 1, 1]), L1('ADBE Tint-0003', 'Amount to Tint', 100, { max: 100 })]],
   'ADBE Tritone': ['Tritone', [L4('ADBE Tritone-0001', 'Highlights', [1, 1, 1, 1]), L4('ADBE Tritone-0002', 'Midtones', [0.5, 0.4, 0.3, 1]), L4('ADBE Tritone-0003', 'Shadows', [0, 0, 0, 1]),
     L1('ADBE Tritone-0004', 'Blend With Original', 0, { max: 100 })]],
+  'CC Toner': ['CC Toner', [L1('CC Toner-0001', 'Tones', 2, { popup: 4 }), L4('CC Toner-0002', 'Highlights', [1, 1, 1, 1]), L4('CC Toner-0003', 'Brights', [0.75, 0.75, 0.75, 1]),
+    L4('CC Toner-0004', 'Midtones', [0.5, 0.5, 0.5, 1]), L4('CC Toner-0005', 'Darktones', [0.25, 0.25, 0.25, 1]), L4('CC Toner-0006', 'Shadows', [0, 0, 0, 1]),
+    L1('CC Toner-0007', 'Blend w. Original', 0, { max: 100 })]],
   'CC Composite': ['CC Composite', [L1('CC Composite-0001', 'Opacity', 100, { max: 100 }), L1('CC Composite-0002', 'Composite Original', 1, { popup: 20 }), L1('CC Composite-0003', 'RGB Only', 0)]],
   'ADBE Noise': ['Noise', [L1('ADBE Noise-0001', 'Amount of Noise', 0, { max: 100 }), L1('ADBE Noise-0002', 'Noise Type', 1), L1('ADBE Noise-0003', 'Clipping', 1)]],
   'ADBE Posterize': ['Posterize', [L1('ADBE Posterize-0001', 'Level', 6, { min: 2, maxv: 255 })]],
@@ -581,8 +585,10 @@ export function createAE() {
       this._parentLayer = null; this._3d = false; this.comment = ''; this.label = 1; this.shy = false; this.enabled = true; this.guideLayer = false;
       this.selectedProperties = []; this._removed = false; this.id = nextId++;
       this.blendingMode = BlendingMode.NORMAL; this._3dChar = false; this._audio = false; this._audioOn = true;
+      this._matte = null; this._matteType = TrackMatteType.NO_TRACK_MATTE;
       const is3 = kind === 'camera' || kind === 'light';
       if (is3) { this._3d = true; }
+      this.autoOrient = kind === 'camera' ? AutoOrientType.CAMERA_OR_POINT_OF_INTEREST : AutoOrientType.NO_AUTO_ORIENT;
       const kids = [{ mn: 'ADBE Mask Parade', name: 'Masks', indexed: true, kids: [], add: (mn) => (mn === 'ADBE Mask Atom' ? MASK_ATOM() : null) },
         { mn: 'ADBE Effect Parade', name: 'Effects', indexed: true, kids: [], add: fxDef }, transformDef(is3),
         { mn: 'ADBE Marker', name: 'Marker', dims: 'marker', value: null, noExpr: true }];
@@ -637,6 +643,24 @@ export function createAE() {
     get hasVideo() { return this._kind !== 'audio'; }
     _enableAudio() { this._audio = true; this._root._kids.push(build({ mn: 'ADBE Audio Group', name: 'Audio', kids: [L2('ADBE Audio Levels', 'Audio Levels', [0, 0])] }, this._root, this)); }
     get marker() { return this.property('ADBE Marker'); }
+    // track mattes: AE 23+ setTrackMatte(any layer); the legacy trackMatteType uses the layer right above and hides it
+    setTrackMatte(L, type) {
+      this._chk();
+      if (!L || type === TrackMatteType.NO_TRACK_MATTE) { this._matte = null; this._matteType = TrackMatteType.NO_TRACK_MATTE; return; }
+      if (L === this) { throw new Error('setTrackMatte: a layer cannot be its own matte'); }
+      if (L._comp !== this._comp) { throw new Error('setTrackMatte: the matte must be in the same comp'); }
+      this._matte = L; this._matteType = type;
+    }
+    get trackMatteLayer() { return this._matte; }
+    get hasTrackMatte() { return !!this._matte && this._matteType !== TrackMatteType.NO_TRACK_MATTE; }
+    get isTrackMatte() { return this._comp._layers.some((x) => x._matte === this && x._matteType !== TrackMatteType.NO_TRACK_MATTE); }
+    get trackMatteType() { return this._matteType; }
+    set trackMatteType(v) {
+      if (v === TrackMatteType.NO_TRACK_MATTE) { this._matte = null; this._matteType = v; return; }
+      const above = this._comp._layers[this.index - 2];
+      if (!above) { throw new Error('trackMatteType: no layer above'); }
+      this._matte = above; this._matteType = v; above.enabled = false;
+    }
     duplicate() {
       this._chk();
       const D = Object.create(Object.getPrototypeOf(this));
@@ -671,9 +695,9 @@ export function createAE() {
     get numProperties() { return this._root.numProperties; }
     setParentWithJump(P) {
       const t = this._comp.time;
-      const c = toComp(this, anchorOf(this, t), t);
+      const c = toWorld(this, anchorOf(this, t), t);
       this._parentLayer = P || null;
-      const local = P ? fromComp(P, c, t) : c;
+      const local = P ? fromWorld(P, c, t) : c;
       const pos = this.property('ADBE Transform Group').property('ADBE Position');
       pos._value = this._3d ? [local[0], local[1], local[2] || 0] : [local[0], local[1]];
     }
@@ -693,7 +717,7 @@ export function createAE() {
       const a = this._comp._layers;
       a.splice(a.indexOf(this), 1);
       this._removed = true;
-      for (const L of a) { if (L._parentLayer === this) { L._parentLayer = null; } }
+      for (const L of a) { if (L._parentLayer === this) { L._parentLayer = null; } if (L._matte === this) { L._matte = null; L._matteType = TrackMatteType.NO_TRACK_MATTE; } }
     }
     sourceRectAtTime(t) {
       this._chk();
@@ -849,10 +873,33 @@ export function createAE() {
   // ---------------------------------------------------------------------------
   const tg = (L) => L.property('ADBE Transform Group');
   function anchorOf(L, t) { return tg(L).property('ADBE Anchor Point')._post(t); }
+  // 2D layers: scale and Z rotation, z passed through. 3D layers: full rotation (orientation, X, Y, Z).
+  const D2R = Math.PI / 180;
+  function rotM(L, t) {
+    const T = tg(L);
+    const o = T.property('ADBE Orientation')._post(t), rx = T.property('ADBE Rotate X')._post(t), ry = T.property('ADBE Rotate Y')._post(t), rz = T.property('ADBE Rotate Z')._post(t);
+    const X = (a) => { const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [[1, 0, 0], [0, c, -s], [0, s, c]]; };
+    const Y = (a) => { const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [[c, 0, s], [0, 1, 0], [-s, 0, c]]; };
+    const Z = (a) => { const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; };
+    const mul = (A, B) => A.map((r) => [0, 1, 2].map((j) => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+    // orientation, then X, Y and Z rotation (applied to a point: Z first)
+    return [X(o[0]), Y(o[1]), Z(o[2]), X(rx), Y(ry), Z(rz)].reduce(mul);
+  }
+  const mv = (M, v) => [0, 1, 2].map((i) => M[i][0] * v[0] + M[i][1] * v[1] + M[i][2] * v[2]);
+  const mtv = (M, v) => [0, 1, 2].map((i) => M[0][i] * v[0] + M[1][i] * v[1] + M[2][i] * v[2]);
   function localToParent(L, p, t) {
     const T = tg(L);
     const A = T.property('ADBE Anchor Point')._post(t), P = T.property('ADBE Position')._post(t), S = T.property('ADBE Scale')._post(t);
-    const r = T.property('ADBE Rotate Z')._post(t) * Math.PI / 180;
+    if (L._3d && L._kind !== 'camera' && L._kind !== 'light') {
+      const d = [(p[0] - A[0]) * S[0] / 100, (p[1] - A[1]) * S[1] / 100, ((p[2] || 0) - (A[2] || 0)) * (S[2] === undefined ? 100 : S[2]) / 100];
+      const r = mv(rotM(L, t), d);
+      return [P[0] + r[0], P[1] + r[1], (P[2] || 0) + r[2]];
+    }
+    if (L._kind === 'camera' || L._kind === 'light') {
+      const r = mv(rotM(L, t), [p[0] || 0, p[1] || 0, p[2] || 0]);
+      return [P[0] + r[0], P[1] + r[1], (P[2] || 0) + r[2]];
+    }
+    const r = T.property('ADBE Rotate Z')._post(t) * D2R;
     const dx = (p[0] - A[0]) * S[0] / 100, dy = (p[1] - A[1]) * S[1] / 100;
     const out = [P[0] + dx * Math.cos(r) - dy * Math.sin(r), P[1] + dx * Math.sin(r) + dy * Math.cos(r)];
     if (p.length > 2 || P.length > 2) { out.push((P[2] || 0) + ((p[2] || 0) - (A[2] || 0))); }
@@ -861,21 +908,67 @@ export function createAE() {
   function parentToLocal(L, p, t) {
     const T = tg(L);
     const A = T.property('ADBE Anchor Point')._post(t), P = T.property('ADBE Position')._post(t), S = T.property('ADBE Scale')._post(t);
-    const r = T.property('ADBE Rotate Z')._post(t) * Math.PI / 180;
+    if (L._3d && L._kind !== 'camera' && L._kind !== 'light') {
+      const r = mtv(rotM(L, t), [p[0] - P[0], p[1] - P[1], (p[2] || 0) - (P[2] || 0)]);
+      const sz = S[2] === undefined ? 100 : S[2];
+      return [A[0] + r[0] / (S[0] / 100 || 1e-9), A[1] + r[1] / (S[1] / 100 || 1e-9), (A[2] || 0) + r[2] / (sz / 100 || 1e-9)];
+    }
+    const r = T.property('ADBE Rotate Z')._post(t) * D2R;
     const dx = p[0] - P[0], dy = p[1] - P[1];
     const ux = dx * Math.cos(r) + dy * Math.sin(r), uy = -dx * Math.sin(r) + dy * Math.cos(r);
     const out = [A[0] + ux / (S[0] / 100 || 1e-9), A[1] + uy / (S[1] / 100 || 1e-9)];
     if (p.length > 2) { out.push((A[2] || 0) + (p[2] - (P[2] || 0))); }
     return out;
   }
-  function toComp(L, p, t) { let q = p.slice(); let cur = L; let guard = 0; while (cur && guard++ < 50) { q = localToParent(cur, q, t); cur = cur._parentLayer; } return q; }
-  function fromComp(L, p, t) {
+  // layer space -> world space through the parent chain (toWorld)
+  function toWorld(L, p, t) { let q = p.slice(); let cur = L; let guard = 0; while (cur && guard++ < 50) { q = localToParent(cur, q, t); cur = cur._parentLayer; } return q; }
+  function fromWorld(L, p, t) {
     const chain = []; let cur = L; let guard = 0;
     while (cur && guard++ < 50) { chain.unshift(cur); cur = cur._parentLayer; }
     let q = p.slice();
     for (const c of chain) { q = parentToLocal(c, q, t); }
     return q;
   }
+  // the comp's view: the active camera, or After Effects' default 50 mm view when there is none
+  // (a camera sitting on its point of interest, like a bare test fixture, also falls back to it)
+  function viewOf(C, t) {
+    const zoom0 = C.width / 2 / Math.tan(39.6 / 2 * D2R);
+    const def = { pos: [C.width / 2, C.height / 2, -zoom0], f: [0, 0, 1], r: [1, 0, 0], d: [0, 1, 0], zoom: zoom0 };
+    const cam = C.activeCamera;
+    if (!cam) { return def; }
+    const T = tg(cam), P = T.property('ADBE Position')._post(t), POI = T.property('ADBE Anchor Point')._post(t);
+    const par = cam._parentLayer, up = (q) => (par ? toWorld(par, q, t) : q);
+    const pos = up([P[0], P[1], P[2] || 0]);
+    const zoom = cam.property('ADBE Camera Options Group').property('ADBE Camera Zoom')._post(t);
+    const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]); return l < 1e-9 ? null : v.map((x) => x / l); };
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let f, r, d;
+    if (cam.autoOrient !== 4212) {
+      const poi = up([POI[0], POI[1], POI[2] || 0]);
+      f = norm([poi[0] - pos[0], poi[1] - pos[1], poi[2] - pos[2]]);
+      if (!f) { return def; }
+      r = norm(cross([0, 1, 0], f)) || [1, 0, 0];
+      d = cross(f, r);
+    } else {
+      // one-node camera: its own rotation, then its parents'
+      const dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => {
+        let q = mv(rotM(cam, t), v), cur = par, guard = 0;
+        while (cur && guard++ < 50) { if (cur._3d) { q = mv(rotM(cur, t), q); } cur = cur._parentLayer; }
+        return q;
+      });
+      r = dirs[0]; d = dirs[1]; f = dirs[2];
+    }
+    return { pos, f, r, d, zoom };
+  }
+  function project(C, w, t) {
+    const V = viewOf(C, t), v = [w[0] - V.pos[0], w[1] - V.pos[1], (w[2] || 0) - V.pos[2]];
+    const zc = v[0] * V.f[0] + v[1] * V.f[1] + v[2] * V.f[2];
+    const k = V.zoom / Math.max(zc, 1e-3);
+    return [C.width / 2 + (v[0] * V.r[0] + v[1] * V.r[1] + v[2] * V.r[2]) * k, C.height / 2 + (v[0] * V.d[0] + v[1] * V.d[1] + v[2] * V.d[2]) * k, w[2] || 0];
+  }
+  // layer space -> comp space as the comp shows it: 3D layers through the camera
+  function toComp(L, p, t) { const w = toWorld(L, p, t); return L._3d && L._kind !== 'camera' && L._kind !== 'light' ? project(L._comp, w, t) : w; }
+  function fromComp(L, p, t) { return fromWorld(L, p, t); }
 
   // ---------------------------------------------------------------------------
   // expressions
@@ -957,8 +1050,8 @@ export function createAE() {
       },
       toComp: (p, tt) => toComp(L, vec(p), tt === undefined ? t : tt),
       fromComp: (p, tt) => fromComp(L, vec(p), tt === undefined ? t : tt),
-      toWorld: (p, tt) => toComp(L, vec(p), tt === undefined ? t : tt),
-      fromWorld: (p, tt) => fromComp(L, vec(p), tt === undefined ? t : tt),
+      toWorld: (p, tt) => toWorld(L, vec(p), tt === undefined ? t : tt),
+      fromWorld: (p, tt) => fromWorld(L, vec(p), tt === undefined ? t : tt),
       get marker() {
         const mk = L.property('ADBE Marker');
         const keys = mk ? mk._keys : [];
@@ -1261,7 +1354,7 @@ export function createAE() {
   const globals = {
     app, CompItem, AVLayer, TextLayer, ShapeLayer, CameraLayer, LightLayer, Shape, KeyframeEase, TextDocument, SolidSource, FileSource,
     PropertyType, PropertyValueType, KeyframeInterpolationType, MaskMode, ParagraphJustification,
-    BlendingMode, LightType, TrackMatteType, MarkerValue, File, Folder, ImportOptions, ImportAsType, $: { os: 'Linux x86_64', fileName: '' }
+    BlendingMode, LightType, TrackMatteType, AutoOrientType, MarkerValue, File, Folder, ImportOptions, ImportAsType, $: { os: 'Linux x86_64', fileName: '' }
   };
-  return { globals, app, log, prefs, newComp, toComp, fromComp, evaluate, layerProxy, Leaf, Group, findSuccessor, fsys, addTracker, amplitudeLayer };
+  return { globals, app, log, prefs, newComp, toComp, fromComp, toWorld, fromWorld, evaluate, layerProxy, Leaf, Group, findSuccessor, fsys, addTracker, amplitudeLayer };
 }

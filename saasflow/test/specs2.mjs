@@ -2,7 +2,8 @@
 // shape layers, mid-timeline layers) and calls register() with its helpers for the per-tool tests.
 
 // layer rigs: every one must work on 3D, separated and parented layers and on a lone text or shape layer
-export const LAYER2 = ['glow', 'lightRays', 'kenBurns', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'contactShadow', 'outline', 'dashedBorder'];
+export const LAYER2 = ['glow', 'lightRays', 'kenBurns', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'contactShadow', 'outline', 'dashedBorder',
+  'liquidGlass', 'chrome'];
 // rigs that only take text layers
 export const TEXT2 = [];
 // mid-timeline specs (layers trimmed or slid to 4-9 s)
@@ -10,13 +11,16 @@ export const TIMED2 = {
   glow: { sel: (s) => [s.en], still: true }, lightRays: { sel: (s) => [s.img], still: true }, kenBurns: { sel: (s) => [s.img] },
   reflection: { sel: (s) => [s.en, s.cards[0]], still: true }, waterReflect: { sel: (s) => [s.cards[1]], loop: true }, castShadow: { sel: (s) => [s.cards[2]], still: true },
   longShadow: { sel: (s) => [s.en], still: true }, contactShadow: { sel: (s) => [s.cards[0]], still: true }, outline: { sel: (s) => [s.en], still: true },
-  dashedBorder: { sel: (s) => [s.cards[1]] }
+  dashedBorder: { sel: (s) => [s.cards[1]] },
+  liquidGlass: { sel: (s) => [s.en, s.cards[1]], still: true }, chrome: { sel: (s) => [s.en], loop: true }
 };
 // rigs that make their own layer; layers = how many layers one apply makes
 export const CREATORS2 = {
   bloom: 1, lensFlare: 1, camShake: 1, handheld: 1, earthquake: 1, impactShake: 1, shakeFlash: 1, shakeLens: 1, beatShake: 1,
   camRig: 2, orbitCam: 2, dollyZoom: 2, vignette: 1, letterbox: 1
 };
+
+import { BlendingMode } from './mockae.mjs';
 
 export function register(h) {
   const { test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll, statics, diffStatics, defaultsOf } = h;
@@ -347,6 +351,70 @@ export function register(h) {
       check(near(box.property('ADBE Vector Rect Size')._post(0), [400, 260]), 'card plus padding');
       const trim = H.property('ADBE Root Vectors Group').property('Border').property('ADBE Vectors Group').property('Trim').property('ADBE Vector Trim End');
       check(trim._post(0) < 1 && near(trim._post(2), 100), 'draws itself on');
+    }
+  });
+
+  // ---------------------------------------------------------------- glass & materials
+  const linked = (c, tag, L) => c._layers.find((H) => H.comment === 'saasflow:' + tag && fxOf(H, 'SaaSFlow Link').property(1)._ref === L);
+  toolTest('liquidGlass', {
+    sel: (s) => [s.en, s.cards[1]], params: { refraction: 60, frost: 14, edgeLight: 140 }, update: { tintAmount: 30, lens: 'concave' }, created: 4, animated: false,
+    after: ({ s, c, ae, call }) => {
+      for (const L of [s.en, s.cards[1]]) {
+        const E = mirrorOf(c, L, 'liquidGlass'), A = linked(c, 'liquidGlassFx', L);
+        if (!check(E && A, `${L._name}: a surface and a glass body`)) { continue; }
+        check(E.blendingMode === BlendingMode.SCREEN && E.enabled, `${L._name}: the surface screens its rims`);
+        check(A.trackMatteLayer === E && A.adjustmentLayer, `${L._name}: the body is an adjustment layer matted by the surface`);
+        check(c._layers.indexOf(E) < c._layers.indexOf(A) && c._layers.indexOf(A) < c._layers.indexOf(L), `${L._name}: surface, body, then the layer`);
+        check(near(at(L, 'Liquid Glass - Hide FX', 'ADBE Geometry2-0008', 1), 0) && near(prop(L, 'ADBE Opacity')._post(1), 100), `${L._name}: the layer steps aside, its opacity untouched`);
+        check(near(prop(E, 'ADBE Opacity')._post(1), 100) && near(prop(A, 'ADBE Opacity')._post(1), 100), `${L._name}: glass on`);
+        const r = L.sourceRectAtTime(1), ctr = ae.toComp(L, [r.left + r.width / 2, r.top + r.height / 2], 1);
+        check(near(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0003', 1), [ctr[0], ctr[1]], 0.6), () => `${L._name}: lens on the layer ${r2(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0003', 1))} vs ${r2(ctr)}`);
+        check(near(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0001', 1), r.width / 2 * 1.1, 0.6), `${L._name}: lens as wide as the layer`);
+        check(near(at(A, 'Liquid Glass - Frost FX', 'ADBE Gaussian Blur 2-0001', 1), 14), `${L._name}: frost`);
+        check(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0004', 1) > 1, `${L._name}: convex lens`);
+      }
+      // switched off: the layer comes back, the glass goes
+      c.select([s.cards[1]]);
+      call('update', 'liquidGlass', '{"enabled": false}');
+      const L = s.cards[1], E = mirrorOf(c, L, 'liquidGlass'), A = linked(c, 'liquidGlassFx', L);
+      check(near(at(L, 'Liquid Glass - Hide FX', 'ADBE Geometry2-0008', 1), 100) && near(prop(E, 'ADBE Opacity')._post(1), 0) && near(prop(A, 'ADBE Opacity')._post(1), 0), 'off: the layer as it was');
+      call('update', 'liquidGlass', '{"enabled": true}');
+      c.select([s.en, s.cards[1]]);
+    },
+    afterUpdate: ({ s, c }) => {
+      const A = linked(c, 'liquidGlassFx', s.en);
+      check(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0004', 1) < -1, 'concave lens after update');
+    }
+  });
+  test('liquid glass: a 3D layer seen through a turned camera', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.cards[1];
+    const cam = new (ae.globals.CameraLayer)(c, 'camera', 'Camera 1');
+    c._layers.unshift(cam);
+    L.threeDLayer = true;
+    prop(L, 'ADBE Rotate Y').setValue(35);
+    prop(L, 'ADBE Position').setValue([960, 600, 300]);
+    c.select([L]);
+    check(call('apply', 'liquidGlass', '{}').ok, 'applied');
+    evalAll(c, '3D glass');
+    const A = linked(c, 'liquidGlassFx', L), E = mirrorOf(c, L, 'liquidGlass');
+    check(E && E.threeDLayer, 'the surface is 3D like the layer');
+    const r = L.sourceRectAtTime(1), ctr = ae.toComp(L, [r.left + r.width / 2, r.top + r.height / 2], 1);
+    check(near(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0003', 1), [ctr[0], ctr[1]], 0.6), 'the lens sits where the camera sees the layer');
+    const rx = at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0001', 1), w2 = ae.toComp(L, [r.left, r.top + r.height / 2], 1), w3 = ae.toComp(L, [r.left + r.width, r.top + r.height / 2], 1);
+    check(rx < r.width / 2 * 1.1 - 5, () => `turned away: the lens narrows with it (radius ${r2(rx)}, flat ${r.width / 2 * 1.1}, edges ${r2(w2)} ${r2(w3)})`);
+  });
+  toolTest('chrome', {
+    sel: (s) => [s.en, s.cards[0]], params: { metal: 'gold', bevel: 8 }, update: { metal: 'custom', colorA: '#ffffff', colorB: '#000000' },
+    after: ({ s }) => {
+      const L = s.en, hi = at(L, 'Chrome - Metal FX', 'CC Toner-0002', 1), mid = at(L, 'Chrome - Metal FX', 'CC Toner-0004', 1);
+      check(near(hi, [1, 233 / 255, 163 / 255, 1], 0.01) && near(mid, [122 / 255, 74 / 255, 6 / 255, 1], 0.01), () => 'gold palette ' + r2(hi) + ' ' + r2(mid));
+      check(at(L, 'Chrome - Metal FX', 'CC Toner-0001', 1) === 3, 'five tones');
+      const a = at(L, 'Chrome - Shine FX', 'CC Light Sweep-0001', 0.5), b = at(L, 'Chrome - Shine FX', 'CC Light Sweep-0001', 1.5);
+      check(Math.abs(a[0] - b[0]) > 5, 'the shine sweeps');
+    },
+    afterUpdate: ({ s }) => {
+      check(near(at(s.en, 'Chrome - Metal FX', 'CC Toner-0004', 1), [0, 0, 0, 1], 0.01) && near(at(s.en, 'Chrome - Metal FX', 'CC Toner-0006', 1), [1, 1, 1, 1], 0.01), 'custom: light and dark');
     }
   });
 
