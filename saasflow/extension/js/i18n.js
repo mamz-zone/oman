@@ -72,7 +72,7 @@
     'warn.easeFailed': ['Some keyframes could not be eased.', 'تعذّر تنعيم بعض المفاتيح.'],
     hidePreview: ['Hide the preview screen', 'إخفاء شاشة المعاينة'],
     searchAll: ['Search every tool and setting…', 'ابحث في كل الأدوات والإعدادات…'],
-    searchBtn: ['Search (Ctrl+K)', 'بحث (Ctrl+K)'],
+    searchBtn: ['Search', 'بحث'],
     searchKeys: ['↑ ↓ move · Enter open · Esc close', '↑ ↓ للتنقل · Enter للفتح · Esc للإغلاق'],
     recent: ['Recent', 'المستخدمة مؤخرًا'],
     allTools: ['All tools', 'كل الأدوات'],

@@ -393,7 +393,8 @@
     bl.innerHTML = icon('globe') + '<span>' + esc(t('langShort')) + '</span>';
     bl.title = t('language');
     $('#btnAbout').title = t('about');
-    $('#btnSearch').title = t('searchBtn');
+    // the shortcut is shown only in a browser: inside After Effects the host gets key presses first (Ctrl/Cmd+K is Composition Settings there)
+    $('#btnSearch').title = t('searchBtn') + (SF.host.inAE ? '' : (/Mac/i.test(navigator.platform || '') ? ' (⌘K)' : ' (Ctrl+K)'));
     $('#btnSearch').setAttribute('aria-label', t('searchBtn'));
     $('#palQ').placeholder = t('searchAll');
     $('#palFoot').textContent = t('searchKeys');
@@ -480,7 +481,7 @@
     }
   }
 
-  // ------------------------------------------------------------------ global search (header button, Ctrl+K, /)
+  // ------------------------------------------------------------------ global search (header button; Ctrl/Cmd+K or / in a browser)
   // Finds tools by name, keyword, description or category, and settings by label or option, in both
   // languages (Arabic letter forms and marks are normalised). Enter opens the tool at that setting.
   var pal = { items: [], idx: 0 };

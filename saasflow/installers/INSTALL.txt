@@ -7,14 +7,23 @@
 3. شغّل Install-Windows.bat (دبل كليك).
 4. افتح أفتر إفكتس، ومن القائمة: Window > Extensions > SaaSFlow
 
-التثبيت على ماك
-- شغّل Install-macOS.command (أول مرة: كليك يمين > Open).
+التثبيت على ماك (Intel و Apple Silicon) - نفس الملف ونفس اللوحة
+1. فكّ ضغط الملف (دبل كليك عليه).
+2. اقفل أفتر إفكتس.
+3. دبل كليك على Install-macOS.command
+   - إذا قال الماك إنه ما قدر يتحقق من الملف (macOS 15 وأحدث): اضغط Done،
+     ثم System Settings > Privacy & Security، انزل تحت واضغط Open Anyway ثم Open.
+     (macOS 14 وأقدم: كليك يمين على الملف > Open)
+   - إذا سألك تسمح لـ Terminal يفتح مجلد Downloads: اضغط Allow.
+   - طريقة بدون تحذير: افتح Terminal، اكتب bash ومسافة، اسحب الملف داخل النافذة، واضغط Return.
+4. افتح أفتر إفكتس، ومن القائمة: Window > Extensions > SaaSFlow
 
 الإزالة: Uninstall-Windows.bat أو Uninstall-macOS.command
 الطبقات اللي حرّكتها تبقى شغالة بعد الإزالة.
 
 للنص العربي: Edit > Preferences > Type > South Asian and Middle Eastern ثم أعد تشغيل البرنامج.
-المتطلبات: أفتر إفكتس 2022 أو أحدث.
+(على الماك: After Effects > Settings (أو Preferences) > Type)
+المتطلبات: أفتر إفكتس 2022 أو أحدث، على ويندوز أو ماك.
 
 
 SaaSFlow 1.1 - free motion toolkit for After Effects
@@ -26,10 +35,18 @@ Windows
 3. Double-click Install-Windows.bat.
 4. Open After Effects: Window > Extensions > SaaSFlow
 
-macOS
-- Run Install-macOS.command (the first time: right-click > Open).
+macOS (Intel and Apple Silicon) - the same ZIP and the same panel
+1. Double-click the ZIP to extract it.
+2. Close After Effects.
+3. Double-click Install-macOS.command
+   - If macOS says it could not verify the file (macOS 15 and later): click Done,
+     then System Settings > Privacy & Security, scroll down, click Open Anyway, then Open.
+     (macOS 14 and earlier: right-click the file > Open)
+   - If macOS asks to let Terminal open the Downloads folder: click Allow.
+   - Without any warning: open Terminal, type bash and a space, drag the file into the window, press Return.
+4. Open After Effects: Window > Extensions > SaaSFlow
 
 Uninstall: Uninstall-Windows.bat or Uninstall-macOS.command.
 Layers you already animated keep working after uninstalling.
 
-Requires After Effects 2022 or later. Full guide: README.md
+Requires After Effects 2022 or later, on Windows or macOS. Full guide: README.md
