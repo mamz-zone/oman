@@ -49,6 +49,7 @@
     timing: ['Timing', 'التوقيت'],
     look: ['Look', 'المظهر'],
     motionBlur: ['Motion blur', 'الموشن بلور'],
+    animation: ['Animation', 'الحركة'],
     points: ['Points (drag)', 'النقاط (اسحب)'],
     curve: ['Speed curve', 'منحنى السرعة'],
     position: ['Position', 'الموضع'],

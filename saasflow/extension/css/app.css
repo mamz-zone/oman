@@ -279,6 +279,18 @@ html[dir='rtl'] .switch.on::after { transform: translateX(-14px); }
 .presets button { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; }
 .presets button:hover { color: var(--text); border-color: var(--line2); }
 .presets button svg { width: 18px; height: 12px; }
+/* ready palettes (Pro Gradient, Gradient Map) */
+.cpal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 5px; margin-top: 4px; }
+.cpal-item { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; border-radius: 9px; background: var(--surface2); border: 1px solid var(--line); color: var(--muted); font-size: 10.5px; font-weight: 600; text-align: start; transition: border-color .15s, transform .15s, color .15s; }
+.cpal-item i { display: block; width: 100%; height: 14px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.cpal-item span { padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cpal-item:hover { border-color: var(--v400); color: var(--text); transform: translateY(-1px); }
+.cpal-item:active { transform: translateY(0); }
+.cpal-actions { display: flex; gap: 6px; margin-top: 8px; }
+.cpal-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line2); color: var(--muted); font-size: 11px; font-weight: 600; transition: color .15s, border-color .15s; }
+.cpal-btn svg { width: 13px; height: 13px; }
+.cpal-btn:hover { color: var(--text); border-color: var(--v400); }
+
 /* effect stack editor */
 .stack-ed .group-title { text-transform: none; letter-spacing: 0; font-size: 11px; }
 .stack-ed .group-title .sp { flex: 1; }

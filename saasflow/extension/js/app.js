@@ -819,7 +819,7 @@
     return el('div', { class: 'row inline' }, [el('div', { class: 'lbl' }, [el('span', { text: label(c) })]), sel]);
   }
   function updatePointRow(id) { var s = document.querySelector('[data-pt="' + id + '"]'); if (s) { s.textContent = pointText(S.p[id]); } }
-  var GROUPS = [['settings', 'settings'], ['look', 'look'], ['timing', 'timing'], ['motion', 'motionBlur'], ['points', 'points']];
+  var GROUPS = [['settings', 'settings'], ['look', 'look'], ['anim', 'animation'], ['timing', 'timing'], ['motion', 'motionBlur'], ['points', 'points']];
   function renderControls() {
     S.deferRender = false;
     var box = $('#controls'), body = $('#toolBody'), scroll = body.scrollTop;

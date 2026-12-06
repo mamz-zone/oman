@@ -18,8 +18,8 @@
         basedOn: ['يعتمد على', ['الألوان', 'الشفافية']],
         dims: ['الاتجاه', ['كل الاتجاهات', 'أفقي', 'عمودي']],
         composite: ['الدمج', ['التوهج خلف الطبقة', 'التوهج فوق الطبقة', 'التوهج فقط']],
-        pulse: { ar: 'النبض', group: 'motion' }, pulseSpeed: { ar: 'سرعة النبض', group: 'motion', vis: function (p) { return p.pulse > 0; } },
-        flicker: { ar: 'الوميض', group: 'motion' }
+        pulse: { ar: 'النبض', group: 'anim' }, pulseSpeed: { ar: 'سرعة النبض', group: 'anim', vis: function (p) { return p.pulse > 0; } },
+        flicker: { ar: 'الوميض', group: 'anim' }
       }
     },
     bloom: {
@@ -40,7 +40,7 @@
         intensity: 'الشدة', radius: 'حجم المصدر', softness: 'النعومة', shape: ['الشكل', ['دائري', 'مربع']], direction: 'الاتجاه',
         fromSource: 'لون من الطبقة', color: { ar: 'اللون', vis: function (p) { return p.fromSource === false; } },
         originX: 'المصدر أفقيًا', originY: 'المصدر عموديًا',
-        sweep: { ar: 'الحركة', group: 'motion' }, sweepSpeed: { ar: 'سرعة الحركة', group: 'motion', vis: function (p) { return p.sweep > 0; } }, flicker: { ar: 'الوميض', group: 'motion' }
+        sweep: { ar: 'الحركة', group: 'anim' }, sweepSpeed: { ar: 'سرعة الحركة', group: 'anim', vis: function (p) { return p.sweep > 0; } }, flicker: { ar: 'الوميض', group: 'anim' }
       }
     },
     lensFlare: {
@@ -80,7 +80,7 @@
       desc: ['The layer reflected in moving water: waves, turbulence and a water tint, looping on their own.', 'انعكاس الطبقة على ماء متحرك: أمواج وتموجات ولون للماء، تتحرك باستمرار.'],
       c: {
         opacity: 'الشفافية', length: 'نسبة الظهور', gap: 'خط الماء', stretch: 'التمدد', waveHeight: 'ارتفاع الموج', waveWidth: 'عرض الموج',
-        speed: { ar: 'سرعة الموج', group: 'motion' }, turbulence: 'الاضطراب', color: 'لون الماء', tint: 'قوة لون الماء', blur: 'البلور'
+        speed: { ar: 'سرعة الموج', group: 'anim' }, turbulence: 'الاضطراب', color: 'لون الماء', tint: 'قوة لون الماء', blur: 'البلور'
       }
     },
 
@@ -122,7 +122,7 @@
       desc: ['A solid or glowing outline around the layer’s real shape (text, logos, cut-outs), with a pulse.', 'حد حول الشكل الحقيقي للطبقة (نص، شعار، صورة مقصوصة)، صلب أو متوهج، مع نبض اختياري.'],
       c: {
         width: 'السماكة', color: 'اللون', opacity: 'الشفافية', softness: 'النعومة', glow: 'التوهج',
-        pulse: { ar: 'النبض', group: 'motion' }, pulseSpeed: { ar: 'سرعة النبض', group: 'motion', vis: function (p) { return p.pulse > 0; } }
+        pulse: { ar: 'النبض', group: 'anim' }, pulseSpeed: { ar: 'سرعة النبض', group: 'anim', vis: function (p) { return p.pulse > 0; } }
       }
     },
     dashedBorder: {
@@ -133,7 +133,7 @@
       desc: ['A rounded dashed frame around the layer that draws itself on and marches.', 'إطار متقطع بزوايا دائرية حول الطبقة، يرسم نفسه ثم يتحرك.'],
       c: {
         padding: 'الهامش', roundness: 'استدارة الزوايا', width: 'السماكة', color: 'اللون', dash: 'طول الخط', gap: 'المسافة بين الخطوط',
-        speed: { ar: 'سرعة الحركة', group: 'motion' },
+        speed: { ar: 'سرعة الحركة', group: 'anim' },
         drawOn: { ar: 'رسم تدريجي', group: 'timing' },
         drawTime: { ar: 'مدة الرسم', group: 'timing', vis: function (p) { return p.drawOn !== false; } },
         easing: { ar: 'التسارع', ui: 'chips', items: k.EASE_AR, group: 'timing', vis: function (p) { return p.drawOn !== false; } },
