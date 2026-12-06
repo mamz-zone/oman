@@ -408,6 +408,9 @@ var SaaSFlow = (function () {
         '}',
         'function sfEi(p, m) { return 1 - sfE(1 - p, m); }'
     ].join('\n');
+    // a repeatable 0..1 number for n. After Effects seeds random() per layer and property, so two properties
+    // that must agree (a mask and its edge band, a glitch's position and slices) hash instead
+    var X_HASH = 'function sfHash(n) { var x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); }';
     function fx(n) { return 'effect(' + q(n) + ')(1).value'; }
     function lfx(n) { return 'sfL.effect(' + q(n) + ')(1).value'; }
     function cfx(n) { return 'sfC.effect(' + q(n) + ')(1).value'; }

@@ -213,7 +213,7 @@
 
     // ---------------- Pixel Wipe ----------------
     function pixelCommon(px) {
-        return [X_EASE, X_DIRMAP,
+        return [X_EASE, X_DIRMAP, X_HASH,
             'var sfR = ' + px + 'sourceRectAtTime(time, false);',
             transTiming(px, 'Pixel Wipe', 'Pixel - ', true),
             'var sfRows = Math.max(Math.round(' + gfx(px, 'Pixel - Pixels') + '), 1);',
@@ -225,8 +225,7 @@
             'var sfQ = sfE(sfP, sfEz), sfTrav = sfH * (1 + sfBl + sfRag);',
             'var sfC = [], sfLd = [], j = 0;',
             'for (j = 0; j < sfRows; j++) {',
-            '  seedRandom(j * 7 + sfSeed * 131, true);',
-            '  var sfRj = random();',
+            '  var sfRj = sfHash(j * 7 + sfSeed * 131);',
             '  var sfEC = sfQ * sfTrav - sfBl * sfH - sfRag * sfH * sfRj, sfEL = sfEC + sfBl * sfH;',
             '  sfC.push(sfEC >= sfH ? sfH : clamp(Math.floor(sfEC / sfPx) * sfPx, 0, sfH));',
             '  sfLd.push(sfEL >= sfH ? sfH : clamp(Math.floor(sfEL / sfPx) * sfPx, 0, sfH));',
@@ -304,6 +303,149 @@
         remove: function (L) {
             removeMask(L, 'SaaSFlow Pixel Wipe');
             removeHelpers(L.containingComp, L, 'pixelBand');
+            removeControls(L, this);
+        }
+    });
+
+    // ---------------- Shape Reveal (mask transitions) ----------------
+    // one mask that opens from a point of the layer: circle, box, diamond, splits, blinds, clock or star.
+    // Sizes cover the layer's box at every rotation, so the reveal always ends fully open.
+    var SHAPES = { items: ['Circle', 'Box', 'Diamond', 'Split Horizontal', 'Split Vertical', 'Blinds', 'Clock', 'Star'],
+        values: ['circle', 'box', 'diamond', 'splitH', 'splitV', 'blinds', 'clock', 'star'] };
+    function shapeRevealExpr() {
+        return [X_EASE,
+            'var sfR = sourceRectAtTime(time, false);',
+            transTiming('', 'Shape Reveal', 'Reveal - ', false),
+            'var sfSh = Math.round(' + fx('Reveal - Shape') + ');',
+            'var sfQ = sfE(sfP, sfEz);',
+            'var sfK = Math.max(sfIsOut ? 1 - sfQ : sfQ, 0);',
+            'if (sfEn == 0) { sfK = 1; sfSh = 2; }',
+            'var sfCx = sfR.left + sfR.width * ' + fx('Reveal - Center X') + ' / 100, sfCy = sfR.top + sfR.height * ' + fx('Reveal - Center Y') + ' / 100;',
+            'var sfF = Math.max(' + fx('Reveal - Feather') + ', 0);',
+            'var sfRot = ' + fx('Reveal - Rotation') + ' * Math.PI / 180, sfCs = Math.cos(sfRot), sfSn = Math.sin(sfRot);',
+            'var sfAx = Math.max(sfCx - sfR.left, sfR.left + sfR.width - sfCx) + sfF + 4, sfBy = Math.max(sfCy - sfR.top, sfR.top + sfR.height - sfCy) + sfF + 4;',
+            // half sizes, in the rotated frame, of a box that covers the layer's box
+            'var sfHx = sfAx * Math.abs(sfCs) + sfBy * Math.abs(sfSn), sfHy = sfAx * Math.abs(sfSn) + sfBy * Math.abs(sfCs);',
+            'var sfRad = Math.sqrt(sfAx * sfAx + sfBy * sfBy);',
+            'function sfRP(x, y) { return [sfCx + x * sfCs - y * sfSn, sfCy + x * sfSn + y * sfCs]; }',
+            'function sfRV(x, y) { return [x * sfCs - y * sfSn, x * sfSn + y * sfCs]; }',
+            'var sfPts = [], sfIn = [], sfOut = [], i = 0;',
+            'if (sfSh == 1) {',
+            '  var sfRr = sfRad * sfK, sfKp = sfRr * 0.5523;',
+            '  sfPts = [sfRP(0, -sfRr), sfRP(sfRr, 0), sfRP(0, sfRr), sfRP(-sfRr, 0)];',
+            '  sfIn = [sfRV(-sfKp, 0), sfRV(0, -sfKp), sfRV(sfKp, 0), sfRV(0, sfKp)];',
+            '  sfOut = [sfRV(sfKp, 0), sfRV(0, sfKp), sfRV(-sfKp, 0), sfRV(0, -sfKp)];',
+            '} else if (sfSh == 3) {',
+            '  sfPts = [sfRP(0, -2 * sfHy * sfK), sfRP(2 * sfHx * sfK, 0), sfRP(0, 2 * sfHy * sfK), sfRP(-2 * sfHx * sfK, 0)];',
+            '} else if (sfSh == 6) {',
+            '  var sfN = Math.max(Math.round(' + fx('Reveal - Count') + '), 1), sfSw = 2 * sfHx / sfN;',
+            '  for (i = 0; i < sfN; i++) {',
+            '    var sfX0 = -sfHx + i * sfSw + sfSw * (1 - sfK) / 2, sfX1 = sfX0 + sfSw * Math.min(sfK, 1);',
+            '    sfPts.push(sfRP(sfX0, sfHy)); sfPts.push(sfRP(sfX0, -sfHy)); sfPts.push(sfRP(sfX1, -sfHy)); sfPts.push(sfRP(sfX1, sfHy));',
+            '  }',
+            '} else if (sfSh == 7 && sfK < 0.999) {',
+            '  var sfR2 = sfRad * 1.5, sfSp = 2 * Math.PI * sfK, sfM = Math.max(Math.ceil(36 * sfK), 2);',
+            '  sfPts.push(sfRP(0, 0));',
+            '  for (i = 0; i <= sfM; i++) { var sfAa = -Math.PI / 2 + sfSp * i / sfM; sfPts.push(sfRP(sfR2 * Math.cos(sfAa), sfR2 * Math.sin(sfAa))); }',
+            '} else if (sfSh == 8) {',
+            // the inner corners' polygon must hold the covering circle: inner radius * cos(pi / n) >= sfRad
+            '  var sfNp = Math.max(Math.round(' + fx('Reveal - Points') + '), 3), sfRi = 1.02 * sfRad / Math.cos(Math.PI / sfNp) * sfK;',
+            '  var sfTw = (1 - Math.min(sfK, 1)) * Math.PI / sfNp;',
+            '  for (i = 0; i < 2 * sfNp; i++) {',
+            '    var sfAs = -Math.PI / 2 + sfTw + i * Math.PI / sfNp, sfRs = (i % 2 == 0) ? 2 * sfRi : sfRi;',
+            '    sfPts.push(sfRP(sfRs * Math.cos(sfAs), sfRs * Math.sin(sfAs)));',
+            '  }',
+            '} else {',
+            '  var sfWx = (sfSh == 5) ? sfHx : sfHx * sfK, sfWy = (sfSh == 4) ? sfHy : sfHy * sfK;',
+            '  if (sfSh == 7) { sfWx = sfHx * 1.5; sfWy = sfHy * 1.5; }',
+            '  sfPts = [sfRP(-sfWx, -sfWy), sfRP(sfWx, -sfWy), sfRP(sfWx, sfWy), sfRP(-sfWx, sfWy)];',
+            '}',
+            'createPath(sfPts, sfIn, sfOut, true);'].join('\n');
+    }
+
+    T({
+        id: 'shapeReveal', title: 'Shape Reveal', prefix: 'Reveal - ', motion: true,
+        controls: [
+            ['shape', 'dd', 'Shape', SHAPES, 'circle'],
+            ['mode', 'dd', 'Mode', MODE, 'in'],
+            ['easing', 'dd', 'Easing', EASE, 'inout'],
+            ['duration', 'sl', 'Duration', null, 1],
+            ['centerX', 'sl', 'Center X', null, 50],
+            ['centerY', 'sl', 'Center Y', null, 50],
+            ['rotation', 'an', 'Rotation', null, 0],
+            ['count', 'sl', 'Count', null, 8],
+            ['points', 'sl', 'Points', null, 5],
+            ['feather', 'sl', 'Feather', null, 0],
+            ['start', 'sl', 'Start', null, 0]
+        ],
+        apply: function (ctx, p) {
+            var Ls = selAV(ctx);
+            if (!Ls.length) { return fail('noSel'); }
+            for (var i = 0; i < Ls.length; i++) {
+                var L = Ls[i];
+                this.remove(L, ctx);
+                makeControls(L, this, p, { start: startFor(ctx.comp, L, p) });
+                var m = addMask(L, 'SaaSFlow Shape Reveal');
+                setExpr(m.property('ADBE Mask Shape'), shapeRevealExpr());
+                setExpr(m.property('ADBE Mask Feather'), 'var sfF = (' + fx(HDR + 'Shape Reveal') + ' == 0) ? 0 : Math.max(' + fx('Reveal - Feather') + ', 0);\n[sfF, sfF];');
+            }
+            return ok(Ls.length);
+        },
+        remove: function (L) {
+            removeMask(L, 'SaaSFlow Shape Reveal');
+            removeControls(L, this);
+        }
+    });
+
+    // ---------------- Pixelate ----------------
+    // Mosaic from big blocks down to 1-pixel blocks (the untouched picture), optionally in steps
+    function pixelateCommon() {
+        return [X_EASE,
+            transTiming('', 'Pixelate', 'Pixelate - ', false),
+            'var sfQ = sfE(sfP, sfEz);',
+            'var sfK = clamp(sfIsOut ? sfQ : 1 - sfQ, 0, 1);',
+            'var sfSt = Math.round(' + fx('Pixelate - Steps') + ');',
+            'if (sfSt > 0) { sfK = Math.ceil(sfK * sfSt - 1e-6) / sfSt; }',
+            'if (sfEn == 0) { sfK = 0; }',
+            'var sfBs = Math.pow(Math.max(' + fx('Pixelate - Block Size') + ', 1), sfK);'].join('\n');
+    }
+    function buildPixelate(L) {
+        var common = pixelateCommon();
+        var e = addFx(L, 'ADBE Mosaic', 'Pixelate - Mosaic FX');
+        setExpr(fxParam(e, ['ADBE Mosaic-0001', 'Horizontal Blocks', 1]), common + '\nclamp(Math.round(Math.max(width, 1) / sfBs), 1, 4000);');
+        e = findFx(L, 'Pixelate - Mosaic FX');
+        setExpr(fxParam(e, ['ADBE Mosaic-0002', 'Vertical Blocks', 2]), common + '\nclamp(Math.round(Math.max(height, 1) / sfBs), 1, 4000);');
+        setBlock(tr(L).property('ADBE Opacity'), 'pixelate', 25, wrapFn(common, [
+            'if (sfEn == 0 || ' + fx('Pixelate - Fade') + ' == 0) { return v; }',
+            'var sfA = sfIsOut ? 1 - clamp((sfP - 0.6) / 0.4, 0, 1) : clamp(sfP / 0.4, 0, 1);',
+            'return v * sfA;'].join('\n')));
+    }
+
+    T({
+        id: 'pixelate', title: 'Pixelate', prefix: 'Pixelate - ',
+        controls: [
+            ['mode', 'dd', 'Mode', MODE, 'in'],
+            ['easing', 'dd', 'Easing', EASE, 'smooth'],
+            ['duration', 'sl', 'Duration', null, 1.2],
+            ['size', 'sl', 'Block Size', null, 64],
+            ['steps', 'sl', 'Steps', null, 0],
+            ['fade', 'cb', 'Fade', null, true],
+            ['start', 'sl', 'Start', null, 0]
+        ],
+        apply: function (ctx, p) {
+            var Ls = selAV(ctx);
+            if (!Ls.length) { return fail('noSel'); }
+            for (var i = 0; i < Ls.length; i++) {
+                var L = Ls[i];
+                this.remove(L, ctx);
+                makeControls(L, this, p, { start: startFor(ctx.comp, L, p) });
+                buildPixelate(L);
+            }
+            return ok(Ls.length);
+        },
+        remove: function (L) {
+            removeFx(L, 'Pixelate - Mosaic FX');
+            removeBlock(tr(L).property('ADBE Opacity'), 'pixelate');
             removeControls(L, this);
         }
     });

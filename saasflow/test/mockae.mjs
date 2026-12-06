@@ -63,6 +63,15 @@ const FX = {
   'ADBE Ramp': ['Gradient Ramp', [L2('ADBE Ramp-0001', 'Start of Ramp', [0, 0], { spatial: true }), L4('ADBE Ramp-0002', 'Start Color', [0, 0, 0, 1]),
     L2('ADBE Ramp-0003', 'End of Ramp', [100, 100], { spatial: true }), L4('ADBE Ramp-0004', 'End Color', [1, 1, 1, 1]), L1('ADBE Ramp-0005', 'Ramp Shape', 1),
     L1('ADBE Ramp-0006', 'Ramp Scatter', 0), L1('ADBE Ramp-0007', 'Blend With Original', 0, { max: 100 })]],
+  'ADBE Mosaic': ['Mosaic', [L1('ADBE Mosaic-0001', 'Horizontal Blocks', 10, { min: 1, maxv: 4000 }), L1('ADBE Mosaic-0002', 'Vertical Blocks', 10, { min: 1, maxv: 4000 }),
+    L1('ADBE Mosaic-0003', 'Sharp Colors', 0)]],
+  'ADBE Wave Warp': ['Wave Warp', [L1('ADBE Wave Warp-0001', 'Wave Type', 1, { popup: 9 }), L1('ADBE Wave Warp-0002', 'Wave Height', 10), L1('ADBE Wave Warp-0003', 'Wave Width', 40, { min: 1 }),
+    L1('ADBE Wave Warp-0004', 'Direction', 90), L1('ADBE Wave Warp-0005', 'Wave Speed', 1), L1('ADBE Wave Warp-0006', 'Pinning', 1, { popup: 7 }), L1('ADBE Wave Warp-0007', 'Phase', 0),
+    L1('ADBE Wave Warp-0008', 'Antialiasing (Best Quality)', 1, { popup: 3 })]],
+  'CC Light Sweep': ['CC Light Sweep', [L2('CC Light Sweep-0001', 'Center', [0, 0], { spatial: true }), L1('CC Light Sweep-0002', 'Direction', -35),
+    L1('CC Light Sweep-0003', 'Shape', 2, { popup: 3 }), L1('CC Light Sweep-0004', 'Width', 50, { min: 0 }), L1('CC Light Sweep-0005', 'Sweep Intensity', 50),
+    L1('CC Light Sweep-0006', 'Edge Intensity', 100), L1('CC Light Sweep-0007', 'Edge Thickness', 1), L4('CC Light Sweep-0008', 'Light Color', [1, 1, 1, 1]),
+    L1('CC Light Sweep-0009', 'Light Reception', 1, { popup: 3 })]],
   'ADBE Set Matte3': ['Set Matte', [{ mn: 'ADBE Set Matte3-0001', name: 'Take Matte From Layer', dims: 'layer', value: 0 }, L1('ADBE Set Matte3-0002', 'Use For Matte', 4),
     L1('ADBE Set Matte3-0003', 'Invert Matte', 0), L1('ADBE Set Matte3-0004', 'If Layer Sizes Differ', 1), L1('ADBE Set Matte3-0005', 'Composite Matte with Original', 1), L1('ADBE Set Matte3-0006', 'Premultiply Matte Layer', 1)]]
 };
@@ -112,6 +121,8 @@ const VECTOR_ITEMS = {
   'ADBE Vector Shape - Ellipse': () => ({ mn: 'ADBE Vector Shape - Ellipse', name: 'Ellipse Path', kids: [L2('ADBE Vector Ellipse Size', 'Size', [100, 100]), L2('ADBE Vector Ellipse Position', 'Position', [0, 0])] }),
   'ADBE Vector Shape - Rect': () => ({ mn: 'ADBE Vector Shape - Rect', name: 'Rectangle Path', kids: [L2('ADBE Vector Rect Size', 'Size', [100, 100]), L2('ADBE Vector Rect Position', 'Position', [0, 0]), L1('ADBE Vector Rect Roundness', 'Roundness', 0)] }),
   'ADBE Vector Graphic - Fill': () => ({ mn: 'ADBE Vector Graphic - Fill', name: 'Fill', kids: [L4('ADBE Vector Fill Color', 'Color', [1, 0, 0, 1]), L1('ADBE Vector Fill Opacity', 'Opacity', 100)] }),
+  'ADBE Vector Filter - Trim': () => ({ mn: 'ADBE Vector Filter - Trim', name: 'Trim Paths', kids: [L1('ADBE Vector Trim Start', 'Start', 0, { min: 0, maxv: 100 }),
+    L1('ADBE Vector Trim End', 'End', 100, { min: 0, maxv: 100 }), L1('ADBE Vector Trim Offset', 'Offset', 0), L1('ADBE Vector Trim Type', 'Trim Multiple Shapes', 1, { popup: 2 })] }),
   'ADBE Vector Graphic - Stroke': () => ({ mn: 'ADBE Vector Graphic - Stroke', name: 'Stroke', kids: [L4('ADBE Vector Stroke Color', 'Color', [1, 1, 1, 1]), L1('ADBE Vector Stroke Opacity', 'Opacity', 100),
     L1('ADBE Vector Stroke Width', 'Stroke Width', 2), L1('ADBE Vector Stroke Line Cap', 'Line Cap', 1), L1('ADBE Vector Stroke Line Join', 'Line Join', 1)] })
 };
@@ -277,7 +288,7 @@ export function createAE() {
       if (d === 'layer') { return v; }
       if (d === 'shape') { if (!(v instanceof Shape)) { throw new Error('setValue: expected Shape'); } return cloneShape(v); }
       if (d === 'text') { return (v instanceof TextDocument) ? clone(v) : Object.assign(new TextDocument(String(v)), {}); }
-      if (d === 1 || d === 'mask') { if (typeof v !== 'number' || !isFinite(v)) { throw new Error('setValue(' + this.matchName + '): expected number, got ' + JSON.stringify(v)); } return v; }
+      if (d === 1 || d === 'mask') { if (typeof v !== 'number' || !isFinite(v)) { throw new Error('setValue(' + this.matchName + '): expected number, got ' + JSON.stringify(v)); } rangeCheck(this, v); return v; }
       if (!Array.isArray(v)) { throw new Error('setValue(' + this.matchName + '): expected array'); }
       if (d === 4 && v.length === 3) { v = v.concat([1]); }
       if (this._isXf() && d === 2 && v.length === 3) { v = v.slice(0, 2); }
@@ -371,6 +382,13 @@ export function createAE() {
     setTemporalContinuousAtKey() {}
     setTemporalAutoBezierAtKey() {}
   }
+  // popup menus take an item number; bounded sliders refuse values outside their range (the panel clamps)
+  function rangeCheck(leaf, v) {
+    const d = leaf._def, where = leaf._layer._name + '/' + leaf.matchName;
+    if (d.popup && (!Number.isInteger(v) || v < 1 || v > d.popup)) { throw new Error(where + ': popup value must be an integer in 1..' + d.popup + ', got ' + v); }
+    if (d.min !== undefined && v < d.min - 1e-9) { throw new Error(where + ': value ' + v + ' below the minimum ' + d.min); }
+    if (d.maxv !== undefined && v > d.maxv + 1e-9) { throw new Error(where + ': value ' + v + ' above the maximum ' + d.maxv); }
+  }
   function lerp(a, b, u) { return Array.isArray(a) ? a.map((x, i) => x + (b[i] - x) * u) : a + (b - a) * u; }
 
   function build(def, parent, layer) { return def.kids ? new Group(def, parent, layer) : new Leaf(def, parent, layer); }
@@ -385,7 +403,7 @@ export function createAE() {
       const t0 = prefs.createAtCTI ? comp.time : 0;
       this._start = t0; this._in = t0; this._out = t0 + comp.duration; this._srcDur = null;
       this.motionBlur = false;
-      this._parentLayer = null; this._3d = false; this.comment = ''; this.label = 1; this.shy = false; this.enabled = true;
+      this._parentLayer = null; this._3d = false; this.comment = ''; this.label = 1; this.shy = false; this.enabled = true; this.guideLayer = false;
       this.selectedProperties = []; this._removed = false; this.id = nextId++;
       const kids = [{ mn: 'ADBE Mask Parade', name: 'Masks', indexed: true, kids: [], add: (mn) => (mn === 'ADBE Mask Atom' ? MASK_ATOM() : null) },
         { mn: 'ADBE Effect Parade', name: 'Effects', indexed: true, kids: [], add: fxDef }, transformDef(false)];
@@ -671,8 +689,72 @@ export function createAE() {
       effect: (name) => effectFn(L, name, t),
       get text() { const tp2 = L._kind === 'text' ? L.property('ADBE Text Properties').property('ADBE Text Document') : null; return tp2 ? { get sourceText() { const v = tp2._post(t); return typeof v === 'string' ? v : v.text; } } : null; },
       sourceRectAtTime: (tt, ext) => L.sourceRectAtTime(tt === undefined ? t : tt, ext),
+      content: (k) => {
+        const root = L._kind === 'shape' ? L.property('ADBE Root Vectors Group') : null;
+        if (!root) { throw new Error('content: layer ' + L._name + ' is not a shape layer'); }
+        return vectorProxy(findKid(root, k), t, k);
+      },
+      mask: (k) => {
+        const m = findKid(L.property('ADBE Mask Parade'), k);
+        if (!m) { throw new Error('mask "' + k + '" does not exist on ' + L._name); }
+        return { get maskPath() { return pathProxy(m.property('ADBE Mask Shape'), t); } };
+      },
       toComp: (p, tt) => toComp(L, vec(p), tt === undefined ? t : tt),
       fromComp: (p, tt) => fromComp(L, vec(p), tt === undefined ? t : tt)
+    };
+  }
+  function findKid(group, k) {
+    if (!group) { return null; }
+    if (typeof k === 'number') { return group._kids[k - 1] || null; }
+    return group._kids.find((x) => x._name === k) || group._kids.find((x) => x.matchName === k) || null;
+  }
+  function vectorProxy(item, t, k) {
+    if (!item) { throw new Error('content("' + k + '") does not exist'); }
+    if (item.matchName === 'ADBE Vector Group') {
+      const xf = item.property('ADBE Vector Transform Group');
+      const vp = (mn) => propProxy(xf.property(mn), t);
+      return {
+        content: (n) => vectorProxy(findKid(item.property('ADBE Vectors Group'), n), t, n),
+        transform: { get anchorPoint() { return vp('ADBE Vector Anchor'); }, get position() { return vp('ADBE Vector Position'); }, get scale() { return vp('ADBE Vector Scale'); },
+          get rotation() { return vp('ADBE Vector Rotation'); }, get opacity() { return vp('ADBE Vector Group Opacity'); } }
+      };
+    }
+    if (item.matchName === 'ADBE Vector Shape - Group') { return { get path() { return pathProxy(item.property('ADBE Vector Shape'), t); } }; }
+    return { property: (n) => propProxy(findKid(item, n), t) };
+  }
+  // the path methods of a path property: positions are a share of the arc length, like After Effects
+  function bezierPoint(a, b, c, d, u) {
+    const v = 1 - u;
+    return [v * v * v * a[0] + 3 * v * v * u * b[0] + 3 * v * u * u * c[0] + u * u * u * d[0], v * v * v * a[1] + 3 * v * v * u * b[1] + 3 * v * u * u * c[1] + u * u * u * d[1]];
+  }
+  function flatten(s) {
+    const V = s.vertices, I = s.inTangents, O = s.outTangents, n = V.length, pts = [V[0].slice()];
+    const segs = s.closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) {
+      const a = V[i], d = V[(i + 1) % n], b = [a[0] + O[i][0], a[1] + O[i][1]], c = [d[0] + I[(i + 1) % n][0], d[1] + I[(i + 1) % n][1]];
+      for (let k = 1; k <= 64; k++) { pts.push(bezierPoint(a, b, c, d, k / 64)); }
+    }
+    const acc = [0];
+    for (let i = 1; i < pts.length; i++) { acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+    return { pts, acc, len: acc[acc.length - 1] };
+  }
+  function arcAt(s, u) {
+    if (typeof u !== 'number' || !isFinite(u)) { throw new Error('pointOnPath: percentage must be a number, got ' + u); }
+    const f = flatten(s), want = Math.min(Math.max(u, 0), 1) * f.len;
+    let i = 1;
+    while (i < f.acc.length - 1 && f.acc[i] < want) { i++; }
+    const seg = f.acc[i] - f.acc[i - 1] || 1, w = (want - f.acc[i - 1]) / seg, a = f.pts[i - 1], b = f.pts[i];
+    return { p: [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w], d: [b[0] - a[0], b[1] - a[1]] };
+  }
+  function pathProxy(leaf, t) {
+    const shape = (tt) => { const v = leaf._post(tt === undefined ? t : tt); if (!v || !v.vertices || !v.vertices.length) { throw new Error('path is empty'); } return v; };
+    return {
+      __prop: true,
+      get value() { return leaf._post(t); },
+      pointOnPath: (u = 0.5, tt) => arcAt(shape(tt), u).p,
+      tangentOnPath: (u = 0.5, tt) => { const d = arcAt(shape(tt), u).d, l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; },
+      isClosed: () => !!shape().closed,
+      points: (tt) => shape(tt).vertices.map((v) => v.slice())
     };
   }
   function effectFn(L, name, t) {
@@ -790,6 +872,7 @@ export function createAE() {
     if (d === 1) {
       if (typeof r === 'boolean') { r = r ? 1 : 0; }
       if (typeof r !== 'number' || !isFinite(r)) { throw new Error(where + ': result must be a finite number, got ' + JSON.stringify(r)); }
+      rangeCheck(leaf, r);
       return r;
     }
     if (!Array.isArray(r)) { throw new Error(where + ': result must be an array of ' + d + ', got ' + JSON.stringify(r)); }

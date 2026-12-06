@@ -185,6 +185,7 @@ function defaultsOf(def) {
 const fxOf = (L, name) => L.property('ADBE Effect Parade').property(name);
 const fxVal = (L, name) => fxOf(L, name).property(1)._post(L._comp.time);
 const prop = (L, mn) => T(L).property(mn);
+const opacityAt = (L, t) => prop(L, 'ADBE Opacity')._post(t);
 const animatorOf = (L, name) => L.property('ADBE Text Properties').property('ADBE Text Animators').property(name);
 function selectorAmounts(L, anim, t) {
   const a = animatorOf(L, anim);
@@ -612,6 +613,358 @@ toolTest('shadow', {
   }
 });
 
+// ---------------------------------------------------------------- paths
+const trimOf = (L) => L.property('ADBE Root Vectors Group').property('SaaSFlow Trim');
+function addPenPath(ae, c, name, verts, closed, pos, groupPos) {
+  const L = c.layers.addShape();
+  L.name = name;
+  L.property('ADBE Root Vectors Group').addProperty('ADBE Vector Group').name = 'Shape 1';
+  const grp = () => L.property('ADBE Root Vectors Group').property('Shape 1');
+  grp().property('ADBE Vectors Group').addProperty('ADBE Vector Shape - Group').name = 'Path 1';
+  const sh = new ae.globals.Shape();
+  sh.vertices = verts; sh.inTangents = verts.map(() => [0, 0]); sh.outTangents = verts.map(() => [0, 0]); sh.closed = closed;
+  grp().property('ADBE Vectors Group').property('Path 1').property('ADBE Vector Shape').setValue(sh);
+  grp().property('ADBE Vectors Group').addProperty('ADBE Vector Graphic - Stroke');
+  T(L).property('ADBE Position').setValue(pos);
+  if (groupPos) { grp().property('ADBE Vector Transform Group').property('ADBE Vector Position').setValue(groupPos); }
+  return L;
+}
+toolTest('pathDraw', {
+  sel: (s) => [s.cards[0], s.cards[1], s.en], params: { mode: 'inout', duration: 1 }, update: { direction: 'center', sequential: true },
+  readSel: (s) => [s.cards[0]], removeSel: (s) => [s.cards[0], s.cards[1]],
+  after: ({ s }) => {
+    check(!s.en.property('ADBE Effect Parade').property('SaaSFlow | Path Draw'), 'text layers are skipped');
+    const tm = trimOf(s.cards[0]), a = tm.property('ADBE Vector Trim Start'), b = tm.property('ADBE Vector Trim End');
+    check(near(b._post(0), 0) && near(a._post(0), 0), 'nothing drawn at 0s');
+    check(near(b._post(0.5), 50, 1), () => 'half drawn at 0.5s: ' + b._post(0.5));
+    check(near(a._post(5), 0) && near(b._post(5), 100), 'fully drawn in the middle');
+    check(a._post(9.99) > 99 && near(b._post(9.99), 100), () => 'erased at the end: ' + a._post(9.99));
+    check(tm.property('ADBE Vector Trim Type')._post(0) === 1, 'simultaneous by default');
+  },
+  afterUpdate: ({ s }) => {
+    const tm = trimOf(s.cards[0]), a = tm.property('ADBE Vector Trim Start')._post(0.5), b = tm.property('ADBE Vector Trim End')._post(0.5);
+    check(near(a + b, 100, 0.01) && a < 50 && b > 50, () => 'from the centre: ' + r2([a, b]));
+    check(tm.property('ADBE Vector Trim Type')._post(0) === 2, 'one by one');
+  }
+});
+toolTest('pathDraw', {
+  label: 'loop', sel: (s) => [s.cards[2]], params: { mode: 'loop', length: 25, duration: 2 }, t1: 0.2, t2: 0.7,
+  after: ({ s }) => {
+    const tm = trimOf(s.cards[2]);
+    check(near(tm.property('ADBE Vector Trim End')._post(3), 25) && near(tm.property('ADBE Vector Trim Start')._post(3), 0), 'a 25% segment');
+    check(near(tm.property('ADBE Vector Trim Offset')._post(1), 180), () => 'half a turn after 1s: ' + tm.property('ADBE Vector Trim Offset')._post(1));
+  }
+});
+const centreOf = (ae, L, t) => { const rc = L.sourceRectAtTime(t); return ae.toComp(L, [rc.left + rc.width / 2, rc.top + rc.height / 2], t).slice(0, 2); };
+toolTest('followPath', {
+  label: 'new guide path', sel: (s) => [s.cards[0], s.cards[1], s.en], created: 1, params: { duration: 2, spacing: 10 },
+  update: { mode: 'loop', orient: false }, ignore: [/Transform \/ (Anchor Point|Position)$/],
+  after: ({ s, c, ae }) => {
+    const G = c.layer('SaaSFlow Path');
+    check(G && G.guideLayer === true && G.comment === 'saasflow:path', 'a guide path is created');
+    check(!G.property('ADBE Effect Parade').property('SaaSFlow | Follow Path'), 'the guide itself does not follow');
+    const W = 1920, H = 1080;
+    check(near(centreOf(ae, s.cards[0], 0), [0.1 * W, 0.62 * H], 1.5), () => 'first layer at the start ' + r2(centreOf(ae, s.cards[0], 0)));
+    check(near(centreOf(ae, s.cards[0], 5), [0.9 * W, 0.38 * H], 1.5), () => 'first layer at the end ' + r2(centreOf(ae, s.cards[0], 5)));
+    check(!near(centreOf(ae, s.cards[1], 0), [0.1 * W, 0.62 * H], 20), 'the second layer is spaced along the path');
+    check(near(centreOf(ae, s.en, 5), [0.9 * W, 0.38 * H], 1.5), () => 'text centred on the path ' + r2(centreOf(ae, s.en, 5)));
+    const rot = prop(s.cards[0], 'ADBE Rotate Z')._post(0), want = Math.atan2(-0.3 * H, 0.14 * W) * 180 / Math.PI;
+    check(near(rot, want, 3), () => `oriented along the path: ${r2(rot)} vs ${r2(want)}`);
+  },
+  afterUpdate: ({ s }) => { check(near(prop(s.cards[0], 'ADBE Rotate Z')._post(1), 0), 'orient off'); }
+});
+test('follow path: a selected pen path and a mask', () => {
+  const { ae, call } = boot();
+  const s = scene(ae), c = s.c;
+  const pen = addPenPath(ae, c, 'Pen', [[-300, 0], [0, -200], [300, 0]], false, [960, 540], [50, 20]);
+  const n0 = c.numLayers, before = statics(c);
+  c.select([s.cards[0], pen]);
+  const r = call('apply', 'followPath', asciiJSON({ mode: 'manual', progress: 0 }));
+  check(r.ok && r.n === 1 && c.numLayers === n0, () => 'the selected path is the track, no guide ' + JSON.stringify(r));
+  check(!pen.property('ADBE Effect Parade').property('SaaSFlow | Follow Path'), 'the pen path does not follow anything');
+  syntaxAll(c, 'pen'); evalAll(c, 'pen');
+  const L = s.cards[0];
+  check(near(centreOf(ae, L, 1), [710, 560], 1), () => 'start of the pen path, through its group ' + r2(centreOf(ae, L, 1)));
+  c.select([L]);
+  call('update', 'followPath', asciiJSON({ progress: 50 }));
+  check(near(centreOf(ae, L, 1), [1010, 360], 1.5), () => 'half way by length ' + r2(centreOf(ae, L, 1)));
+  call('update', 'followPath', asciiJSON({ progress: 25 }));
+  check(near(prop(L, 'ADBE Rotate Z')._post(1), Math.atan2(-200, 300) * 180 / Math.PI, 1), () => 'tangent ' + prop(L, 'ADBE Rotate Z')._post(1));
+  call('update', 'followPath', asciiJSON({ reverse: true, angle: 90 }));
+  // reversed: 25% from the far end, on the second segment, facing back along the path
+  check(near(centreOf(ae, L, 1), [1010 + 150, 360 + 100], 1.5), () => 'reversed progress ' + r2(centreOf(ae, L, 1)));
+  check(near(prop(L, 'ADBE Rotate Z')._post(1), Math.atan2(200, 300) * 180 / Math.PI + 180 + 90, 1), () => 'reversed, with an angle offset ' + prop(L, 'ADBE Rotate Z')._post(1));
+  c.select([L]);
+  check(call('remove', 'followPath').ok, 'remove');
+  check(c.numLayers === n0 && !pen._removed, 'the pen path stays');
+  // a mask of another layer: a closed loop
+  const m = s.img.property('ADBE Mask Parade').addProperty('ADBE Mask Atom');
+  m.name = 'Mask 1';
+  const sh = new ae.globals.Shape();
+  sh.vertices = [[100, 100], [1100, 100], [1100, 600], [100, 600]]; sh.inTangents = sh.vertices.map(() => [0, 0]); sh.outTangents = sh.vertices.map(() => [0, 0]); sh.closed = true;
+  s.img.property('ADBE Mask Parade').property('Mask 1').property('ADBE Mask Shape').setValue(sh);
+  c.select([s.cards[1], s.img]);
+  check(call('apply', 'followPath', asciiJSON({ mode: 'loop', duration: 2 })).ok, 'mask apply');
+  syntaxAll(c, 'mask'); evalAll(c, 'mask');
+  const L2 = s.cards[1];
+  check(near(centreOf(ae, L2, 0), ae.toComp(s.img, [100, 100], 0), 1), () => 'mask start ' + r2(centreOf(ae, L2, 0)));
+  check(near(centreOf(ae, L2, 1), ae.toComp(s.img, [1100, 600], 1), 1.5), () => 'half the loop ' + r2(centreOf(ae, L2, 1)));
+  check(near(centreOf(ae, L2, 2.5), centreOf(ae, L2, 0.5), 1), 'loops around a closed path');
+  c.select([L2]);
+  check(call('remove', 'followPath').ok, 'remove mask follower');
+  s.img.property('ADBE Mask Parade').property('Mask 1').remove();
+  const d = diffStatics(before, statics(c), [/Transform \/ (Anchor Point|Position)$/]);
+  check(d.length === 0, () => 'not clean: ' + d.slice(0, 6).join('\n      '));
+});
+test('follow path: re-apply keeps the track, guides are shared and cleaned up', () => {
+  const { ae, call } = boot();
+  const s = scene(ae), c = s.c, n0 = c.numLayers;
+  const trackOf = (L) => fxOf(L, 'Path - Layer').property(1)._ref;
+  c.select([s.cards[0]]);
+  check(call('apply', 'followPath', '{}').ok, 'apply');
+  const G = c.layer('SaaSFlow Path');
+  c.select([s.cards[0]]);
+  check(call('apply', 'followPath', asciiJSON({ duration: 4 })).ok && c.numLayers === n0 + 1 && !G._removed && trackOf(s.cards[0]) === G, 're-apply keeps the guide');
+  c.select([G]);
+  const rd = call('read', 'followPath');
+  check(rd.found && rd.values.duration === 4, () => 'the guide reads its follower ' + JSON.stringify(rd));
+  c.select([s.cards[1], G]);
+  check(call('apply', 'followPath', '{}').ok && c.numLayers === n0 + 1 && trackOf(s.cards[1]) === G, 'a second layer joins the selected guide');
+  c.select([s.cards[0]]);
+  check(call('apply', 'followPath', asciiJSON({ source: 'new' })).ok && c.numLayers === n0 + 2 && !G._removed, 'a new guide; the old one still has a follower');
+  c.select([s.cards[0], s.cards[1]]);
+  check(call('apply', 'followPath', asciiJSON({ source: 'new' })).ok, 'both on a fresh guide');
+  check(c.numLayers === n0 + 1 && G._removed, () => 'guides nobody follows are removed: ' + c._layers.map((L) => L._name).join(', '));
+  const G2 = trackOf(s.cards[0]);
+  check(G2 && trackOf(s.cards[1]) === G2, 'shared guide');
+  evalAll(c, 'shared');
+  c.select([G2]);
+  check(call('remove', 'followPath').ok, 'remove from the guide');
+  check(c.numLayers === n0 && G2._removed, 'every follower detached and the guide removed');
+  for (const L of [s.cards[0], s.cards[1]]) { check(!fxOf(L, 'SaaSFlow | Follow Path'), L._name + ' detached'); }
+});
+
+// ---------------------------------------------------------------- shape reveal & pixelate
+function inPoly(P, x, y) {
+  let ins = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [xi, yi] = P[i], [xj, yj] = P[j];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) { ins = !ins; }
+  }
+  return ins;
+}
+toolTest('shapeReveal', {
+  sel: (s) => [s.img, s.cards[0]], params: { shape: 'circle', duration: 1 }, update: { shape: 'star', feather: 20 },
+  after: ({ s }) => {
+    const m0 = bbox(maskPath(s.img, 'SaaSFlow Shape Reveal', 0)), m5 = bbox(maskPath(s.img, 'SaaSFlow Shape Reveal', 5));
+    check(m0.w < 1 && m0.h < 1, () => 'closed at 0s ' + JSON.stringify(m0));
+    check(m5.x0 <= 0 && m5.x1 >= 1200 && m5.y0 <= 0 && m5.y1 >= 700, () => 'open at rest ' + JSON.stringify(m5));
+    const mid = bbox(maskPath(s.img, 'SaaSFlow Shape Reveal', 0.5));
+    check(near((mid.x0 + mid.x1) / 2, 600, 1) && near((mid.y0 + mid.y1) / 2, 350, 1), () => 'opens from the centre ' + JSON.stringify(mid));
+  },
+  afterUpdate: ({ s }) => {
+    check(near(s.img.property('ADBE Mask Parade').property('SaaSFlow Shape Reveal').property('ADBE Mask Feather')._post(5), [20, 20]), 'feather');
+  }
+});
+test('shape reveal: every shape opens fully, at any centre and rotation', () => {
+  const shapes = ['circle', 'box', 'diamond', 'splitH', 'splitV', 'blinds', 'clock', 'star'];
+  for (const shape of shapes) {
+    for (const [cx, cy, rot] of [[50, 50, 0], [10, 85, 0], [70, 20, 37], [50, 50, -120]]) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, L = s.img;
+      c.select([L]);
+      const r = call('apply', 'shapeReveal', asciiJSON({ shape, centerX: cx, centerY: cy, rotation: rot, duration: 1, count: 6, points: 5 }));
+      if (!check(r.ok, () => shape + ': apply ' + JSON.stringify(r))) { continue; }
+      syntaxAll(c, shape);
+      const P = maskPath(L, 'SaaSFlow Shape Reveal', 5).vertices;
+      const corners = [[0, 0], [1200, 0], [1200, 700], [0, 700], [600, 350], [0, 350], [1200, 350], [600, 0], [600, 700]];
+      if (shape === 'circle') {
+        const R = Math.hypot(P[1][0] - P[3][0], P[1][1] - P[3][1]) / 2, ox = (P[1][0] + P[3][0]) / 2, oy = (P[1][1] + P[3][1]) / 2;
+        check(corners.every(([x, y]) => Math.hypot(x - ox, y - oy) <= R), () => `circle ${cx},${cy},${rot}: corner outside`);
+      } else if (shape === 'blinds') {
+        // strips side by side: a point is covered when it lies in one of them
+        const strips = [];
+        for (let i = 0; i + 3 < P.length; i += 4) { strips.push([P[i], P[i + 1], P[i + 2], P[i + 3]]); }
+        check(corners.every(([x, y]) => strips.some((q) => inPoly(q, x, y) || inPoly(q, x + 0.01, y + 0.01))), () => `blinds ${cx},${cy},${rot}: gap at rest`);
+      } else {
+        check(corners.every(([x, y]) => inPoly(P, x, y)), () => `${shape} ${cx},${cy},${rot}: corner outside ` + JSON.stringify(r2(P.slice(0, 6))));
+      }
+      const P0 = maskPath(L, 'SaaSFlow Shape Reveal', 0).vertices;
+      const area = (Q) => Math.abs(Q.reduce((a, p, i) => { const q = Q[(i + 1) % Q.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+      check(area(P0) < 1, () => `${shape} ${cx},${cy},${rot}: not closed at 0s (area ${area(P0)})`);
+    }
+  }
+});
+toolTest('pixelate', {
+  sel: (s) => [s.img, s.en], params: { size: 64, duration: 1 }, update: { steps: 4, fade: false }, readSel: (s) => [s.img],
+  after: ({ s }) => {
+    const e = fxOf(s.img, 'Pixelate - Mosaic FX'), h = (t) => e.property('ADBE Mosaic-0001')._post(t), v = (t) => e.property('ADBE Mosaic-0002')._post(t);
+    check(h(0) === Math.round(1200 / 64) && v(0) === Math.round(700 / 64), () => `big blocks at 0s: ${h(0)} x ${v(0)}`);
+    check(h(5) === 1200 && v(5) === 700, () => `one-pixel blocks at rest: ${h(5)} x ${v(5)}`);
+    check(h(0.3) > h(0) && h(0.3) < h(0.9), 'blocks shrink over time');
+    check(near(prop(s.img, 'ADBE Opacity')._post(0), 0) && near(prop(s.img, 'ADBE Opacity')._post(0.6), 100), 'fades in during the first part');
+  },
+  afterUpdate: ({ s }) => {
+    const e = fxOf(s.img, 'Pixelate - Mosaic FX');
+    const seen = new Set();
+    for (let t = 0; t < 1.2; t += 0.02) { seen.add(e.property('ADBE Mosaic-0001')._post(t)); }
+    check(seen.size <= 5, () => 'four steps (plus the rest state): ' + [...seen].join(','));
+    check(near(prop(s.img, 'ADBE Opacity')._post(0), 100), 'no fade');
+  }
+});
+
+// ---------------------------------------------------------------- quick effects
+const scaleAt = (L, t) => prop(L, 'ADBE Scale')._post(t), rotAt = (L, t) => prop(L, 'ADBE Rotate Z')._post(t);
+toolTest('pulse', {
+  sel: (s) => [s.cards[0], s.en], params: { amount: 20, period: 1 }, update: { style: 'heartbeat', amount: 10 }, t1: 0, t2: 0.5,
+  after: ({ s }) => {
+    const m = maxOver((t) => scaleAt(s.cards[0], t)[0], 0, 3, 0.01);
+    check(near(m.m, 120, 0.1) && near(scaleAt(s.cards[0], 1)[0], 100, 0.1), () => `pulse to 120% and back: max ${m.m} at ${m.at}`);
+    check(near(scaleAt(s.cards[0], 0.5)[0], scaleAt(s.cards[0], 0.5)[1]), 'uniform');
+  },
+  afterUpdate: ({ s }) => { check(near(maxOver((t) => scaleAt(s.cards[0], t)[0], 0, 3, 0.01).m, 110, 0.6), 'heartbeat peak'); }
+});
+toolTest('swing', {
+  sel: (s) => [s.cards[0]], params: { angle: 20, period: 2, decay: 0 }, update: { pivot: 'left', decay: 1 }, t1: 0, t2: 0.5,
+  after: ({ s }) => {
+    check(near(rotAt(s.cards[0], 0.5), 20, 0.01) && near(rotAt(s.cards[0], 1.5), -20, 0.01), 'swings both ways');
+    check(near(rotAt(s.cards[0], 8.5), 20, 0.01), 'keeps swinging without decay');
+  },
+  afterUpdate: ({ s }) => { check(Math.abs(rotAt(s.cards[0], 8.5)) < 0.01, 'decays'); }
+});
+toolTest('spin', {
+  sel: (s) => [s.cards[0]], params: { duration: 2 }, update: { style: 'flipX', turns: 2 }, t1: 0, t2: 0.5,
+  after: ({ s }) => { check(near(rotAt(s.cards[0], 1), 180, 0.01) && near(rotAt(s.cards[0], 3), 540, 0.01), 'continuous spin'); },
+  afterUpdate: ({ s }) => {
+    check(near(rotAt(s.cards[0], 1), 0, 0.01), 'no rotation while flipping');
+    check(Math.min(...[0.2, 0.4, 0.6, 0.8, 1, 1.2].map((t) => scaleAt(s.cards[0], t)[0])) < -50, 'flips horizontally');
+    check(near(scaleAt(s.cards[0], 3)[0], 100, 0.01), 'ends the right way round');
+  }
+});
+toolTest('spin', {
+  label: 'once, repeating', sel: (s) => [s.en], params: { style: 'once', duration: 1, repeat: 3, easing: 'linear' }, t1: 0, t2: 0.5,
+  after: ({ s }) => {
+    check(near(rotAt(s.en, 0.5), 180, 0.01) && near(rotAt(s.en, 2), 360, 0.01) && near(rotAt(s.en, 3.5), 180, 0.01), () => 'once then again every 3s ' + r2([rotAt(s.en, 0.5), rotAt(s.en, 2), rotAt(s.en, 3.5)]));
+  }
+});
+toolTest('blink', {
+  sel: (s) => [s.cards[0]], params: { speed: 2, style: 'strobe' }, update: { style: 'flicker', minOpacity: 30 }, t1: 0, t2: 0.3,
+  after: ({ s }) => {
+    check(near(opacityAt(s.cards[0], 0.1), 100) && near(opacityAt(s.cards[0], 0.35), 0), 'on, then off');
+  },
+  afterUpdate: ({ s }) => {
+    const vals = []; for (let t = 0; t < 10; t += 1 / 30) { vals.push(opacityAt(s.cards[0], t)); }
+    check(Math.min(...vals) >= 30 - 1e-6 && Math.min(...vals) < 60 && vals.filter((v) => v > 99.9).length > vals.length / 2, () => 'flicker: mostly on, dips to the floor ' + Math.min(...vals));
+  }
+});
+toolTest('jelly', {
+  sel: (s) => [s.cards[0]], params: { amount: 20, frequency: 2.5, decay: 2 }, update: { repeat: 2 }, t1: 0, t2: 0.1,
+  after: ({ s }) => {
+    const sc = scaleAt(s.cards[0], 0.1);
+    check(sc[0] > 110 && sc[1] < 90 && near(sc[0] + sc[1], 200, 0.01), () => 'squash and stretch ' + r2(sc));
+    check(near(scaleAt(s.cards[0], 6)[0], 100, 0.05), 'settles');
+  },
+  afterUpdate: ({ s }) => { check(near(scaleAt(s.cards[0], 2.1), scaleAt(s.cards[0], 0.1), 0.01), 'repeats every 2s'); }
+});
+toolTest('glitch', {
+  sel: (s) => [s.cards[0]], params: { strength: 40, frequency: 2, length: 0.3 }, update: { slices: false, seed: 7 }, animated: false,
+  after: ({ s }) => {
+    const L = s.cards[0], P = prop(L, 'ADBE Position'), WH = fxOf(L, 'Glitch - Slices FX').property('ADBE Wave Warp-0002');
+    check(fxOf(L, 'Glitch - Slices FX').property('ADBE Wave Warp-0001')._post(0) === 2, 'square waves');
+    let bursts = 0, bad = [];
+    for (let f = 0; f < 300; f++) {
+      const t = f / 30, off = Math.hypot(P._post(t)[0] - P._static(t)[0], P._post(t)[1] - P._static(t)[1]), h = WH._post(t), o = opacityAt(L, t);
+      const on = h > 1e-9;
+      if (on) { bursts++; }
+      if (on !== (o < 100 - 1e-9) || (!on && off > 1e-9) || off > 40 * 1.01) { bad.push(r2([t, off, h, o])); }
+    }
+    check(bursts > 20 && bursts < 200, () => 'glitch bursts on ' + bursts + ' of 300 frames');
+    check(bad.length === 0, () => 'jumps, flicker and slices disagree at ' + JSON.stringify(bad.slice(0, 4)));
+  },
+  afterUpdate: ({ s }) => {
+    const WH = fxOf(s.cards[0], 'Glitch - Slices FX').property('ADBE Wave Warp-0002');
+    check([...Array(300).keys()].every((f) => WH._post(f / 30) === 0), 'slices off');
+  }
+});
+toolTest('neon', {
+  sel: (s) => [s.en, s.cards[0]], params: { intensity: 80, radius: 20 }, update: { flicker: true, pulse: 60 }, animated: false,
+  after: ({ s }) => {
+    const g = [1, 2, 3].map((i) => fxOf(s.en, 'Neon - Glow ' + i + ' FX'));
+    check(g.every((e) => e && near(e.property('ADBE Drop Shadow-0004')._post(0), 0)), 'three glows, no offset');
+    check(near(g[0].property('ADBE Drop Shadow-0002')._post(0), 80 * 2.55, 0.01) && near(g[2].property('ADBE Drop Shadow-0002')._post(0), 80 * 0.55 * 2.55, 0.01), 'glow strengths');
+    check(near(g[0].property('ADBE Drop Shadow-0005')._post(0), 7) && near(g[2].property('ADBE Drop Shadow-0005')._post(0), 48), 'glow radii');
+    check(near(opacityAt(s.en, 3), 100), 'steady without flicker');
+  },
+  afterUpdate: ({ s }) => {
+    const vals = []; for (let t = 0; t < 10; t += 1 / 30) { vals.push(opacityAt(s.en, t)); }
+    check(Math.min(...vals) < 60 && vals.filter((v) => v > 99.9).length > vals.length * 0.7, () => 'flickers now and then ' + Math.min(...vals));
+    const op = (t) => fxOf(s.en, 'Neon - Glow 1 FX').property('ADBE Drop Shadow-0002')._post(t);
+    check(op(0.8) < op(0) * 0.75, 'pulses');
+  }
+});
+toolTest('shine', {
+  sel: (s) => [s.cards[0]], params: { duration: 1, repeat: 3, easing: 'linear' }, update: { angle: 40, width: 120 }, t1: 0.2, t2: 0.6,
+  after: ({ s }) => {
+    const e = fxOf(s.cards[0], 'Shine - Sweep FX'), C = (t) => e.property('CC Light Sweep-0001')._post(t), I = (t) => e.property('CC Light Sweep-0005')._post(t);
+    check(C(0.01)[0] < -180 && C(0.99)[0] > 180 && near(C(0.5)[0], 0, 1), () => 'sweeps across the card ' + r2([C(0.01)[0], C(0.5)[0], C(0.99)[0]]));
+    check(I(0.5) > 0 && I(2) === 0, 'lit only while sweeping');
+    check(near(C(3.5), C(0.5), 0.01), 'again every 3s');
+    check(e.property('CC Light Sweep-0003')._post(0) === 2, 'smooth sweep shape');
+  }
+});
+test('quick effects: the pivot stays put on any layer', () => {
+  const cases = [['pulse', { amount: 30, period: 1 }, [0.5, 0.5]], ['swing', { angle: 30, period: 1, pivot: 'top' }, [0.5, 0]],
+    ['swing', { angle: 25, period: 1.3, pivot: 'left' }, [0, 0.5]], ['spin', { style: 'loop', duration: 2 }, [0.5, 0.5]],
+    ['spin', { style: 'flipY', duration: 2 }, [0.5, 0.5]], ['jelly', { amount: 25 }, [0.5, 1]], ['jelly', { amount: 25, pivot: 'center' }, [0.5, 0.5]]];
+  for (const variant of ['plain', 'parented', '3D']) {
+    for (const [id, params, f] of cases) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, L = s.cards[1];
+      if (variant === '3D') { L.threeDLayer = true; }
+      const d3 = (v, z) => (variant === '3D' ? v.concat([z]) : v);
+      // an anchor point away from the content, and a scale and rotation of the layer's own
+      prop(L, 'ADBE Anchor Point').setValue(d3([120, -60], 0));
+      prop(L, 'ADBE Scale').setValue(d3([80, 120], 100));
+      prop(L, 'ADBE Rotate Z').setValue(25);
+      if (variant === 'parented') {
+        const N = c.layers.addNull();
+        prop(N, 'ADBE Rotate Z').setValue(-30); prop(N, 'ADBE Scale').setValue([70, 130]); prop(N, 'ADBE Position').setValue([800, 400]);
+        L.setParentWithJump(N);
+      }
+      const pin = (t) => { const rc = L.sourceRectAtTime(t); return ae.toComp(L, d3([rc.left + rc.width * f[0], rc.top + rc.height * f[1]], 0), t).slice(0, 2); };
+      const p0 = pin(0);
+      c.select([L]);
+      const r = call('apply', id, asciiJSON(params));
+      if (!check(r.ok, () => `${variant} ${id}: apply ${JSON.stringify(r)}`)) { continue; }
+      syntaxAll(c, id);
+      evalAll(c, id);
+      const sc = prop(L, 'ADBE Scale'), rz = prop(L, 'ADBE Rotate Z');
+      const moved = maxOver((t) => Math.abs(sc._post(t)[0] - sc._static(t)[0]) + Math.abs(sc._post(t)[1] - sc._static(t)[1]) + Math.abs(rz._post(t) - rz._static(t)), 0, 3, 0.05).m;
+      check(moved > 5, () => `${variant} ${id}: does not animate`);
+      const drift = maxOver((t) => Math.hypot(pin(t)[0] - p0[0], pin(t)[1] - p0[1]), 0, 3, 0.05);
+      check(drift.m < 0.5, () => `${variant} ${id} ${JSON.stringify(params)}: the pivot drifts ${drift.m.toFixed(2)} px at ${drift.at.toFixed(2)}s`);
+    }
+  }
+});
+test('quick effects stack on one layer', () => {
+  const { ae, call } = boot();
+  const s = scene(ae), c = s.c, L = s.cards[2];
+  const before = statics(c);
+  const ids = ['pulse', 'swing', 'blink', 'glitch', 'neon', 'shine', 'jelly', 'spin', 'float', 'hover'];
+  cursorScene(s, call, {});
+  const withCursor = statics(c);
+  for (const id of ids) { c.select([L]); check(call('apply', id, '{}').ok, id + ' apply'); }
+  syntaxAll(c, 'stack');
+  evalAll(c, 'stack');
+  check(call('state').sel.length === 1, 'state');
+  c.select([L]);
+  check(call('state').sel[0].rigs.length === ids.length, () => 'rigs: ' + call('state').sel[0].rigs.join(','));
+  for (const id of ids) { c.select([L]); check(call('remove', id).ok, id + ' remove'); }
+  const d = diffStatics(withCursor, statics(c));
+  check(d.length === 0, () => 'not clean: ' + d.slice(0, 6).join('\n      '));
+  check(before !== null, '');
+});
+
 // ---------------------------------------------------------------- host script itself
 test('host script: ES3, ASCII, no trailing commas', () => {
   try { acorn.parse(HOST, { ecmaVersion: 3 }); } catch (e) { check(false, 'ES3 parse: ' + e.message); }
@@ -768,7 +1121,11 @@ test('errors: empty selection and wrong layer types', () => {
   const s = scene(ae), c = s.c;
   c.select([]);
   for (const id of ['textAnim', 'typing', 'exploder']) { check(call('apply', id, '{}').code === 'needText', id + ' needs text'); }
-  for (const id of ['bounce', 'float', 'wipeReveal', 'glass', 'shadow', 'hover', 'spotlight', 'cursor', 'uiSequence']) { check(call('apply', id, '{}').code === 'noSel', id + ' needs a selection'); }
+  for (const id of ['bounce', 'float', 'wipeReveal', 'glass', 'shadow', 'hover', 'spotlight', 'cursor', 'uiSequence', 'followPath', 'shapeReveal', 'pixelate',
+    'pulse', 'swing', 'spin', 'blink', 'jelly', 'glitch', 'neon', 'shine']) { check(call('apply', id, '{}').code === 'noSel', id + ' needs a selection'); }
+  check(call('apply', 'pathDraw', '{}').code === 'needShape', 'path draw needs a shape layer');
+  c.select([s.en, s.img]);
+  check(call('apply', 'pathDraw', '{}').code === 'needShape', 'path draw skips text and footage');
   c.select([s.cards[0]]);
   check(call('apply', 'carousel', '{}').code === 'needTwo', 'carousel needs two');
   check(call('apply', 'nope', '{}').code === 'unknownTool', 'unknown tool');
@@ -807,7 +1164,8 @@ test('undo groups are balanced', () => {
 
 // every tool on awkward layers: 3D, separated position, parented to a rotated + scaled null, camera in the selection
 const LAYER_TOOLS = ['bounce', 'carousel', 'autoInOut', 'float', 'shake', 'uiSequence', 'wipeReveal', 'gradientReveal', 'pixelWipe',
-  'cursor', 'hover', 'smartZoom', 'spotlight', 'glass', 'gradient', 'shadow', 'textAnim', 'typing', 'exploder', 'counter'];
+  'cursor', 'hover', 'smartZoom', 'spotlight', 'glass', 'gradient', 'shadow', 'textAnim', 'typing', 'exploder', 'counter',
+  'pathDraw', 'followPath', 'shapeReveal', 'pixelate', 'pulse', 'swing', 'spin', 'blink', 'jelly', 'glitch', 'neon', 'shine'];
 for (const variant of ['3D', 'separated', 'parented']) {
   test('awkward layers: ' + variant, () => {
     for (const id of LAYER_TOOLS) {
@@ -840,10 +1198,11 @@ for (const variant of ['3D', 'separated', 'parented']) {
       const rm = call('remove', id);
       check(rm.ok, () => `${id}: remove ${JSON.stringify(rm)}`);
       const n1 = c.numLayers;
-      if (id === 'cursor' || id === 'spotlight' || id === 'glass') {
+      if (id === 'cursor' || id === 'spotlight' || id === 'glass' || id === 'followPath') {
         check(n1 === n0, () => `${id}: ${n1 - n0} helper layers left`);
       }
-      const d = diffStatics(before, statics(c), TXT_IGNORE.concat(id === 'carousel' ? [/Transform \/ (Anchor Point|Position|Scale)$/, /^__layers$/] : []));
+      const d = diffStatics(before, statics(c), TXT_IGNORE.concat(id === 'carousel' ? [/Transform \/ (Anchor Point|Position|Scale)$/, /^__layers$/] : [])
+        .concat(id === 'followPath' ? [/Transform \/ (Anchor Point|Position|X Position|Y Position|Z Position)$/] : []));
       check(d.length === 0 || id === 'uiSequence' || id === 'carousel', () => `${id}: not clean:\n      ` + d.slice(0, 6).join('\n      '));
     }
   });
@@ -860,9 +1219,12 @@ const TIMED = {
   wipeReveal: { sel: (s) => [s.en], params: { style: 'block' } }, gradientReveal: { sel: (s) => [s.en] }, pixelWipe: { sel: (s) => [s.en] },
   cursor: { sel: (s) => s.cards }, hover: { sel: (s) => [s.cards[0]], loop: true }, smartZoom: { sel: (s) => [s.img] },
   spotlight: { sel: (s) => [s.cards[1]] }, glass: { sel: (s) => [s.en], still: true }, gradient: { sel: (s) => [s.en], still: true },
-  shadow: { sel: (s) => [s.en], still: true }
+  shadow: { sel: (s) => [s.en], still: true },
+  pathDraw: { sel: (s) => [s.cards[0]] }, followPath: { sel: (s) => [s.cards[0], s.en] }, shapeReveal: { sel: (s) => [s.en] }, pixelate: { sel: (s) => [s.img] },
+  pulse: { sel: (s) => [s.cards[0]], loop: true }, swing: { sel: (s) => [s.cards[0]], loop: true }, spin: { sel: (s) => [s.en], loop: true },
+  blink: { sel: (s) => [s.cards[0]], loop: true }, jelly: { sel: (s) => [s.cards[0]] }, glitch: { sel: (s) => [s.cards[0]], loop: true },
+  neon: { sel: (s) => [s.en], still: true }, shine: { sel: (s) => [s.cards[1]] }
 };
-const opacityAt = (L, t) => prop(L, 'ADBE Opacity')._post(t);
 function midScene(ae, how) {
   const s = scene(ae);
   for (const L of [s.img, ...s.cards, s.en, s.ar]) {
@@ -905,7 +1267,8 @@ for (const [how, cti, atCTI] of [['trimmed', 0, false], ['slid', 6, false], ['tr
         const tag = String(H.comment || '');
         if (tag.startsWith('saasflow:')) {
           check(H.inPoint <= IN + 1e-6 && H.outPoint >= OUT - 1e-6, () => `${id}: helper ${H._name} spans ${H.inPoint}-${H.outPoint}`);
-          check(near(opacityAt(H, 1), 0, 1e-6) && near(opacityAt(H, OUT + 0.4), 0, 1e-6), () => `${id}: helper ${H._name} shows outside its layer`);
+          // a guide layer (the follow path track) never renders, so it may stay visible in the viewer
+          if (!H.guideLayer) { check(near(opacityAt(H, 1), 0, 1e-6) && near(opacityAt(H, OUT + 0.4), 0, 1e-6), () => `${id}: helper ${H._name} shows outside its layer`); }
           if (id === 'glass') { check(opacityAt(H, 6) > 50, () => `${id}: helper ${H._name} hidden while its layer is on screen`); }
         } else {
           check(H.inPoint >= IN - 1e-6 && H.outPoint <= OUT + 1e-6 && H.inPoint < OUT, () => `${id}: ${H._name} spans ${H.inPoint}-${H.outPoint}, layers are ${IN}-${OUT}`);

@@ -166,34 +166,40 @@
         }
     }
 
+    // moves L's anchor point to a spot of its content (f = [0..1, 0..1]) without moving the layer;
+    // false when the anchor point is animated or driven by an expression
+    function moveAnchorTo(L, f) {
+        var A = tr(L).property('ADBE Anchor Point'), t = sampleTime(L);
+        var busy = false;
+        try { busy = A.numKeys > 0 || (A.expressionEnabled && trim(A.expression) !== ''); } catch (e0) {}
+        if (busy) { return false; }
+        var r = L.sourceRectAtTime(t, false), old = A.value;
+        var nx = r.left + f[0] * r.width, ny = r.top + f[1] * r.height;
+        var dx = nx - old[0], dy = ny - old[1];
+        if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) { return true; }
+        var S = tr(L).property('ADBE Scale').valueAtTime(t, true);
+        var rot = tr(L).property('ADBE Rotate Z').valueAtTime(t, true) * Math.PI / 180;
+        var ox = dx * S[0] / 100, oy = dy * S[1] / 100;
+        var px = ox * Math.cos(rot) - oy * Math.sin(rot), py = ox * Math.sin(rot) + oy * Math.cos(rot);
+        var targets = posTargets(L);
+        for (var k = 0; k < targets.length; k++) {
+            var tg = targets[k];
+            if (tg.dim === 'all') { shiftProp(tg.prop, [px, py], t); }
+            else if (tg.dim === 'x') { shiftProp(tg.prop, [px], t); }
+            else if (tg.dim === 'y') { shiftProp(tg.prop, [py], t); }
+        }
+        A.setValue(old.length > 2 ? [nx, ny, old[2]] : [nx, ny]);
+        return true;
+    }
+
     T({
         id: 'anchor', title: 'Anchor Point', prefix: 'Anchor - ', action: true, controls: [],
         apply: function (ctx, p) {
-            var f = ANCHOR_POS[p.pos] || ANCHOR_POS.c, t = 0, n = 0;
+            var f = ANCHOR_POS[p.pos] || ANCHOR_POS.c, n = 0;
             var Ls = selAV(ctx);
             if (!Ls.length) { return fail('noSel'); }
             for (var l = 0; l < Ls.length; l++) {
-                var L = Ls[l], A = tr(L).property('ADBE Anchor Point');
-                t = sampleTime(L);
-                var busy = false;
-                try { busy = A.numKeys > 0 || (A.expressionEnabled && trim(A.expression) !== ''); } catch (e0) {}
-                if (busy) { lastWarn.push('anchorSkipped'); continue; }
-                var r = L.sourceRectAtTime(t, false), old = A.value;
-                var nx = r.left + f[0] * r.width, ny = r.top + f[1] * r.height;
-                var dx = nx - old[0], dy = ny - old[1];
-                var S = tr(L).property('ADBE Scale').valueAtTime(t, true);
-                var rot = tr(L).property('ADBE Rotate Z').valueAtTime(t, true) * Math.PI / 180;
-                var ox = dx * S[0] / 100, oy = dy * S[1] / 100;
-                var px = ox * Math.cos(rot) - oy * Math.sin(rot), py = ox * Math.sin(rot) + oy * Math.cos(rot);
-                var targets = posTargets(L);
-                for (var k = 0; k < targets.length; k++) {
-                    var tg = targets[k];
-                    if (tg.dim === 'all') { shiftProp(tg.prop, [px, py], t); }
-                    else if (tg.dim === 'x') { shiftProp(tg.prop, [px], t); }
-                    else if (tg.dim === 'y') { shiftProp(tg.prop, [py], t); }
-                }
-                A.setValue(old.length > 2 ? [nx, ny, old[2]] : [nx, ny]);
-                n++;
+                if (moveAnchorTo(Ls[l], f)) { n++; } else { lastWarn.push('anchorSkipped'); }
             }
             return n ? ok(n) : fail('anchorSkipped');
         },
