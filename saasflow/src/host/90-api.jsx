@@ -21,6 +21,8 @@
     // the layer holding the rig's controls for a selected layer (itself, its controller, its owner)
     function rigLayerFor(def, L) {
         if (hasHeader(L, def)) { return L; }
+        // a mirror copy (reflection, cast shadow, outline) carries its owner's controls: the owner holds the rig
+        if (isMirror(L)) { try { return (L.parent && hasHeader(L.parent, def)) ? L.parent : null; } catch (eM) { return null; } }
         if (def.controller) { var N = memberController(L, def); if (N) { return N; } }
         try {
             if (String(L.comment).indexOf('saasflow:') === 0) {
@@ -183,6 +185,15 @@
         try { vals.mb = !!mbProbe(c, def, R).motionBlur; } catch (e0) {}
         try { vals.mbAmount = Math.round(c.shutterAngle / 1.8); } catch (e1) {}
     }
+    // a layer with a reflection, cast shadow or outline copy: the copy is rebuilt so it carries the layer's new look
+    function afterRigChange(def, ctx) {
+        if (def.mirror || def.action || def.creates) { return; }
+        for (var i = 0; i < ctx.sel.length; i++) {
+            var L = ctx.sel[i];
+            try { if (!isAV(L) || isMirror(L)) { continue; } } catch (e0) { continue; }
+            try { refreshMirrors(ctx.comp, L); } catch (e1) {}
+        }
+    }
     function apiState() {
         var out = { ok: true, v: VERSION, comp: null, sel: [] };
         try {
@@ -199,6 +210,9 @@
                     item.text = tx.length > 240 ? tx.substr(0, 240) : tx;
                 }
                 try { item.keys = (L.selectedProperties && L.selectedProperties.length) ? L.selectedProperties.length : 0; } catch (e1) { item.keys = 0; }
+                try { if (L.hasAudio && L.audioEnabled) { item.a = 1; } } catch (eA) {}
+                try { if (L.threeDLayer) { item.z = 1; } } catch (eZ) {}
+                try { if (L.property('ADBE MTrackers') && L.property('ADBE MTrackers').numProperties) { item.tr = L.property('ADBE MTrackers').numProperties; } } catch (eT) {}
                 out.sel.push(item);
             }
         } catch (e) {
@@ -213,7 +227,7 @@
             var ctx = ctxNow();
             if (!ctx) { return fail('noComp'); }
             var p = parse(s), res = def.apply(ctx, p);
-            if (res && res.ok) { mbAfterApply(def, ctx, p); }
+            if (res && res.ok) { mbAfterApply(def, ctx, p); afterRigChange(def, ctx); }
             return res;
         });
     }
@@ -261,7 +275,17 @@
             var targets = removeTargets(def, ctx);
             if (!targets.length) { return fail('noRig'); }
             for (var i = 0; i < targets.length; i++) { def.remove(targets[i], ctx); }
+            afterRigChange(def, { comp: ctx.comp, sel: targets });
             return { ok: true, code: 'removed', n: targets.length };
+        });
+    }
+    // read-only questions a tool answers for its panel widget (effect stack, files, trackers): no undo step
+    function apiQuery(id, s) {
+        var def = toolOf(id);
+        return run(null, function () {
+            if (!def || !def.query) { return fail('unknownTool'); }
+            var ctx = ctxNow();
+            return def.query(ctx, parse(s));
         });
     }
     function apiDefs() {
@@ -269,7 +293,7 @@
         for (var id in TOOLS) {
             if (!TOOLS.hasOwnProperty(id)) { continue; }
             var d = TOOLS[id];
-            out[id] = { title: d.title, prefix: d.prefix, controller: !!d.controller, action: !!d.action, motion: !!d.motion, controls: d.controls };
+            out[id] = { title: d.title, prefix: d.prefix, controller: !!d.controller, action: !!d.action, motion: !!d.motion, creates: !!d.creates, controls: d.controls };
         }
         return js(out);
     }
@@ -281,6 +305,7 @@
         update: apiUpdate,
         read: apiRead,
         remove: apiRemove,
+        query: apiQuery,
         defs: apiDefs
     };
 })();

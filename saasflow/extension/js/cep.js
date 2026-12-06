@@ -94,6 +94,10 @@
       res = rv ? { ok: true, found: true, values: rv, layer: demo.sel[0].n, count: 1 } : { ok: true, found: false };
     } else if (fn === 'remove') {
       if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else { delete demo.rigs[id]; res = { ok: true, code: 'removed', n: 1 }; }
+    } else if (fn === 'query') {
+      // tool widgets answer their own read-only questions outside After Effects (see js/tools/*.js)
+      var dq = SF.host.demoQ && SF.host.demoQ[id];
+      res = dq ? dq(p, demo) : { ok: false, code: 'unknownTool' };
     } else { res = { ok: false, code: 'unknownTool' }; }
     return new Promise(function (r) { setTimeout(function () { r(JSON.parse(JSON.stringify(res))); }, 30); });
   }
@@ -102,6 +106,7 @@
     inAE: !!cep,
     call: cep ? call : demoCall,
     demo: demo,
+    demoQ: {},
     asciiLiteral: asciiLiteral
   };
 })();

@@ -428,9 +428,20 @@
     var box = $('#cats');
     box.innerHTML = '';
     ['all'].concat(TL.cats).forEach(function (c) {
+      var n = c === 'all' ? TL.list.length : TL.list.filter(function (id) { return TL.meta[id].cat === c; }).length;
+      if (!n) { return; }
       box.appendChild(el('button', { class: 'cat' + (S.cat === c ? ' on' : ''), text: c === 'all' ? t('all') : t('cat.' + c),
-        onclick: function () { S.cat = c; store.set('cat', c); renderCats(); renderGrid(); } }));
+        onclick: function () { S.cat = c; store.set('cat', c); renderCats(); renderGrid(); $('#gridWrap').scrollTop = 0; } }));
     });
+    // one scrolling row: the mouse wheel scrolls it sideways, the chosen group stays in view
+    if (!box.sfWheel) {
+      box.sfWheel = true;
+      box.addEventListener('wheel', function (e) {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { box.scrollLeft += (document.documentElement.dir === 'rtl' ? -1 : 1) * e.deltaY; e.preventDefault(); }
+      }, { passive: false });
+    }
+    var on = $('.cat.on', box);
+    if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {} }
   }
   function rigOnSelection(id) {
     var sel = S.host.sel || [];
@@ -462,12 +473,17 @@
       return q.split(/\s+/).every(function (w) { return tx.indexOf(w) >= 0; });
     });
     if (!ids.length) { wrap.appendChild(el('div', { class: 'empty', text: t('noResults') })); return; }
-    if (S.cat === 'all' && !q) {
-      TL.cats.forEach(function (c) {
-        var list = ids.filter(function (id) { return TL.meta[id].cat === c; });
-        if (!list.length) { return; }
-        wrap.appendChild(el('div', { class: 'sec-title', text: t('cat.' + c) }));
-        wrap.appendChild(el('div', { class: 'grid' }, list.map(toolCard)));
+    if (!q) {
+      // a group: its sections; all tools: every group with its sections
+      (S.cat === 'all' ? TL.cats : [S.cat]).forEach(function (c) {
+        var secs = TL.sectionsOf(c).filter(function (sec) { return ids.some(function (id) { return TL.meta[id].sec === sec; }); });
+        if (!secs.length) { return; }
+        if (S.cat === 'all') { wrap.appendChild(el('div', { class: 'grp-title', text: t('cat.' + c) })); }
+        secs.forEach(function (sec) {
+          var list = ids.filter(function (id) { return TL.meta[id].sec === sec; });
+          wrap.appendChild(el('div', { class: 'sec-title' }, [el('span', { text: pick(TL.secName[sec]) }), el('small', { text: String(list.length) })]));
+          wrap.appendChild(el('div', { class: 'grid' }, list.map(toolCard)));
+        });
       });
     } else {
       wrap.appendChild(el('div', { class: 'grid' }, ids.map(toolCard)));
@@ -487,7 +503,7 @@
   var pal = { items: [], idx: 0 };
   function toolText(id) {
     var m = TL.meta[id];
-    return norm([m.name.join(' '), (m.kw || []).join(' '), m.desc.join(' '), I18.both('cat.' + m.cat), id].join(' '));
+    return norm([m.name.join(' '), (m.kw || []).join(' '), m.desc.join(' '), I18.both('cat.' + m.cat), (TL.secName[m.sec] || []).join(' '), id].join(' '));
   }
   function tokens(q) { return norm(q).split(/\s+/).filter(Boolean); }
   function scoreText(toks, text, base) {
@@ -569,7 +585,7 @@
       sec[1].forEach(function (r) {
         var m = TL.meta[r.id], k = pal.items.length;
         var title = r.kind === 'tool' ? pick(m.name) : ctrlLabel(r.id, r.ctrl) + (r.opt ? ': ' + pick(r.opt) : '');
-        var sub = r.kind === 'tool' ? t('cat.' + m.cat) + ' · ' + pick(m.desc) : t('settingIn', { tool: pick(m.name), group: t('cat.' + m.cat) });
+        var sub = r.kind === 'tool' ? pick(TL.secName[m.sec]) + ' · ' + pick(m.desc) : t('settingIn', { tool: pick(m.name), group: pick(TL.secName[m.sec]) });
         var item = el('button', { class: 'pal-item' + (k === pal.idx ? ' on' : ''), role: 'option', 'data-k': k,
           onclick: function () { choosePalette(r); }, onmousemove: function () { if (pal.idx !== k) { pal.idx = k; markPalette(); } } }, [
           el('span', { class: 'ic', html: icon(r.kind === 'tool' ? r.id : 'sliders') }),
@@ -799,6 +815,10 @@
     var m = meta();
     if (m.action === 'ease') { box.appendChild(easeEditor()); }
     else if (m.action === 'anchor') { box.appendChild(anchorPicker()); }
+    // tools with their own editor (effect stack, curve library, sound browser ...): js/tools/*.js register SF.widgets[name]
+    if (m.widget && SF.widgets && SF.widgets[m.widget]) {
+      try { var wg = SF.widgets[m.widget](widgetApi()); if (wg) { box.appendChild(wg); } } catch (eW) { if (window.console) { console.error(eW); } }
+    }
     var list = TL.controlsOf(S.tool).filter(visible);
     GROUPS.forEach(function (gp) {
       var items = list.filter(function (c) { return groupOf(c) === gp[0]; });
@@ -926,6 +946,9 @@
     if (m.need === 'textOrNone') { return true; }
     if (m.need === 'two') { return sel.length >= 2; }
     if (m.need === 'keys') { return m.action ? sel.some(function (s) { return s.keys > 0; }) : sel.length > 0; }
+    if (m.need === 'none' || m.need === 'comp') { return true; }
+    if (m.need === 'footage') { return sel.some(function (s) { return s.t === 'footage' || s.t === 'comp'; }); }
+    if (m.need === 'audio') { return sel.some(function (s) { return s.a; }); }
     return sel.length > 0;
   }
   function renderFoot() {
@@ -956,8 +979,9 @@
       ls.appendChild(el('span', { class: 'txt', text: msg }));
     }
     var ap = $('#btnApply');
-    var key = m.action === 'ease' ? 'applyEase' : (m.action === 'anchor' ? 'applyAnchor' : (S.linked ? 'applyAgain' : 'apply'));
-    ap.innerHTML = icon(m.action ? 'check' : 'sparkle') + '<span>' + esc(t(key)) + '</span>';
+    var key = m.action === 'ease' ? 'applyEase' : (m.action === 'anchor' ? 'applyAnchor' : (m.action ? 'run' : (S.linked ? 'applyAgain' : 'apply')));
+    ap.innerHTML = icon(m.action ? 'check' : 'sparkle') + '<span>' + esc(m.runLabel ? pick(m.runLabel) : t(key)) + '</span>';
+    ap.classList.toggle('hidden', !!m.noRun);
     ap.disabled = !ok;
     var rm = $('#btnRemove');
     rm.innerHTML = icon('trash') + '<span>' + esc(t('remove')) + '</span>';
@@ -971,8 +995,9 @@
     SF.host.call('apply', tool, payload()).then(function (r) {
       btn.classList.remove('busy');
       if (r && r.ok) {
-        var key = m.action === 'ease' ? 'appliedEase' : (m.action === 'anchor' ? 'appliedAnchor' : 'applied');
-        toast('ok', t(key, { n: r.n === undefined ? 1 : r.n }));
+        var key = m.action === 'ease' ? 'appliedEase' : (m.action === 'anchor' ? 'appliedAnchor' : (m.action ? 'done' : 'applied'));
+        toast('ok', r.msgKey ? t(r.msgKey, r) : t(key, { n: r.n === undefined ? 1 : r.n }));
+        if (m.onResult) { try { m.onResult(r, widgetApi()); } catch (eR) {} }
         showWarnings(r);
         S.selSig = null;
         poll();
@@ -1042,6 +1067,8 @@
 
   // ------------------------------------------------------------------ start
   function init() {
+    TL.finalize();
+    if (S.cat !== 'all' && TL.cats.indexOf(S.cat) < 0) { S.cat = 'all'; }
     I18.set(S.lang);
     buildShell();
     applyLang();
@@ -1061,5 +1088,11 @@
     });
   }
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { init(); }
-  SF.app = { state: S, open: openTool, setView: setView };
+  // what a tool widget may use (js/tools/*.js)
+  function widgetApi() {
+    return { S: S, p: function () { return S.p; }, set: setParam, call: SF.host.call, t: t, pick: pick, el: el, icon: icon, toast: toast, esc: esc,
+      lang: function () { return S.lang; }, comp: comp, sel: function () { return S.host.sel || []; }, apply: applyTool, refresh: renderControls,
+      preview: pushPreview, showErr: showErr, poll: poll };
+  }
+  SF.app = { state: S, open: openTool, setView: setView, api: widgetApi };
 })();

@@ -762,6 +762,7 @@ var SaaSFlow = (function () {
     // Tool registry
     // ------------------------------------------------------------------
     function T(def) {
+        if (TOOLS.hasOwnProperty(def.id)) { throw new Error('SaaSFlow: duplicate tool id ' + def.id); }
         TOOLS[def.id] = def;
         if (def.title) { TITLE2ID[def.title] = def.id; }
     }

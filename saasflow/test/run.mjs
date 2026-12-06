@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as acorn from 'acorn';
 import { createAE } from './mockae.mjs';
+import { LAYER2, TEXT2, TIMED2, register } from './specs2.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = fs.readFileSync(path.join(root, 'extension', 'jsx', 'host.jsx'), 'utf8');
@@ -1165,7 +1166,7 @@ test('undo groups are balanced', () => {
 // every tool on awkward layers: 3D, separated position, parented to a rotated + scaled null, camera in the selection
 const LAYER_TOOLS = ['bounce', 'carousel', 'autoInOut', 'float', 'shake', 'uiSequence', 'wipeReveal', 'gradientReveal', 'pixelWipe',
   'cursor', 'hover', 'smartZoom', 'spotlight', 'glass', 'gradient', 'shadow', 'textAnim', 'typing', 'exploder', 'counter',
-  'pathDraw', 'followPath', 'shapeReveal', 'pixelate', 'pulse', 'swing', 'spin', 'blink', 'jelly', 'glitch', 'neon', 'shine'];
+  'pathDraw', 'followPath', 'shapeReveal', 'pixelate', 'pulse', 'swing', 'spin', 'blink', 'jelly', 'glitch', 'neon', 'shine'].concat(LAYER2);
 for (const variant of ['3D', 'separated', 'parented']) {
   test('awkward layers: ' + variant, () => {
     for (const id of LAYER_TOOLS) {
@@ -1186,7 +1187,7 @@ for (const variant of ['3D', 'separated', 'parented']) {
       }
       if (id === 'hover') { cursorScene(s, call, {}); }
       const before = statics(c), n0 = c.numLayers;
-      const isText = ['textAnim', 'typing', 'exploder', 'counter'].includes(id);
+      const isText = ['textAnim', 'typing', 'exploder', 'counter'].concat(TEXT2).includes(id);
       c.select(isText ? [s.en, cam] : [cam].concat(targets));
       const r = call('apply', id, '{}');
       if (!check(r.ok, () => `${id}: apply ${JSON.stringify(r)}`)) { continue; }
@@ -1216,7 +1217,7 @@ test('every tool applies to a lone text layer and a lone shape layer', () => {
     const s = scene(ae), AV = ae.globals.AVLayer;
     check(!(s.en instanceof AV) && !(s.cards[0] instanceof AV) && (s.img instanceof AV), 'mock: text and shape layers must not be AVLayer instances');
   }
-  const TEXT_ONLY = ['textAnim', 'typing', 'exploder'];
+  const TEXT_ONLY = ['textAnim', 'typing', 'exploder'].concat(TEXT2);
   for (const id of LAYER_TOOLS.concat(['smartZoom', 'anchor', 'loop'])) {
     for (const kind of ['text', 'shape']) {
       const { ae, call } = boot();
@@ -1254,6 +1255,7 @@ const TIMED = {
   blink: { sel: (s) => [s.cards[0]], loop: true }, jelly: { sel: (s) => [s.cards[0]] }, glitch: { sel: (s) => [s.cards[0]], loop: true },
   neon: { sel: (s) => [s.en], still: true }, shine: { sel: (s) => [s.cards[1]] }
 };
+Object.assign(TIMED, TIMED2);
 function midScene(ae, how) {
   const s = scene(ae);
   for (const L of [s.img, ...s.cards, s.en, s.ar]) {
@@ -1521,6 +1523,10 @@ test('motion blur: every motion tool, members, helpers and keyframes', () => {
     check(r.ok && L.motionBlur === true && c.motionBlur === true, () => 'smart ease with blur ' + JSON.stringify(r));
   }
 });
+
+// ---------------------------------------------------------------- 2.0 tools
+register({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
+  defaultsOf, changedBetween, opacityAt, maskPath, bbox, maxOver, cleanCheck, TXT_IGNORE });
 
 // ---------------------------------------------------------------- report
 let failed = 0;

@@ -1412,4 +1412,7 @@
 
   SF.previews = P;
   SF.previewUtil = { counterText: counterText, loopVal: loopVal, typingSched: typingSched };
+  // shared pieces for the previews in preview/pv-*.js
+  SF.pvk = { timeline: timeline, TB: TB, ktOf: ktOf, drawLines: drawLines, target: target, drawTarget: drawTarget, asLayer: asLayer,
+    E01: E01, dirOf: dirOf, layerBar: layerBar, CARD: CARD };
 })();

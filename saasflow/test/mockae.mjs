@@ -33,6 +33,11 @@ export class TextDocument {
 }
 export class SolidSource {}
 export class FileSource {}
+export const BlendingMode = { NORMAL: 5212, DISSOLVE: 5213, DARKEN: 5214, MULTIPLY: 5215, COLOR_BURN: 5216, LINEAR_BURN: 5217, ADD: 5218, LIGHTEN: 5219,
+  SCREEN: 5220, COLOR_DODGE: 5221, LINEAR_DODGE: 5222, OVERLAY: 5223, SOFT_LIGHT: 5224, HARD_LIGHT: 5225, DIFFERENCE: 5226, HUE: 5227, SATURATION: 5228, COLOR: 5229, LUMINOSITY: 5230 };
+export const LightType = { PARALLEL: 4412, SPOT: 4413, POINT: 4414, AMBIENT: 4415 };
+export const TrackMatteType = { NO_TRACK_MATTE: 5012, ALPHA: 5013, ALPHA_INVERTED: 5014, LUMA: 5015, LUMA_INVERTED: 5016 };
+export class MarkerValue { constructor(comment) { this.comment = String(comment || ''); this.duration = 0; } }
 
 const clone = (v) => (Array.isArray(v) ? v.map(clone) : (v instanceof Shape ? cloneShape(v) : (v instanceof TextDocument ? Object.assign(new TextDocument(v.text), v) : v)));
 function cloneShape(s) { const n = new Shape(); n.vertices = clone(s.vertices); n.inTangents = clone(s.inTangents); n.outTangents = clone(s.outTangents); n.closed = s.closed; return n; }
@@ -73,7 +78,104 @@ const FX = {
     L1('CC Light Sweep-0006', 'Edge Intensity', 100), L1('CC Light Sweep-0007', 'Edge Thickness', 1), L4('CC Light Sweep-0008', 'Light Color', [1, 1, 1, 1]),
     L1('CC Light Sweep-0009', 'Light Reception', 1, { popup: 3 })]],
   'ADBE Set Matte3': ['Set Matte', [{ mn: 'ADBE Set Matte3-0001', name: 'Take Matte From Layer', dims: 'layer', value: 0 }, L1('ADBE Set Matte3-0002', 'Use For Matte', 4),
-    L1('ADBE Set Matte3-0003', 'Invert Matte', 0), L1('ADBE Set Matte3-0004', 'If Layer Sizes Differ', 1), L1('ADBE Set Matte3-0005', 'Composite Matte with Original', 1), L1('ADBE Set Matte3-0006', 'Premultiply Matte Layer', 1)]]
+    L1('ADBE Set Matte3-0003', 'Invert Matte', 0), L1('ADBE Set Matte3-0004', 'If Layer Sizes Differ', 1), L1('ADBE Set Matte3-0005', 'Composite Matte with Original', 1), L1('ADBE Set Matte3-0006', 'Premultiply Matte Layer', 1)]],
+  // ---- 2.0
+  'ADBE Glo2': ['Glow', [L1('ADBE Glo2-0001', 'Glow Based On', 2, { popup: 2 }), L1('ADBE Glo2-0002', 'Glow Threshold', 60, { max: 100 }), L1('ADBE Glo2-0003', 'Glow Radius', 10, { min: 0 }),
+    L1('ADBE Glo2-0004', 'Glow Intensity', 1, { min: 0 }), L1('ADBE Glo2-0005', 'Composite Original', 2, { popup: 3 }), L1('ADBE Glo2-0006', 'Glow Operation', 3, { popup: 26 }),
+    L1('ADBE Glo2-0007', 'Glow Colors', 1, { popup: 3 }), L1('ADBE Glo2-0008', 'Color Looping', 3, { popup: 4 }), L1('ADBE Glo2-0009', 'Color Loops', 1, { min: 0 }),
+    L1('ADBE Glo2-0010', 'Color Phase', 0), L1('ADBE Glo2-0011', 'A & B Midpoint', 0.5, { max: 1 }), L4('ADBE Glo2-0012', 'Color A', [1, 1, 1, 1]), L4('ADBE Glo2-0013', 'Color B', [0, 0, 0, 1]),
+    L1('ADBE Glo2-0014', 'Glow Dimensions', 1, { popup: 3 })]],
+  'ADBE Geometry2': ['Transform', [L2('ADBE Geometry2-0001', 'Anchor Point', [960, 540], { spatial: true }), L2('ADBE Geometry2-0002', 'Position', [960, 540], { spatial: true }),
+    L1('ADBE Geometry2-0011', 'Uniform Scale', 1), L1('ADBE Geometry2-0003', 'Scale Height', 100), L1('ADBE Geometry2-0004', 'Scale Width', 100), L1('ADBE Geometry2-0005', 'Skew', 0),
+    L1('ADBE Geometry2-0006', 'Skew Axis', 0), L1('ADBE Geometry2-0007', 'Rotation', 0), L1('ADBE Geometry2-0008', 'Opacity', 100, { max: 100 }),
+    L1('ADBE Geometry2-0009', "Use Composition's Shutter Angle", 1), L1('ADBE Geometry2-0010', 'Shutter Angle', 0, { min: 0, maxv: 360 }), L1('ADBE Geometry2-0012', 'Sampling', 1, { popup: 2 })]],
+  'ADBE Motion Blur': ['Directional Blur', [L1('ADBE Motion Blur-0001', 'Direction', 0), L1('ADBE Motion Blur-0002', 'Blur Length', 0, { min: 0 })]],
+  'ADBE Radial Blur': ['Radial Blur', [L1('ADBE Radial Blur-0001', 'Amount', 10, { min: 0 }), L2('ADBE Radial Blur-0002', 'Center', [960, 540], { spatial: true }), L1('ADBE Radial Blur-0003', 'Type', 1, { popup: 2 }),
+    L1('ADBE Radial Blur-0004', 'Antialiasing (Best Quality)', 1, { popup: 2 })]],
+  'CC Radial Fast Blur': ['CC Radial Fast Blur', [L2('CC Radial Fast Blur-0001', 'Center', [960, 540], { spatial: true }), L1('CC Radial Fast Blur-0002', 'Amount', 50, { min: 0 }), L1('CC Radial Fast Blur-0003', 'Zoom', 1, { popup: 3 })]],
+  'ADBE Channel Blur': ['Channel Blur', [L1('ADBE Channel Blur-0001', 'Red Blurriness', 0, { min: 0 }), L1('ADBE Channel Blur-0002', 'Green Blurriness', 0, { min: 0 }), L1('ADBE Channel Blur-0003', 'Blue Blurriness', 0, { min: 0 }),
+    L1('ADBE Channel Blur-0004', 'Alpha Blurriness', 0, { min: 0 }), L1('ADBE Channel Blur-0005', 'Edge Behavior', 0), L1('ADBE Channel Blur-0006', 'Blur Dimensions', 1, { popup: 3 })]],
+  'ADBE Optics Compensation': ['Optics Compensation', [L1('ADBE Optics Compensation-0001', 'Field Of View (FOV)', 0, { min: 0, maxv: 180 }), L1('ADBE Optics Compensation-0002', 'Reverse Lens Distortion', 0),
+    L1('ADBE Optics Compensation-0003', 'FOV Orientation', 1, { popup: 3 }), L2('ADBE Optics Compensation-0004', 'View Center', [960, 540], { spatial: true }),
+    L1('ADBE Optics Compensation-0005', 'Optimal Pixels (Invalidates Reversal)', 0), L1('ADBE Optics Compensation-0006', 'Resize', 1, { popup: 4 })]],
+  'ADBE Lens Flare': ['Lens Flare', [L2('ADBE Lens Flare-0001', 'Flare Center', [960, 540], { spatial: true }), L1('ADBE Lens Flare-0002', 'Flare Brightness', 100, { min: 0, maxv: 300 }),
+    L1('ADBE Lens Flare-0003', 'Lens Type', 1, { popup: 3 }), L1('ADBE Lens Flare-0004', 'Blend With Original', 0, { max: 100 })]],
+  'CC Light Rays': ['CC Light Rays', [L1('CC Light Rays-0001', 'Intensity', 100, { min: 0 }), L2('CC Light Rays-0002', 'Center', [960, 540], { spatial: true }), L1('CC Light Rays-0003', 'Radius', 40, { min: 0 }),
+    L1('CC Light Rays-0004', 'Warp Softness', 50, { min: 0 }), L1('CC Light Rays-0005', 'Shape', 1, { popup: 2 }), L1('CC Light Rays-0006', 'Direction', 0), L1('CC Light Rays-0007', 'Color from Source', 1),
+    L1('CC Light Rays-0008', 'Allow Brightening', 1), L4('CC Light Rays-0009', 'Color', [1, 1, 1, 1]), L1('CC Light Rays-0010', 'Transfer Mode', 1, { popup: 5 })]],
+  'ADBE Tint': ['Tint', [L4('ADBE Tint-0001', 'Map Black To', [0, 0, 0, 1]), L4('ADBE Tint-0002', 'Map White To', [1, 1, 1, 1]), L1('ADBE Tint-0003', 'Amount to Tint', 100, { max: 100 })]],
+  'ADBE Tritone': ['Tritone', [L4('ADBE Tritone-0001', 'Highlights', [1, 1, 1, 1]), L4('ADBE Tritone-0002', 'Midtones', [0.5, 0.4, 0.3, 1]), L4('ADBE Tritone-0003', 'Shadows', [0, 0, 0, 1]),
+    L1('ADBE Tritone-0004', 'Blend With Original', 0, { max: 100 })]],
+  'CC Composite': ['CC Composite', [L1('CC Composite-0001', 'Opacity', 100, { max: 100 }), L1('CC Composite-0002', 'Composite Original', 1, { popup: 20 }), L1('CC Composite-0003', 'RGB Only', 0)]],
+  'ADBE Noise': ['Noise', [L1('ADBE Noise-0001', 'Amount of Noise', 0, { max: 100 }), L1('ADBE Noise-0002', 'Noise Type', 1), L1('ADBE Noise-0003', 'Clipping', 1)]],
+  'ADBE Posterize': ['Posterize', [L1('ADBE Posterize-0001', 'Level', 6, { min: 2, maxv: 255 })]],
+  'ADBE Color Balance (HLS)': ['Color Balance (HLS)', [L1('ADBE Color Balance (HLS)-0001', 'Hue', 0), L1('ADBE Color Balance (HLS)-0002', 'Lightness', 0, { min: -100, maxv: 100 }),
+    L1('ADBE Color Balance (HLS)-0003', 'Saturation', 0, { min: -100, maxv: 100 })]],
+  'ADBE Leave Color': ['Leave Color', [L1('ADBE Leave Color-0001', 'Amount to Decolor', 0, { max: 100 }), L4('ADBE Leave Color-0002', 'Color To Leave', [1, 0, 0, 1]), L1('ADBE Leave Color-0003', 'Tolerance', 20, { max: 100 }),
+    L1('ADBE Leave Color-0004', 'Edge Softness', 0, { max: 100 }), L1('ADBE Leave Color-0005', 'Match colors', 1, { popup: 2 })]],
+  'ADBE 4ColorGradient': ['4-Color Gradient', [L2('ADBE 4ColorGradient-0001', 'Point 1', [192, 108], { spatial: true }), L4('ADBE 4ColorGradient-0002', 'Color 1', [1, 1, 0, 1]),
+    L2('ADBE 4ColorGradient-0003', 'Point 2', [1728, 108], { spatial: true }), L4('ADBE 4ColorGradient-0004', 'Color 2', [0, 1, 0, 1]), L2('ADBE 4ColorGradient-0005', 'Point 3', [192, 972], { spatial: true }),
+    L4('ADBE 4ColorGradient-0006', 'Color 3', [1, 0, 1, 1]), L2('ADBE 4ColorGradient-0007', 'Point 4', [1728, 972], { spatial: true }), L4('ADBE 4ColorGradient-0008', 'Color 4', [0, 0, 1, 1]),
+    L1('ADBE 4ColorGradient-0009', 'Blend', 100, { min: 0 }), L1('ADBE 4ColorGradient-0010', 'Jitter', 0, { min: 0 }), L1('ADBE 4ColorGradient-0011', 'Opacity', 100, { max: 100 }),
+    L1('ADBE 4ColorGradient-0012', 'Blending Mode', 1, { popup: 20 })]],
+  'ADBE Bevel Alpha': ['Bevel Alpha', [L1('ADBE Bevel Alpha-0001', 'Edge Thickness', 2, { min: 0 }), L1('ADBE Bevel Alpha-0002', 'Light Angle', -60), L4('ADBE Bevel Alpha-0003', 'Light Color', [1, 1, 1, 1]),
+    L1('ADBE Bevel Alpha-0004', 'Light Intensity', 0.4, { max: 1 })]],
+  'ADBE Bulge': ['Bulge', [L1('ADBE Bulge-0001', 'Horizontal Radius', 50, { min: 0 }), L1('ADBE Bulge-0002', 'Vertical Radius', 50, { min: 0 }), L2('ADBE Bulge-0003', 'Bulge Center', [960, 540], { spatial: true }),
+    L1('ADBE Bulge-0004', 'Bulge Height', 1, { min: -4, maxv: 4 }), L1('ADBE Bulge-0005', 'Taper Radius', 0, { min: 0 }), L1('ADBE Bulge-0006', 'Antialiasing (Best Qual Only)', 1, { popup: 2 }), L1('ADBE Bulge-0007', 'Pinning', 0)]],
+  'ADBE Twirl': ['Twirl', [L1('ADBE Twirl-0001', 'Angle', 0), L1('ADBE Twirl-0002', 'Twirl Radius', 30, { min: 0, maxv: 100 }), L2('ADBE Twirl-0003', 'Twirl Center', [960, 540], { spatial: true })]],
+  'ADBE Ripple': ['Ripple', [L1('ADBE Ripple-0001', 'Radius', 50, { min: 0, maxv: 100 }), L2('ADBE Ripple-0002', 'Center of Ripple', [960, 540], { spatial: true }), L1('ADBE Ripple-0003', 'Type of Conversion', 1, { popup: 2 }),
+    L1('ADBE Ripple-0004', 'Wave Speed', 1), L1('ADBE Ripple-0005', 'Wave Width', 40, { min: 0 }), L1('ADBE Ripple-0006', 'Wave Height', 20, { min: 0 }), L1('ADBE Ripple-0007', 'Ripple Phase', 0)]],
+  'CC Lens': ['CC Lens', [L2('CC Lens-0001', 'Center', [960, 540], { spatial: true }), L1('CC Lens-0002', 'Size', 50, { min: 0 }), L1('CC Lens-0003', 'Convergence', 0)]],
+  'CC Kaleida': ['CC Kaleida', [L2('CC Kaleida-0001', 'Center', [960, 540], { spatial: true }), L1('CC Kaleida-0002', 'Size', 40, { min: 0 }), L1('CC Kaleida-0003', 'Mirroring', 1, { popup: 9 }),
+    L1('CC Kaleida-0004', 'Rotation', 0), L1('CC Kaleida-0005', 'Floating Center', 0)]],
+  'ADBE Polar Coordinates': ['Polar Coordinates', [L1('ADBE Polar Coordinates-0001', 'Interpolation', 0, { max: 100 }), L1('ADBE Polar Coordinates-0002', 'Type of Conversion', 1, { popup: 2 })]],
+  'ADBE Turbulent Displace': ['Turbulent Displace', [L1('ADBE Turbulent Displace-0001', 'Displacement', 1, { popup: 9 }), L1('ADBE Turbulent Displace-0002', 'Amount', 50),
+    L1('ADBE Turbulent Displace-0003', 'Size', 100, { min: 2 }), L2('ADBE Turbulent Displace-0004', 'Offset (Turbulence)', [960, 540], { spatial: true }),
+    L1('ADBE Turbulent Displace-0005', 'Complexity', 1, { min: 1, maxv: 10 }), L1('ADBE Turbulent Displace-0006', 'Evolution', 0)]],
+  'ADBE Mirror': ['Mirror', [L2('ADBE Mirror-0001', 'Reflection Center', [960, 540], { spatial: true }), L1('ADBE Mirror-0002', 'Reflection Angle', 0)]],
+  'ADBE Echo': ['Echo', [L1('ADBE Echo-0001', 'Echo Time (seconds)', -0.033), L1('ADBE Echo-0002', 'Number Of Echoes', 1, { min: 0 }), L1('ADBE Echo-0003', 'Starting Intensity', 1, { min: 0, maxv: 1 }),
+    L1('ADBE Echo-0004', 'Decay', 1, { min: 0, maxv: 1 }), L1('ADBE Echo-0005', 'Echo Operator', 1, { popup: 7 })]],
+  'ADBE Posterize Time': ['Posterize Time', [L1('ADBE Posterize Time-0001', 'Frame Rate', 12, { min: 0.1 })]],
+  'ADBE Venetian Blinds': ['Venetian Blinds', [L1('ADBE Venetian Blinds-0001', 'Transition Completion', 0, { max: 100 }), L1('ADBE Venetian Blinds-0002', 'Direction', 0),
+    L1('ADBE Venetian Blinds-0003', 'Width', 10, { min: 1 }), L1('ADBE Venetian Blinds-0004', 'Feather', 0, { min: 0 })]],
+  'ADBE Linear Wipe': ['Linear Wipe', [L1('ADBE Linear Wipe-0001', 'Transition Completion', 0, { max: 100 }), L1('ADBE Linear Wipe-0002', 'Wipe Angle', 90), L1('ADBE Linear Wipe-0003', 'Feather', 0, { min: 0 })]],
+  'ADBE Radial Wipe': ['Radial Wipe', [L1('ADBE Radial Wipe-0001', 'Transition Completion', 0, { max: 100 }), L1('ADBE Radial Wipe-0002', 'Start Angle', 0),
+    L2('ADBE Radial Wipe-0003', 'Wipe Center', [960, 540], { spatial: true }), L1('ADBE Radial Wipe-0004', 'Wipe', 1, { popup: 3 }), L1('ADBE Radial Wipe-0005', 'Feather', 0, { min: 0 })]],
+  'ADBE Block Dissolve': ['Block Dissolve', [L1('ADBE Block Dissolve-0001', 'Transition Completion', 0, { max: 100 }), L1('ADBE Block Dissolve-0002', 'Block Width', 10, { min: 1 }),
+    L1('ADBE Block Dissolve-0003', 'Block Height', 10, { min: 1 }), L1('ADBE Block Dissolve-0004', 'Feather', 0, { min: 0 }), L1('ADBE Block Dissolve-0005', 'Soft Edges (Best Quality)', 1)]],
+  'CC Page Turn': ['CC Page Turn', [L1('CC Page Turn-0001', 'Controls', 1, { popup: 5 }), L2('CC Page Turn-0002', 'Fold Position', [960, 540], { spatial: true }), L1('CC Page Turn-0003', 'Fold Direction', 0),
+    L1('CC Page Turn-0004', 'Fold Radius', 50, { min: 0 }), L1('CC Page Turn-0005', 'Light Direction', 0), L1('CC Page Turn-0006', 'Render', 1, { popup: 3 }),
+    { mn: 'CC Page Turn-0007', name: 'Back Page', dims: 'layer', value: 0 }, L1('CC Page Turn-0008', 'Back Opacity', 50, { max: 100 }), L4('CC Page Turn-0009', 'Paper Color', [1, 1, 1, 1])]],
+  'ADBE Corner Pin': ['Corner Pin', [L2('ADBE Corner Pin-0001', 'Upper Left', [0, 0], { spatial: true }), L2('ADBE Corner Pin-0002', 'Upper Right', [100, 0], { spatial: true }),
+    L2('ADBE Corner Pin-0003', 'Lower Left', [0, 100], { spatial: true }), L2('ADBE Corner Pin-0004', 'Lower Right', [100, 100], { spatial: true })]],
+  'ADBE Tile': ['Motion Tile', [L2('ADBE Tile-0001', 'Tile Center', [960, 540], { spatial: true }), L1('ADBE Tile-0002', 'Tile Width', 100, { min: 0 }), L1('ADBE Tile-0003', 'Tile Height', 100, { min: 0 }),
+    L1('ADBE Tile-0004', 'Output Width', 100, { min: 0 }), L1('ADBE Tile-0005', 'Output Height', 100, { min: 0 }), L1('ADBE Tile-0006', 'Mirror Edges', 0), L1('ADBE Tile-0007', 'Phase', 0),
+    L1('ADBE Tile-0008', 'Horizontal Phase Shift', 0)]],
+  'ADBE Offset': ['Offset', [L2('ADBE Offset-0001', 'Shift Center To', [960, 540], { spatial: true }), L1('ADBE Offset-0002', 'Blend With Original', 0, { max: 100 })]],
+  'ADBE Minimax': ['Minimax', [L1('ADBE Minimax-0001', 'Operation', 2, { popup: 4 }), L1('ADBE Minimax-0002', 'Radius', 0, { min: 0 }), L1('ADBE Minimax-0003', 'Channel', 1, { popup: 6 }),
+    L1('ADBE Minimax-0004', 'Direction', 1, { popup: 3 }), L1('ADBE Minimax-0005', "Don't Shrink Edges", 0)]],
+  'ADBE Brightness & Contrast 2': ['Brightness & Contrast', [L1('ADBE Brightness & Contrast 2-0001', 'Brightness', 0, { min: -150, maxv: 150 }),
+    L1('ADBE Brightness & Contrast 2-0002', 'Contrast', 0, { min: -100, maxv: 100 }), L1('ADBE Brightness & Contrast 2-0003', 'Use Legacy (supports HDR)', 0)]],
+  'ADBE 3D Tracker': ['3D Camera Tracker', [L1('ADBE 3D Tracker-0001', 'Shot Type', 1, { popup: 3 })]],
+  'ADBE SubspaceStabilizer': ['Warp Stabilizer', [L1('ADBE SubspaceStabilizer-0001', 'Result', 1, { popup: 2 }), L1('ADBE SubspaceStabilizer-0002', 'Smoothness', 50, { min: 0, maxv: 1000 }),
+    L1('ADBE SubspaceStabilizer-0003', 'Method', 3, { popup: 4 }), L1('ADBE SubspaceStabilizer-0004', 'Framing', 2, { popup: 4 }), L1('ADBE SubspaceStabilizer-0005', 'Auto-scale', 1)]],
+  'ADBE Aud Reverb': ['Reverb', [L1('ADBE Aud Reverb-0001', 'Reverb Time (milliseconds)', 100, { min: 1, maxv: 5000 }), L1('ADBE Aud Reverb-0002', 'Diffusion', 75, { max: 100 }),
+    L1('ADBE Aud Reverb-0003', 'Decay', 25, { max: 100 }), L1('ADBE Aud Reverb-0004', 'Brightness', 10, { max: 100 }), L1('ADBE Aud Reverb-0005', 'Dry Out', 90, { max: 100 }),
+    L1('ADBE Aud Reverb-0006', 'Wet Out', 10, { max: 100 })]],
+  'ADBE Aud Delay': ['Delay', [L1('ADBE Aud Delay-0001', 'Delay Time (milliseconds)', 500, { min: 1, maxv: 10000 }), L1('ADBE Aud Delay-0002', 'Delay Amount', 50, { max: 100 }),
+    L1('ADBE Aud Delay-0003', 'Feedback', 50, { max: 100 }), L1('ADBE Aud Delay-0004', 'Dry Out', 75, { max: 100 }), L1('ADBE Aud Delay-0005', 'Wet Out', 75, { max: 100 })]],
+  'ADBE Aud HiLo': ['High-Low Pass', [L1('ADBE Aud HiLo-0001', 'Filter Options', 1, { popup: 2 }), L1('ADBE Aud HiLo-0002', 'Cutoff Frequency', 2000, { min: 1, maxv: 22050 }),
+    L1('ADBE Aud HiLo-0003', 'Dry Out', 0, { max: 100 }), L1('ADBE Aud HiLo-0004', 'Wet Out', 100, { max: 100 })]],
+  'ADBE Aud BT': ['Bass & Treble', [L1('ADBE Aud BT-0001', 'Bass', 0, { min: -100, maxv: 100 }), L1('ADBE Aud BT-0002', 'Treble', 0, { min: -100, maxv: 100 })]],
+  'ADBE Aud Reverse': ['Backwards', [L1('ADBE Aud Reverse-0001', 'Swap Channels', 0)]],
+  'ADBE AudSpect': ['Audio Spectrum', [{ mn: 'ADBE AudSpect-0001', name: 'Audio Layer', dims: 'layer', value: 0 }, L2('ADBE AudSpect-0002', 'Start Point', [480, 540], { spatial: true }),
+    L2('ADBE AudSpect-0003', 'End Point', [1440, 540], { spatial: true }), { mn: 'ADBE AudSpect-0004', name: 'Path', dims: 'mask', value: 0 }, L1('ADBE AudSpect-0005', 'Use Polar Path', 0),
+    L1('ADBE AudSpect-0006', 'Start Frequency', 20, { min: 1 }), L1('ADBE AudSpect-0007', 'End Frequency', 800, { min: 1 }), L1('ADBE AudSpect-0008', 'Frequency bands', 64, { min: 1, maxv: 4096 }),
+    L1('ADBE AudSpect-0009', 'Maximum Height', 4000, { min: 0 }), L1('ADBE AudSpect-0010', 'Audio Duration (milliseconds)', 90, { min: 1 }), L1('ADBE AudSpect-0011', 'Audio Offset (milliseconds)', 0),
+    L1('ADBE AudSpect-0012', 'Thickness', 3, { min: 0 }), L1('ADBE AudSpect-0013', 'Softness', 50, { max: 100 }), L4('ADBE AudSpect-0014', 'Inside Color', [1, 1, 1, 1]),
+    L4('ADBE AudSpect-0015', 'Outside Color', [0, 0, 1, 1]), L1('ADBE AudSpect-0016', 'Blend Overlapping Colors', 1), L1('ADBE AudSpect-0017', 'Hue Interpolation', 0),
+    L1('ADBE AudSpect-0018', 'Dynamic Hue Phase', 0), L1('ADBE AudSpect-0019', 'Color Symmetry', 0), L1('ADBE AudSpect-0020', 'Display Options', 1, { popup: 3 }),
+    L1('ADBE AudSpect-0021', 'Side Options', 1, { popup: 3 }), L1('ADBE AudSpect-0022', 'Duration Averaging', 0), L1('ADBE AudSpect-0023', 'Composite On Original', 0)]]
 };
 function fxDef(mn) {
   const f = FX[mn];
@@ -93,7 +195,15 @@ const TEXT_ANIM_PROPS = {
   'ADBE Text Blur': () => L2('ADBE Text Blur', 'Blur', [0, 0]),
   'ADBE Text Tracking Amount': () => L1('ADBE Text Tracking Amount', 'Tracking Amount', 0),
   'ADBE Text Fill Color': () => L4('ADBE Text Fill Color', 'Fill Color', [1, 0, 0, 1]),
-  'ADBE Text Anchor Point 3D': () => L3('ADBE Text Anchor Point 3D', 'Anchor Point', [0, 0, 0])
+  'ADBE Text Anchor Point 3D': () => L3('ADBE Text Anchor Point 3D', 'Anchor Point', [0, 0, 0]),
+  'ADBE Text Rotation X': () => L1('ADBE Text Rotation X', 'X Rotation', 0, { perChar3D: true }),
+  'ADBE Text Rotation Y': () => L1('ADBE Text Rotation Y', 'Y Rotation', 0, { perChar3D: true }),
+  'ADBE Text Skew': () => L1('ADBE Text Skew', 'Skew', 0),
+  'ADBE Text Skew Axis': () => L1('ADBE Text Skew Axis', 'Skew Axis', 0),
+  'ADBE Text Character Offset': () => L1('ADBE Text Character Offset', 'Character Offset', 0),
+  'ADBE Text Stroke Color': () => L4('ADBE Text Stroke Color', 'Stroke Color', [1, 0, 0, 1]),
+  'ADBE Text Stroke Width': () => L1('ADBE Text Stroke Width', 'Stroke Width', 0),
+  'ADBE Text Line Spacing': () => L2('ADBE Text Line Spacing', 'Line Spacing', [0, 0])
 };
 const SELECTOR = (mn) => {
   if (mn === 'ADBE Text Expressible Selector') {
@@ -124,7 +234,24 @@ const VECTOR_ITEMS = {
   'ADBE Vector Filter - Trim': () => ({ mn: 'ADBE Vector Filter - Trim', name: 'Trim Paths', kids: [L1('ADBE Vector Trim Start', 'Start', 0, { min: 0, maxv: 100 }),
     L1('ADBE Vector Trim End', 'End', 100, { min: 0, maxv: 100 }), L1('ADBE Vector Trim Offset', 'Offset', 0), L1('ADBE Vector Trim Type', 'Trim Multiple Shapes', 1, { popup: 2 })] }),
   'ADBE Vector Graphic - Stroke': () => ({ mn: 'ADBE Vector Graphic - Stroke', name: 'Stroke', kids: [L4('ADBE Vector Stroke Color', 'Color', [1, 1, 1, 1]), L1('ADBE Vector Stroke Opacity', 'Opacity', 100),
-    L1('ADBE Vector Stroke Width', 'Stroke Width', 2), L1('ADBE Vector Stroke Line Cap', 'Line Cap', 1), L1('ADBE Vector Stroke Line Join', 'Line Join', 1)] })
+    L1('ADBE Vector Stroke Width', 'Stroke Width', 2), L1('ADBE Vector Stroke Line Cap', 'Line Cap', 1), L1('ADBE Vector Stroke Line Join', 'Line Join', 1),
+    { mn: 'ADBE Vector Stroke Dashes', name: 'Dashes', indexed: true, kids: [], add: (mn) => (STROKE_DASH[mn] ? STROKE_DASH[mn]() : null) }] }),
+  'ADBE Vector Filter - Repeater': () => ({ mn: 'ADBE Vector Filter - Repeater', name: 'Repeater', kids: [L1('ADBE Vector Repeater Copies', 'Copies', 3, { min: 0 }),
+    L1('ADBE Vector Repeater Offset', 'Offset', 0), L1('ADBE Vector Repeater Order', 'Composite', 1, { popup: 2 }),
+    { mn: 'ADBE Vector Repeater Transform', name: 'Transform', kids: [L2('ADBE Vector Repeater Anchor', 'Anchor Point', [0, 0]), L2('ADBE Vector Repeater Position', 'Position', [100, 0]),
+      L2('ADBE Vector Repeater Scale', 'Scale', [100, 100]), L1('ADBE Vector Repeater Rotation', 'Rotation', 0), L1('ADBE Vector Repeater Opacity 1', 'Start Opacity', 100),
+      L1('ADBE Vector Repeater Opacity 2', 'End Opacity', 100)] }] }),
+  'ADBE Vector Shape - Star': () => ({ mn: 'ADBE Vector Shape - Star', name: 'Polystar Path', kids: [L1('ADBE Vector Star Type', 'Type', 1, { popup: 2 }), L1('ADBE Vector Star Points', 'Points', 5, { min: 3 }),
+    L2('ADBE Vector Star Position', 'Position', [0, 0]), L1('ADBE Vector Star Rotation', 'Rotation', 0), L1('ADBE Vector Star Inner Radius', 'Inner Radius', 50, { min: 0 }),
+    L1('ADBE Vector Star Outer Radius', 'Outer Radius', 100, { min: 0 }), L1('ADBE Vector Star Inner Roundess', 'Inner Roundness', 0), L1('ADBE Vector Star Outer Roundess', 'Outer Roundness', 0)] }),
+  'ADBE Vector Filter - RC': () => ({ mn: 'ADBE Vector Filter - RC', name: 'Round Corners', kids: [L1('ADBE Vector RoundCorner Radius', 'Radius', 10, { min: 0 })] }),
+  'ADBE Vector Filter - Zigzag': () => ({ mn: 'ADBE Vector Filter - Zigzag', name: 'Zig Zag', kids: [L1('ADBE Vector Zigzag Size', 'Size', 10), L1('ADBE Vector Zigzag Detail', 'Ridges per segment', 5, { min: 0 }),
+    L1('ADBE Vector Zigzag Points', 'Points', 1, { popup: 2 })] })
+};
+const STROKE_DASH = {
+  'ADBE Vector Stroke Dash 1': () => L1('ADBE Vector Stroke Dash 1', 'Dash', 10, { min: 0 }),
+  'ADBE Vector Stroke Gap 1': () => L1('ADBE Vector Stroke Gap 1', 'Gap', 10, { min: 0 }),
+  'ADBE Vector Stroke Offset': () => L1('ADBE Vector Stroke Offset', 'Offset', 0)
 };
 function vectorItem(mn) { return VECTOR_ITEMS[mn] ? VECTOR_ITEMS[mn]() : null; }
 
@@ -170,6 +297,17 @@ export function createAE() {
     }
     _topGroup() { let p = this; while (p._parent && p._parent._parent) { p = p._parent; } return p; }
     _invalidateSubtree() { this._invalid = true; if (this._kids) { for (const k of this._kids) { k._invalidateSubtree(); } } }
+    moveTo(n) {
+      this._chk();
+      const par = this._parent;
+      if (!par || !par._def.indexed) { throw new Error('moveTo: ' + this.matchName + ' is not in an indexed group'); }
+      const a = par._kids, i = a.indexOf(this);
+      if (!Number.isInteger(n) || n < 1 || n > a.length) { throw new Error('moveTo: index out of range ' + n); }
+      a.splice(i, 1); a.splice(n - 1, 0, this);
+      const top = this._topGroup();
+      for (const k of top._kids) { k._invalidateSubtree(); }
+      revalidate(top);
+    }
     remove() {
       this._chk();
       const top = this._topGroup();
@@ -214,6 +352,7 @@ export function createAE() {
       this._chk();
       const d = this._def.add ? this._def.add(mn) : null;
       if (!d) { throw new Error('Can not add a property with name "' + mn + '" to this PropertyGroup (' + this.matchName + ')'); }
+      if (d.perChar3D && !this._layer._3dChar) { throw new Error('Can not add ' + mn + ': per-character 3D is off'); }
       const p = build(d, this, this._layer);
       this._kids.push(p);
       const top = this._topGroup();
@@ -285,7 +424,7 @@ export function createAE() {
     }
     _coerce(v) {
       const d = this.dims;
-      if (d === 'layer') { return v; }
+      if (d === 'layer' || d === 'marker') { return v; }
       if (d === 'shape') { if (!(v instanceof Shape)) { throw new Error('setValue: expected Shape'); } return cloneShape(v); }
       if (d === 'text') { return (v instanceof TextDocument) ? clone(v) : Object.assign(new TextDocument(String(v)), {}); }
       if (d === 1 || d === 'mask') { if (typeof v !== 'number' || !isFinite(v)) { throw new Error('setValue(' + this.matchName + '): expected number, got ' + JSON.stringify(v)); } rangeCheck(this, v); return v; }
@@ -379,8 +518,24 @@ export function createAE() {
     keyInInterpolationType(k) { return this._key(k).inType; }
     keyOutInterpolationType(k) { return this._key(k).outType; }
     setInterpolationTypeAtKey(k, a, b) { this._key(k).inType = a; this._key(k).outType = (b === undefined ? a : b); }
-    setTemporalContinuousAtKey() {}
-    setTemporalAutoBezierAtKey() {}
+    setTemporalContinuousAtKey(k, b) { this._key(k).cont = !!b; }
+    setTemporalAutoBezierAtKey(k, b) { this._key(k).autoBez = !!b; }
+    keyTemporalContinuous(k) { return !!this._key(k).cont; }
+    keyTemporalAutoBezier(k) { return !!this._key(k).autoBez; }
+    setRovingAtKey(k, b) { if (!this._def.spatial) { throw new Error('roving needs a spatial property'); } this._key(k).roving = !!b; }
+    keyRoving(k) { return !!this._key(k).roving; }
+    removeKey(k) {
+      this._chk();
+      this._key(k);
+      this._keys.splice(k - 1, 1);
+      this._selKeys = this._selKeys.filter((x) => x !== k).map((x) => (x > k ? x - 1 : x));
+    }
+    keySelected(k) { this._key(k); return this._selKeys.includes(k); }
+    setSelectedAtKey(k, b) { this._key(k); const i = this._selKeys.indexOf(k); if (b && i < 0) { this._selKeys.push(k); this._selKeys.sort((x, y) => x - y); } if (!b && i >= 0) { this._selKeys.splice(i, 1); } }
+    setValuesAtTimes(ts, vs) { if (ts.length !== vs.length) { throw new Error('setValuesAtTimes: lengths differ'); } for (let i = 0; i < ts.length; i++) { this.setValueAtTime(ts[i], vs[i]); } }
+    get isTimeVarying() { return this._keys.length > 0 || !!(this._expr && this._exprOn); }
+    canAddToMotionGraphicsTemplate() { return this.canSetExpression || this._def.dims === 'text'; }
+    addToMotionGraphicsTemplateAs(comp, name) { log.egp.push({ comp: comp.name, name: String(name), mn: this.matchName, layer: this._layer._name }); return true; }
   }
   // popup menus take an item number; bounded sliders refuse values outside their range (the panel clamps)
   function rangeCheck(leaf, v) {
@@ -396,6 +551,24 @@ export function createAE() {
   // ---------------------------------------------------------------------------
   // layers & comps
   // ---------------------------------------------------------------------------
+  function cloneProp(src, parent, layer) {
+    let n;
+    if (src._kids) {
+      n = new Group(Object.assign({}, src._def, { kids: [] }), parent, layer);
+      n._def = src._def; n._name = src._name; n._maskMode = src._maskMode;
+      n._kids = src._kids.map((k) => cloneProp(k, n, layer));
+    } else {
+      n = new Leaf(src._def, parent, layer);
+      n._name = src._name; n._value = clone(src._value); n._expr = src._expr; n._exprOn = src._exprOn; n._sep = src._sep; n._ref = src._ref;
+      n._items = src._items ? src._items.slice() : src._items;
+      n._keys = src._keys.map((k) => Object.assign({}, k, { v: clone(k.v), inEase: k.inEase ? k.inEase.slice() : null, outEase: k.outEase ? k.outEase.slice() : null }));
+    }
+    return n;
+  }
+  const TRACK_PT = () => ({ mn: 'ADBE MTracker Pt', name: 'Track Point', kids: [L2('ADBE MTracker Pt Feature Center', 'Feature Center', [0, 0], { spatial: true }),
+    L2('ADBE MTracker Pt Feature Size', 'Feature Size', [40, 40]), L1('ADBE MTracker Pt Confidence', 'Confidence', 100),
+    L2('ADBE MTracker Pt Attach Pt', 'Attach Point', [0, 0], { spatial: true }), L2('ADBE MTracker Pt Attach Pt Ofst', 'Attach Point Offset', [0, 0])] });
+  const TRACKER = () => ({ mn: 'ADBE MTracker', name: 'Tracker', indexed: true, kids: [], add: (mn) => (mn === 'ADBE MTracker Pt' ? TRACK_PT() : null) });
   class Layer {
     constructor(comp, kind, name) {
       this._comp = comp; this._kind = kind; this._name = name;
@@ -405,10 +578,28 @@ export function createAE() {
       this.motionBlur = false;
       this._parentLayer = null; this._3d = false; this.comment = ''; this.label = 1; this.shy = false; this.enabled = true; this.guideLayer = false;
       this.selectedProperties = []; this._removed = false; this.id = nextId++;
+      this.blendingMode = BlendingMode.NORMAL; this._3dChar = false; this._audio = false; this._audioOn = true;
+      const is3 = kind === 'camera' || kind === 'light';
+      if (is3) { this._3d = true; }
       const kids = [{ mn: 'ADBE Mask Parade', name: 'Masks', indexed: true, kids: [], add: (mn) => (mn === 'ADBE Mask Atom' ? MASK_ATOM() : null) },
-        { mn: 'ADBE Effect Parade', name: 'Effects', indexed: true, kids: [], add: fxDef }, transformDef(false)];
+        { mn: 'ADBE Effect Parade', name: 'Effects', indexed: true, kids: [], add: fxDef }, transformDef(is3),
+        { mn: 'ADBE Marker', name: 'Marker', dims: 'marker', value: null, noExpr: true }];
+      if (kind === 'footage' || kind === 'solid') { kids.push({ mn: 'ADBE MTrackers', name: 'Motion Trackers', indexed: true, kids: [], add: (mn) => (mn === 'ADBE MTracker' ? TRACKER() : null) }); }
+      if (kind === 'camera') {
+        kids.push({ mn: 'ADBE Camera Options Group', name: 'Camera Options', kids: [L1('ADBE Camera Zoom', 'Zoom', 2666.7, { min: 1 }), L1('ADBE Camera Depth of Field', 'Depth of Field', 0),
+          L1('ADBE Camera Focus Distance', 'Focus Distance', 2666.7, { min: 1 }), L1('ADBE Camera Aperture', 'Aperture', 25.3, { min: 0 }), L1('ADBE Camera Blur Level', 'Blur Level', 100, { min: 0 })] });
+      }
+      if (kind === 'light') {
+        this.lightType = LightType.POINT;
+        kids.push({ mn: 'ADBE Light Options Group', name: 'Light Options', kids: [L1('ADBE Light Intensity', 'Intensity', 100), L4('ADBE Light Color', 'Color', [1, 1, 1, 1]),
+          L1('ADBE Light Cone Angle', 'Cone Angle', 90, { min: 0, maxv: 180 }), L1('ADBE Light Cone Feather 2', 'Cone Feather', 50, { min: 0, maxv: 100 }), L1('ADBE Casts Shadows', 'Casts Shadows', 0),
+          L1('ADBE Light Shadow Darkness', 'Shadow Darkness', 100, { min: 0, maxv: 100 }), L1('ADBE Light Shadow Diffusion', 'Shadow Diffusion', 0, { min: 0 })] });
+      }
       if (kind === 'text') {
         kids.push({ mn: 'ADBE Text Properties', name: 'Text', kids: [{ mn: 'ADBE Text Document', name: 'Source Text', dims: 'text', value: new TextDocument('') },
+          { mn: 'ADBE Text Path Options', name: 'Path Options', kids: [{ mn: 'ADBE Text Path', name: 'Path', dims: 'mask', value: 0 }, L1('ADBE Text Reverse Path', 'Reverse Path', 0),
+            L1('ADBE Text Perpendicular To Path', 'Perpendicular To Path', 1), L1('ADBE Text Force Align Path', 'Force Alignment', 0), L1('ADBE Text First Margin', 'First Margin', 0),
+            L1('ADBE Text Last Margin', 'Last Margin', 0)] },
           { mn: 'ADBE Text More Options', name: 'More Options', kids: [L1('ADBE Text Anchor Point Option', 'Anchor Point Grouping', 1), L2('ADBE Text Anchor Point Align', 'Grouping Alignment', [0, 0])] },
           { mn: 'ADBE Text Animators', name: 'Animators', indexed: true, kids: [], add: (mn) => (mn === 'ADBE Text Animator' ? TEXT_ANIMATOR() : null) }] });
       }
@@ -434,6 +625,26 @@ export function createAE() {
       this._out = v;
     }
     get index() { this._chk(); return this._comp._layers.indexOf(this) + 1; }
+    get selected() { return this._comp._selection.includes(this); }
+    set selected(v) { const s = this._comp._selection, i = s.indexOf(this); if (v && i < 0) { s.push(this); } if (!v && i >= 0) { s.splice(i, 1); } }
+    get threeDPerChar() { return this._3dChar; }
+    set threeDPerChar(v) { if (this._kind !== 'text') { throw new Error('threeDPerChar: not a text layer'); } this._3dChar = !!v; }
+    get hasAudio() { return this._audio; }
+    get audioEnabled() { return this._audioOn; }
+    set audioEnabled(v) { if (!this._audio) { throw new Error('audioEnabled: layer has no audio'); } this._audioOn = !!v; }
+    get hasVideo() { return this._kind !== 'audio'; }
+    _enableAudio() { this._audio = true; this._root._kids.push(build({ mn: 'ADBE Audio Group', name: 'Audio', kids: [L2('ADBE Audio Levels', 'Audio Levels', [0, 0])] }, this._root, this)); }
+    get marker() { return this.property('ADBE Marker'); }
+    duplicate() {
+      this._chk();
+      const D = Object.create(Object.getPrototypeOf(this));
+      for (const k of Object.keys(this)) { D[k] = this[k]; }
+      D.id = nextId++; D.selectedProperties = [];
+      D._root = cloneProp(this._root, null, D);
+      const a = this._comp._layers;
+      a.splice(a.indexOf(this), 0, D);
+      return D;
+    }
     get name() { this._chk(); return this._name; }
     set name(v) { this._chk(); this._name = String(v); }
     get containingComp() { return this._comp; }
@@ -558,11 +769,38 @@ export function createAE() {
       this._init(L, [0, 0]);
       return this._add(L);
     }
-    addFootage(name, w, h) {
+    addFootage(name, w, h, opts) {
       const L = new AVLayer(this._comp, 'footage', name, w, h);
       L.source = { mainSource: new FileSource(), width: w, height: h };
-      L._srcDur = this._comp.duration;
+      L._srcDur = (opts && opts.duration) || this._comp.duration;
       this._init(L, [w / 2, h / 2]);
+      if (opts && opts.audio) { L._enableAudio(); }
+      return this._add(L);
+    }
+    // an imported project item (see app.project.importFile)
+    add(item, dur) {
+      if (!item || !item.__footage) { throw new Error('layers.add: not a footage item'); }
+      const w = item.hasVideo ? item.width : 0, h = item.hasVideo ? item.height : 0;
+      const L = new AVLayer(this._comp, item.hasVideo ? 'footage' : 'audio', item.name, w, h);
+      L.source = item;
+      L._srcDur = item.duration;
+      this._init(L, [w / 2, h / 2]);
+      this._dur(L, dur === undefined ? item.duration : dur);
+      if (item.hasAudio) { L._enableAudio(); }
+      return this._add(L);
+    }
+    addCamera(name, center) {
+      const L = new CameraLayer(this._comp, 'camera', String(name));
+      const t = L.property('ADBE Transform Group'), c = center || [this._comp.width / 2, this._comp.height / 2];
+      t.property('ADBE Anchor Point')._value = [c[0], c[1], 0];
+      t.property('ADBE Position')._value = [c[0], c[1], -2666.7];
+      return this._add(L);
+    }
+    addLight(name, center) {
+      const L = new LightLayer(this._comp, 'light', String(name));
+      const t = L.property('ADBE Transform Group'), c = center || [this._comp.width / 2, this._comp.height / 2];
+      t.property('ADBE Anchor Point')._value = [c[0], c[1], 0];
+      t.property('ADBE Position')._value = [c[0] - 300, c[1] - 300, -444];
       return this._add(L);
     }
     _init(L, anchor) {
@@ -575,7 +813,7 @@ export function createAE() {
     constructor(name, w, h, pa, dur, fps) {
       this.name = name; this.width = w; this.height = h; this.pixelAspect = pa; this.duration = dur; this.frameRate = fps; this.time = 0;
       this._layers = []; this.layers = new LayerCollection(this); this.id = nextId++; this._selection = [];
-      this.motionBlur = false;
+      this.motionBlur = false; this.motionGraphicsTemplateName = '';
       // After Effects takes integers in these ranges only
       const intProp = (key, lo, hi, v0) => {
         let v = v0;
@@ -593,6 +831,15 @@ export function createAE() {
     }
     get selectedLayers() { return this._selection.filter((L) => !L._removed); }
     select(list) { this._selection = list.slice(); }
+    get activeCamera() { return this._layers.find((L) => L._kind === 'camera' && L.enabled) || null; }
+    exportAsMotionGraphicsTemplate(overwrite, path) {
+      if (!path) { throw new Error('exportAsMotionGraphicsTemplate: no path'); }
+      if (fsys.files.has(String(path)) && !overwrite) { return false; }
+      log.mogrt.push({ comp: this.name, name: this.motionGraphicsTemplateName, path: String(path) });
+      fsys.files.set(String(path), { size: 1 });
+      return true;
+    }
+    openInEssentialGraphics() { log.egOpen = (log.egOpen || 0) + 1; }
   }
 
   // ---------------------------------------------------------------------------
@@ -683,7 +930,8 @@ export function createAE() {
     const transform = T ? {
       get anchorPoint() { return tp('ADBE Anchor Point'); }, get position() { return tp('ADBE Position'); }, get scale() { return tp('ADBE Scale'); },
       get rotation() { return tp('ADBE Rotate Z'); }, get zRotation() { return tp('ADBE Rotate Z'); }, get xRotation() { return tp('ADBE Rotate X'); },
-      get yRotation() { return tp('ADBE Rotate Y'); }, get orientation() { return tp('ADBE Orientation'); }, get opacity() { return tp('ADBE Opacity'); }
+      get yRotation() { return tp('ADBE Rotate Y'); }, get orientation() { return tp('ADBE Orientation'); }, get opacity() { return tp('ADBE Opacity'); },
+      get pointOfInterest() { return tp('ADBE Anchor Point'); }
     } : null;
     return {
       __layer: L,
@@ -706,7 +954,28 @@ export function createAE() {
         return { get maskPath() { return pathProxy(m.property('ADBE Mask Shape'), t); } };
       },
       toComp: (p, tt) => toComp(L, vec(p), tt === undefined ? t : tt),
-      fromComp: (p, tt) => fromComp(L, vec(p), tt === undefined ? t : tt)
+      fromComp: (p, tt) => fromComp(L, vec(p), tt === undefined ? t : tt),
+      toWorld: (p, tt) => toComp(L, vec(p), tt === undefined ? t : tt),
+      fromWorld: (p, tt) => fromComp(L, vec(p), tt === undefined ? t : tt),
+      get marker() {
+        const mk = L.property('ADBE Marker');
+        const keys = mk ? mk._keys : [];
+        return { numKeys: keys.length, key: (n) => { if (n < 1 || n > keys.length) { throw new Error('marker key out of range ' + n); } return { time: keys[n - 1].t, index: n, comment: keys[n - 1].v ? keys[n - 1].v.comment : '' }; },
+          nearestKey: (tt) => { if (!keys.length) { throw new Error('nearestKey: no markers'); } let b = 0; keys.forEach((k, i) => { if (Math.abs(k.t - tt) < Math.abs(keys[b].t - tt)) { b = i; } }); return { time: keys[b].t, index: b + 1 }; } };
+      },
+      get audioLevels() { const a = L.property('ADBE Audio Group'); if (!a) { throw new Error('layer has no audio'); } return propProxy(a.property('ADBE Audio Levels'), t); },
+      motionTracker: (k) => {
+        const g = L.property('ADBE MTrackers');
+        const tk = g ? findKid(g, k) : null;
+        if (!tk) { throw new Error('motionTracker("' + k + '") does not exist on ' + L._name); }
+        return (pk) => {
+          const pt = findKid(tk, pk);
+          if (!pt) { throw new Error('track point "' + pk + '" does not exist'); }
+          const pp = (mn) => propProxy(pt.property(mn), t);
+          return { get attachPoint() { return pp('ADBE MTracker Pt Attach Pt'); }, get featureCenter() { return pp('ADBE MTracker Pt Feature Center'); },
+            get confidence() { return pp('ADBE MTracker Pt Confidence'); }, get attachPointOffset() { return pp('ADBE MTracker Pt Attach Pt Ofst'); } };
+        };
+      }
     };
   }
   function findKid(group, k) {
@@ -831,7 +1100,8 @@ export function createAE() {
       env.thisProperty = propProxy(leaf, t, extra);
       env.thisComp = {
         width: C.width, height: C.height, duration: C.duration, frameDuration: C.frameDuration, numLayers: C.numLayers,
-        layer: (k) => layerProxy(C.layer(k), t)
+        layer: (k) => layerProxy(C.layer(k), t),
+        get activeCamera() { const cam = C.activeCamera; if (!cam) { throw new Error('no active camera'); } return layerProxy(cam, t); }
       };
       Object.defineProperty(env, 'numKeys', { get: () => leaf._keys.length });
       env.key = (n) => ({ time: leaf._key(n).t, value: clone(leaf._key(n).v), index: n });
@@ -855,6 +1125,14 @@ export function createAE() {
         return a + (b - a) * u;
       };
       env.noise = (x) => { x = vec(x); const s = Array.isArray(x) ? x[0] + x[1] * 57.3 + (x[2] || 0) * 13.1 : x; return noise1(s); };
+      env.posterizeTime = () => {};
+      env.timeToFrames = (tt) => Math.round((tt === undefined ? t : tt) * C.frameRate);
+      env.framesToTime = (f) => f / C.frameRate;
+      env.easeIn = vm.linear; env.easeOut = vm.linear;
+      env.wiggle = (f, a, oct, mult, tt) => {
+        const v = leaf._static(tt === undefined ? t : tt), tt2 = (tt === undefined ? t : tt) * f;
+        return Array.isArray(v) ? v.map((x, i) => x + a * noise1(tt2 + i * 31.7)) : v + a * noise1(tt2);
+      };
       if (extra) { Object.assign(env, extra); }
       let r = runner(env, leaf._expr);
       r = unwrap(r);
@@ -888,11 +1166,91 @@ export function createAE() {
   }
 
   // ---------------------------------------------------------------------------
-  const app = {
-    project: { activeItem: null },
-    beginUndoGroup() { log.undo++; log.maxUndoDepth = Math.max(log.maxUndoDepth, log.undo); },
-    endUndoGroup() { log.undo--; }
+  log.commands = []; log.egp = []; log.mogrt = []; log.imports = []; log.renders = [];
+  // a tiny file system for File / Folder
+  const fsys = { files: new Map(), dirs: new Set(['/', '/docs', '/tmp']) };
+  function File(p) {
+    if (!(this instanceof File)) { return new File(p); }
+    this.fsName = String(p && p.fsName ? p.fsName : p).replace(/\\/g, '/'); this.absoluteURI = this.fsName; this.name = this.fsName.split('/').pop();
+  }
+  Object.defineProperty(File.prototype, 'exists', { get() { return fsys.files.has(this.fsName); } });
+  Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.fsName.split('/').slice(0, -1).join('/') || '/'); } });
+  File.prototype.remove = function () { return fsys.files.delete(this.fsName); };
+  File.prototype.toString = function () { return this.fsName; };
+  function Folder(p) {
+    if (!(this instanceof Folder)) { return new Folder(p); }
+    this.fsName = String(p && p.fsName ? p.fsName : p).replace(/\\/g, '/').replace(/\/$/, '') || '/'; this.absoluteURI = this.fsName; this.name = this.fsName.split('/').pop();
+  }
+  Object.defineProperty(Folder.prototype, 'exists', { get() { return fsys.dirs.has(this.fsName); } });
+  Folder.prototype.create = function () { const parts = this.fsName.split('/'); for (let i = 1; i <= parts.length; i++) { fsys.dirs.add(parts.slice(0, i).join('/') || '/'); } return true; };
+  Folder.prototype.getFiles = function (mask) {
+    const out = [], pre = this.fsName + '/';
+    for (const k of fsys.files.keys()) { if (k.startsWith(pre) && k.slice(pre.length).indexOf('/') < 0) { out.push(new File(k)); } }
+    for (const k of fsys.dirs) { if (k.startsWith(pre) && k.slice(pre.length).indexOf('/') < 0 && k.length > pre.length) { out.push(new Folder(k)); } }
+    return mask ? out.filter((f) => new RegExp('^' + String(mask).replace(/\./g, '\\.').replace(/\*/g, '.*') + '$', 'i').test(f.name)) : out;
   };
+  Folder.prototype.toString = function () { return this.fsName; };
+  Object.defineProperty(Folder, 'myDocuments', { get: () => new Folder('/docs') });
+  Object.defineProperty(Folder, 'temp', { get: () => new Folder('/tmp') });
+  Object.defineProperty(Folder, 'userData', { get: () => new Folder('/docs') });
+  function ImportOptions(f) { if (!(this instanceof ImportOptions)) { return new ImportOptions(f); } this.file = f; }
+  ImportOptions.prototype.canImportAs = function () { return true; };
+  const ImportAsType = { FOOTAGE: 3812, COMP: 3813, PROJECT: 3814, COMP_CROPPED_LAYERS: 3815 };
+  const MENU = { 'Track Motion': 2061, 'Track Camera': 3982, 'Warp Stabilizer VFX': 3986, 'Stabilize Motion': 2062, 'Convert Audio to Keyframes': 3735 };
+  function importFile(io) {
+    const f = io && io.file;
+    if (!f || !fsys.files.has(f.fsName)) { throw new Error('importFile: file not found ' + (f && f.fsName)); }
+    const audio = /\.(wav|mp3|aif|aiff|m4a|aac)$/i.test(f.name);
+    const item = { __footage: true, name: f.name, file: f, hasAudio: audio, hasVideo: !audio, duration: (fsys.files.get(f.fsName).duration || 1.2), width: 1920, height: 1080, id: nextId++,
+      mainSource: new FileSource() };
+    app.project.items.push(item);
+    log.imports.push(f.fsName);
+    return item;
+  }
+  function amplitudeLayer(c) {
+    const N = c.layers.addNull(c.duration);
+    N.name = 'Audio Amplitude';
+    for (const nm of ['Left Channel', 'Right Channel', 'Both Channels']) {
+      const e = N.property('ADBE Effect Parade').addProperty('ADBE Slider Control');
+      e.name = nm;
+      const sl = N.property('ADBE Effect Parade').property(nm).property(1);
+      for (let t = 0; t <= c.duration + 1e-9; t += 1 / 15) { sl.setValueAtTime(Math.round(t * 1000) / 1000, 4 + 30 * Math.pow(Math.abs(Math.sin(t * Math.PI * 2)), 6)); }
+    }
+    return N;
+  }
+  const app = {
+    version: '26.0x1',
+    project: { activeItem: null, items: [], importFile,
+      renderQueue: { numItems: 0, items: { add(comp) { const om = { file: null, template: '', applyTemplate(n) { this.template = String(n); }, templates: ['High Quality', 'H.264 - Match Render Settings - 15 Mbps', 'Lossless'] };
+        const rq = { comp, outputModules: [om], outputModule: () => om, applyTemplate() {} }; log.renders.push(rq); app.project.renderQueue.numItems++; return rq; } }, render() { log.rendered = true; } } },
+    beginUndoGroup() { log.undo++; log.maxUndoDepth = Math.max(log.maxUndoDepth, log.undo); },
+    endUndoGroup() { log.undo--; },
+    findMenuCommandId(name) { return MENU[name] || 0; },
+    executeCommand(id) {
+      const name = Object.keys(MENU).find((k) => MENU[k] === id);
+      if (!name) { throw new Error('executeCommand: unknown command ' + id); }
+      log.commands.push(name);
+      const c = app.project.activeItem, sel = c ? c.selectedLayers : [];
+      if (name === 'Convert Audio to Keyframes' && c) { amplitudeLayer(c); }
+      if (name === 'Track Motion' && sel[0] && sel[0].property('ADBE MTrackers')) { addTracker(sel[0], null, [[]]); }
+      if (name === 'Track Camera' && sel[0]) { const e = sel[0].property('ADBE Effect Parade').addProperty('ADBE 3D Tracker'); e.name = '3D Camera Tracker'; }
+      if (name === 'Warp Stabilizer VFX' && sel[0]) { const e = sel[0].property('ADBE Effect Parade').addProperty('ADBE SubspaceStabilizer'); e.name = 'Warp Stabilizer'; }
+    }
+  };
+  // a tracker with one keyframed track point per entry of points ([[t, [x, y]], ...])
+  function addTracker(L, name, points) {
+    const g = () => L.property('ADBE MTrackers');
+    const tk = g().addProperty('ADBE MTracker');
+    const nm = name || ('Tracker ' + g().numProperties);
+    tk.name = nm;
+    points.forEach((keys, i) => {
+      const pt = g().property(nm).addProperty('ADBE MTracker Pt');
+      pt.name = 'Track Point ' + (i + 1);
+      const P = (mn) => g().property(nm).property('Track Point ' + (i + 1)).property(mn);
+      for (const [t, v] of keys) { P('ADBE MTracker Pt Attach Pt').setValueAtTime(t, v); P('ADBE MTracker Pt Feature Center').setValueAtTime(t, v); }
+    });
+    return g().property(nm);
+  }
   function newComp(name = 'Main', w = 1920, h = 1080, dur = 10, fps = 30) {
     const c = new CompItem(name, w, h, 1, dur, fps);
     app.project.activeItem = c;
@@ -900,7 +1258,8 @@ export function createAE() {
   }
   const globals = {
     app, CompItem, AVLayer, TextLayer, ShapeLayer, CameraLayer, LightLayer, Shape, KeyframeEase, TextDocument, SolidSource, FileSource,
-    PropertyType, PropertyValueType, KeyframeInterpolationType, MaskMode, ParagraphJustification
+    PropertyType, PropertyValueType, KeyframeInterpolationType, MaskMode, ParagraphJustification,
+    BlendingMode, LightType, TrackMatteType, MarkerValue, File, Folder, ImportOptions, ImportAsType, $: { os: 'Linux x86_64', fileName: '' }
   };
-  return { globals, app, log, prefs, newComp, toComp, fromComp, evaluate, layerProxy, Leaf, Group, findSuccessor };
+  return { globals, app, log, prefs, newComp, toComp, fromComp, evaluate, layerProxy, Leaf, Group, findSuccessor, fsys, addTracker, amplitudeLayer };
 }

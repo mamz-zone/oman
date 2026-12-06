@@ -13,6 +13,17 @@ const srcDir = path.join(root, 'src', 'host');
 const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.jsx')).sort();
 const host = files.map((f) => fs.readFileSync(path.join(srcDir, f), 'utf8').replace(/\s+$/, '') + '\n').join('\n');
 
+// every part shares one scope: a second top-level function or var of the same name silently replaces the first
+const seen = new Map();
+for (const f of files) {
+  const src = fs.readFileSync(path.join(srcDir, f), 'utf8');
+  for (const m of src.matchAll(/^    (?:function\s+([A-Za-z_$][\w$]*)\s*\(|var\s+([A-Za-z_$][\w$]*))/gm)) {
+    const name = m[1] || m[2];
+    if (seen.has(name) && seen.get(name) !== f) { throw new Error(`${f}: top-level name ${name} is already declared in ${seen.get(name)}`); }
+    seen.set(name, f);
+  }
+}
+
 const lines = host.split('\n');
 lines.forEach((ln, i) => {
   for (const ch of ln) {

@@ -29,7 +29,7 @@
   var META = {
     // ---------------------------------------------------------------- TEXT
     textAnim: {
-      cat: 'text', need: 'text', preview: 'text',
+      sec: 'text.animators', need: 'text', preview: 'text',
       name: ['Text Animation', 'تحريك النص'],
       kw: ['animate text letters words lines kinetic typography fade slide', 'تحريك نص حروف كلمات أسطر كتابة متحركة ظهور'],
       desc: ['Animate letters, words or lines with ready-made styles.', 'حرّك الحروف أو الكلمات أو الأسطر بأنماط جاهزة.'],
@@ -48,7 +48,7 @@
       }
     },
     typing: {
-      cat: 'text', need: 'text', preview: 'text',
+      sec: 'text.typing', need: 'text', preview: 'text',
       name: ['Typing', 'الكتابة الآلية'],
       kw: ['typewriter type writer cursor caret keyboard', 'آلة كاتبة كتابة مؤشر لوحة مفاتيح'],
       desc: ['Typewriter text with a blinking cursor and a human rhythm.', 'كتابة آلية بمؤشر وامض وإيقاع بشري طبيعي.'],
@@ -64,7 +64,7 @@
       }
     },
     exploder: {
-      cat: 'text', need: 'text', preview: 'text',
+      sec: 'text.letters', need: 'text', preview: 'text',
       name: ['Exploder', 'تفجير النص'],
       kw: ['explode scatter shatter assemble break particles', 'انفجار بعثرة تفكيك تجميع تحطيم'],
       desc: ['Blast letters apart or assemble them from pieces.', 'بعثرة الحروف في كل اتجاه أو تجميعها من القطع.'],
@@ -84,7 +84,7 @@
       }
     },
     counter: {
-      cat: 'text', need: 'textOrNone', preview: 'counter',
+      sec: 'text.numbers', need: 'textOrNone', preview: 'counter',
       name: ['Counter', 'العدّاد'],
       kw: ['number count up countdown percent price digits', 'رقم أرقام عد تصاعدي تنازلي نسبة سعر'],
       desc: ['Count up numbers with separators, prefix, suffix and Arabic digits.', 'عدّاد أرقام بفواصل وبادئة ولاحقة وأرقام عربية.'],
@@ -103,7 +103,7 @@
     },
     // ---------------------------------------------------------------- ANIMATE
     uiSequence: {
-      cat: 'animate', need: 'layers', preview: 'ui',
+      sec: 'anim.entrance', need: 'layers', preview: 'ui',
       name: ['UI Sequence', 'تتابع الواجهة'],
       kw: ['stagger cascade sequence list cards elements one by one', 'تتابع تسلسل عناصر قائمة بطاقات واحد تلو الآخر ظهور'],
       desc: ['Bring UI elements in one after another.', 'إظهار عناصر الواجهة واحدًا تلو الآخر.'],
@@ -119,7 +119,7 @@
       }
     },
     bounce: {
-      cat: 'animate', need: 'layers', preview: 'ui',
+      sec: 'anim.entrance', need: 'layers', preview: 'ui',
       name: ['Bounce', 'الارتداد'],
       kw: ['bounce elastic overshoot spring pop drop', 'ارتداد نابض مرن زنبرك سقوط قفز'],
       desc: ['Springy pop, drop or slide in, or inertia after your keyframes.', 'ظهور نابض أو سقوط أو انزلاق، أو ارتداد بعد مفاتيحك.'],
@@ -135,7 +135,7 @@
       }
     },
     carousel: {
-      cat: 'animate', need: 'two', preview: 'ui',
+      sec: 'grid.carousel', need: 'two', preview: 'ui',
       name: ['Carousel', 'الدوّار'],
       kw: ['carousel slider cards 3d ring coverflow cover flow gallery rotate wheel drum picker stack deck', 'دوار كاروسيل سلايدر بطاقات ثلاثي معرض تدوير عجلة رزمة كوفر فلو'],
       desc: ['Cards on a 3D ring, a curve, a cover flow, a stack or a wheel.', 'بطاقات في حلقة ثلاثية الأبعاد أو على منحنى أو كوفر فلو أو رزمة أو عجلة.'],
@@ -170,7 +170,7 @@
       }
     },
     autoInOut: {
-      cat: 'animate', need: 'layers', preview: 'ui',
+      sec: 'anim.entrance', need: 'layers', preview: 'ui',
       name: ['Auto In-Out', 'دخول وخروج تلقائي'],
       kw: ['intro outro in out fade slide enter exit', 'دخول خروج ظهور اختفاء بداية نهاية'],
       desc: ['Entrance and exit that follow the layer’s in and out points.', 'دخول وخروج يتبعان بداية الطبقة ونهايتها تلقائيًا.'],
@@ -184,7 +184,7 @@
       }
     },
     float: {
-      cat: 'animate', need: 'layers', preview: 'ui',
+      sec: 'anim.loops', need: 'layers', preview: 'ui',
       name: ['Float', 'الطفو'],
       kw: ['float hover idle wiggle drift levitate', 'طفو عائم تمايل انجراف'],
       desc: ['A calm floating loop that keeps elements alive.', 'حركة طفو هادئة ومتكررة تمنح العناصر حيوية.'],
@@ -198,7 +198,7 @@
       }
     },
     shake: {
-      cat: 'animate', need: 'layers', preview: 'ui',
+      sec: 'quick.attention', need: 'layers', preview: 'ui',
       name: ['Shake', 'الاهتزاز'],
       kw: ['shake vibrate wiggle error jitter earthquake', 'اهتزاز رجفة خطأ ارتجاج'],
       desc: ['Error shake, impact hit or a continuous wiggle.', 'اهتزاز رسالة خطأ أو صدمة أو اهتزاز مستمر.'],
@@ -213,7 +213,7 @@
       }
     },
     pathDraw: {
-      cat: 'animate', need: 'shape', preview: 'path',
+      sec: 'anim.paths', need: 'shape', preview: 'path',
       name: ['Path Draw', 'رسم المسار'],
       kw: ['path draw trim paths stroke line write on draw on erase signature handwriting outline', 'رسم مسار خط تريم ستروك حدود كتابة يدوية توقيع مسح'],
       desc: ['Draw strokes on, erase them, or run a dash along them.', 'ارسم الخطوط تدريجيًا أو امسحها أو حرّك جزءًا منها على المسار.'],
@@ -230,7 +230,7 @@
       }
     },
     followPath: {
-      cat: 'animate', need: 'layers', preview: 'path',
+      sec: 'anim.paths', need: 'layers', preview: 'path',
       name: ['Follow Path', 'التحرك على مسار'],
       kw: ['follow path motion path orient along curve mask pen route travel trajectory', 'تحريك على مسار مسار حركة منحنى قلم ماسك اتجاه تتبع خط سير'],
       desc: ['Move layers along a pen path, a mask or a ready-made curve.', 'حرّك الطبقات على مسار مرسوم بالقلم أو ماسك أو منحنى جاهز.'],
@@ -256,7 +256,7 @@
     },
     // ---------------------------------------------------------------- QUICK FX (one click)
     pulse: {
-      cat: 'quick', need: 'layers', preview: 'ui',
+      sec: 'quick.loops', need: 'layers', preview: 'ui',
       name: ['Pulse', 'النبض'],
       kw: ['pulse heartbeat beat scale pop breathe throb attention button cta', 'نبض نبضة قلب تكبير تنفس لفت انتباه زر'],
       desc: ['A looping pulse: smooth, heartbeat or pop.', 'نبضة متكررة: ناعمة أو كنبض القلب أو قفزة.'],
@@ -269,7 +269,7 @@
       }
     },
     swing: {
-      cat: 'quick', need: 'layers', preview: 'ui',
+      sec: 'quick.loops', need: 'layers', preview: 'ui',
       name: ['Swing', 'التأرجح'],
       kw: ['swing pendulum sway hang hanging sign rock tilt', 'تأرجح بندول تمايل معلق لافتة ميلان'],
       desc: ['Sway like a hanging sign, around any edge.', 'تمايل مثل لافتة معلقة، حول أي طرف.'],
@@ -283,7 +283,7 @@
       }
     },
     spin: {
-      cat: 'quick', need: 'layers', preview: 'ui',
+      sec: 'quick.loops', need: 'layers', preview: 'ui',
       name: ['Spin', 'الدوران'],
       kw: ['spin rotate turn flip card coin 360 loader spinner', 'دوران لف تدوير قلب بطاقة عملة تحميل'],
       desc: ['Spin non-stop, turn once or flip like a card.', 'دوران مستمر أو لفة واحدة أو قلب مثل البطاقة.'],
@@ -299,7 +299,7 @@
       }
     },
     blink: {
-      cat: 'quick', need: 'layers', preview: 'ui',
+      sec: 'quick.loops', need: 'layers', preview: 'ui',
       name: ['Blink', 'الوميض'],
       kw: ['blink flash strobe flicker on off alert notification', 'وميض ومضة فلاش ستروب ارتعاش تشغيل إطفاء تنبيه'],
       desc: ['Blink, strobe, or flicker like a faulty light.', 'وميض أو ستروب أو ارتعاش مثل ضوء متقطع.'],
@@ -313,7 +313,7 @@
       }
     },
     jelly: {
-      cat: 'quick', need: 'layers', preview: 'ui',
+      sec: 'quick.loops', need: 'layers', preview: 'ui',
       name: ['Jelly', 'الجيلي'],
       kw: ['jelly wobble squash stretch rubber jiggle bouncy', 'جيلي اهتزاز مطاطي ضغط مط هلام ارتجاج'],
       desc: ['A rubbery squash-and-stretch wobble.', 'اهتزاز مطاطي بالضغط والمط.'],
@@ -328,7 +328,7 @@
       }
     },
     glitch: {
-      cat: 'quick', need: 'layers', preview: 'ui',
+      sec: 'quick.looks', need: 'layers', preview: 'ui',
       name: ['Glitch', 'الجلتش'],
       kw: ['glitch digital distortion error jitter slices noise broken cyber', 'جلتش تشويش رقمي خلل اهتزاز شرائح تقطيع عطل'],
       desc: ['Digital jumps, flicker and sliced distortion.', 'قفزات رقمية ووميض وتقطيع مشوّه.'],
@@ -343,7 +343,7 @@
       }
     },
     neon: {
-      cat: 'quick', need: 'layers', preview: 'ui',
+      sec: 'quick.looks', need: 'layers', preview: 'ui',
       name: ['Neon', 'النيون'],
       kw: ['neon glow light tube sign bright outline flicker', 'نيون توهج ضوء أنبوب لافتة مضيء ارتعاش'],
       desc: ['A glowing neon tube, with an optional pulse and flicker.', 'توهج مثل أنبوب النيون، مع نبض وارتعاش اختياريين.'],
@@ -356,7 +356,7 @@
       }
     },
     shine: {
-      cat: 'quick', need: 'layers', preview: 'ui',
+      sec: 'quick.looks', need: 'layers', preview: 'ui',
       name: ['Shine', 'اللمعة'],
       kw: ['shine gloss sweep light reflection shimmer glint sheen button', 'لمعة لمعان بريق انعكاس ضوء مسح زر'],
       desc: ['A light sweep glides across the layer every few seconds.', 'لمعة ضوء تعبر الطبقة كل بضع ثوانٍ.'],
@@ -374,7 +374,7 @@
     },
     // ---------------------------------------------------------------- TRANSITIONS
     wipeReveal: {
-      cat: 'transitions', need: 'layers', preview: 'reveal',
+      sec: 'trans.wipes', need: 'layers', preview: 'reveal',
       name: ['Wipe Reveal', 'كشف بالمسح'],
       kw: ['wipe reveal mask linear block transition', 'مسح كشف قناع انتقال كتلة'],
       desc: ['Reveal any layer with a soft wipe or a colour block.', 'اكشف أي طبقة بمسح ناعم أو بكتلة لونية.'],
@@ -391,7 +391,7 @@
       }
     },
     gradientReveal: {
-      cat: 'transitions', need: 'layers', preview: 'text',
+      sec: 'trans.wipes', need: 'layers', preview: 'text',
       name: ['Gradient Reveal', 'كشف متدرج'],
       kw: ['gradient reveal feather glow edge transition', 'كشف متدرج حافة توهج انتقال'],
       desc: ['A soft sweep with a glowing two-colour edge.', 'كشف ناعم بحافة متوهجة بلونين.'],
@@ -410,7 +410,7 @@
       }
     },
     pixelWipe: {
-      cat: 'transitions', need: 'layers', preview: 'reveal',
+      sec: 'trans.digital', need: 'layers', preview: 'reveal',
       name: ['Pixel Wipe', 'مسح بكسلي'],
       kw: ['pixel wipe digital glitch blocks mosaic transition', 'بكسل بكسلات مسح رقمي مربعات فسيفساء انتقال'],
       desc: ['A pixelated wipe with a ragged, glowing edge.', 'مسح بكسلي بحافة متعرجة ومضيئة.'],
@@ -429,7 +429,7 @@
       }
     },
     shapeReveal: {
-      cat: 'transitions', need: 'layers', preview: 'reveal',
+      sec: 'trans.mask', need: 'layers', preview: 'reveal',
       name: ['Shape Reveal', 'كشف بالأشكال'],
       kw: ['shape reveal mask transition circle iris box diamond star clock wipe split blinds', 'كشف أشكال ماسك قناع انتقال دائرة مربع معين نجمة ساعة انقسام ستائر'],
       desc: ['Reveal layers through an opening circle, star, clock, blinds and more.', 'اكشف الطبقات عبر دائرة أو نجمة أو ساعة أو ستائر تنفتح.'],
@@ -449,7 +449,7 @@
       }
     },
     pixelate: {
-      cat: 'transitions', need: 'layers', preview: 'reveal',
+      sec: 'trans.digital', need: 'layers', preview: 'reveal',
       name: ['Pixelate', 'البكسلة'],
       kw: ['pixelate pixel pixels mosaic 8-bit 8bit blocks retro digital transition', 'بكسلة بكسل بكسلات فسيفساء مربعات ريترو رقمي انتقال'],
       desc: ['Build a layer up from big pixels, or break it down into them.', 'أظهر الطبقة من بكسلات كبيرة أو فكّكها إليها.'],
@@ -466,7 +466,7 @@
     },
     // ---------------------------------------------------------------- INTERACTION
     cursor: {
-      cat: 'interaction', need: 'layers', preview: 'ui',
+      sec: 'ui.pointer', need: 'layers', preview: 'ui',
       name: ['Cursor', 'مؤشر الفأرة'],
       kw: ['mouse pointer click cursor hand tap demo', 'ماوس فأرة مؤشر نقر ضغط يد'],
       desc: ['An animated cursor that travels to your layers and clicks them.', 'مؤشر متحرك ينتقل إلى طبقاتك وينقر عليها.'],
@@ -487,7 +487,7 @@
       }
     },
     hover: {
-      cat: 'interaction', need: 'layers', preview: 'ui', pointer: true,
+      sec: 'ui.pointer', need: 'layers', preview: 'ui', pointer: true,
       name: ['Hover', 'التمرير'],
       kw: ['hover proximity magnetic scale tilt mouse over', 'تمرير اقتراب مغناطيسي تكبير ميل'],
       desc: ['Layers grow, tilt or move when the cursor gets close.', 'تكبر الطبقات أو تميل أو تتحرك عند اقتراب المؤشر.'],
@@ -506,7 +506,7 @@
       }
     },
     smartZoom: {
-      cat: 'interaction', need: 'layers', preview: 'ui',
+      sec: 'cam.moves', need: 'layers', preview: 'ui',
       name: ['Smart Zoom', 'تكبير ذكي'],
       kw: ['zoom camera focus push in punch magnify', 'تكبير تقريب كاميرا تركيز زوم'],
       desc: ['Zoom into any point of a screen and back out.', 'تكبير إلى أي نقطة في الشاشة ثم العودة.'],
@@ -524,7 +524,7 @@
       }
     },
     spotlight: {
-      cat: 'interaction', need: 'layers', preview: 'ui',
+      sec: 'ui.focus', need: 'layers', preview: 'ui',
       name: ['Spotlight', 'تسليط الضوء'],
       kw: ['spotlight focus highlight dim blur emphasis', 'تسليط ضوء تركيز إبراز تعتيم تمويه'],
       desc: ['Dim and blur everything except the layers you pick.', 'عتّم وموّه كل شيء ما عدا الطبقات التي تختارها.'],
@@ -544,7 +544,7 @@
     },
     // ---------------------------------------------------------------- APPEARANCE
     glass: {
-      cat: 'appearance', need: 'layers', preview: 'ui',
+      sec: 'look.glass', need: 'layers', preview: 'ui',
       name: ['Glass', 'الزجاج'],
       kw: ['frosted glass glassmorphism blur card background', 'زجاج ضبابي زجاجي بطاقة خلفية تمويه'],
       desc: ['A frosted-glass card behind any layer.', 'بطاقة زجاجية ضبابية خلف أي طبقة.'],
@@ -560,7 +560,7 @@
       }
     },
     gradient: {
-      cat: 'appearance', need: 'layers', preview: 'ui',
+      sec: 'look.color', need: 'layers', preview: 'ui',
       name: ['Gradient', 'التدرج اللوني'],
       kw: ['gradient fill color linear radial ramp', 'تدرج ألوان تعبئة لون خطي دائري'],
       desc: ['Fill text or shapes with a linear or radial gradient.', 'املأ النصوص أو الأشكال بتدرج خطي أو دائري.'],
@@ -575,7 +575,7 @@
       }
     },
     shadow: {
-      cat: 'appearance', need: 'layers', preview: 'ui',
+      sec: 'look.shadow', need: 'layers', preview: 'ui',
       name: ['Shadow', 'الظل'],
       kw: ['drop shadow depth elevation soft', 'ظل عمق ارتفاع ناعم'],
       desc: ['A soft, realistic two-layer shadow.', 'ظل واقعي ناعم من طبقتين.'],
@@ -590,14 +590,14 @@
     },
     // ---------------------------------------------------------------- UTILITIES
     smartEase: {
-      cat: 'utilities', need: 'keys', preview: 'ease', action: 'ease',
+      sec: 'keys.curves', need: 'keys', preview: 'ease', action: 'ease',
       name: ['Smart Ease', 'التنعيم الذكي'],
       kw: ['ease easing curve bezier speed graph velocity keyframes', 'تنعيم منحنى سرعة بيزيه مفاتيح'],
       desc: ['Shape the speed of selected keyframes with a bezier curve.', 'تحكّم بسرعة المفاتيح المحددة بمنحنى بيزيه.'],
       c: {}
     },
     loop: {
-      cat: 'utilities', need: 'keys', preview: 'loop',
+      sec: 'keys.utils', need: 'keys', preview: 'loop',
       name: ['Loop', 'التكرار'],
       kw: ['loop repeat cycle pingpong keyframes', 'تكرار حلقة دوري ذهاب إياب مفاتيح'],
       desc: ['Loop keyframes: cycle, ping-pong, offset or continue.', 'كرّر المفاتيح: دوريًا أو ذهابًا وإيابًا أو تراكميًا.'],
@@ -608,7 +608,7 @@
       }
     },
     anchor: {
-      cat: 'utilities', need: 'layers', preview: 'anchor', action: 'anchor',
+      sec: 'util.layout', need: 'layers', preview: 'anchor', action: 'anchor',
       name: ['Anchor Point', 'نقطة الارتكاز'],
       kw: ['anchor point pivot center origin', 'نقطة ارتكاز محور مركز أصل'],
       desc: ['Move the anchor point without moving the layer.', 'انقل نقطة الارتكاز دون أن تتحرك الطبقة.'],
@@ -616,19 +616,87 @@
     }
   };
 
-  var CATS = ['text', 'animate', 'quick', 'transitions', 'interaction', 'appearance', 'utilities'];
-  var ORDER_LIST = ['textAnim', 'typing', 'exploder', 'counter', 'uiSequence', 'bounce', 'carousel', 'autoInOut', 'float', 'shake', 'pathDraw', 'followPath',
-    'pulse', 'swing', 'spin', 'blink', 'jelly', 'glitch', 'neon', 'shine',
-    'wipeReveal', 'gradientReveal', 'pixelWipe', 'shapeReveal', 'pixelate', 'cursor', 'hover', 'smartZoom', 'spotlight', 'glass', 'gradient', 'shadow',
-    'smartEase', 'loop', 'anchor'];
+  // groups (the chips on the home screen) and the sections inside them, in display order
+  var GROUPS = ['text', 'animate', 'quick', 'camera', 'transitions', 'look', 'grid', 'ui', 'gen', 'data', 'keys', 'track', 'audio', '3d', 'util'];
+  var SECTIONS = [
+    ['text.animators', 'Text Animators', 'محرّكات النص'], ['text.typing', 'Typing & Code', 'الكتابة والترميز'],
+    ['text.numbers', 'Numbers & Time', 'الأرقام والوقت'], ['text.reveals', 'Text Reveals', 'إظهار النص'],
+    ['text.highlight', 'Highlights & Boxes', 'التمييز والإطارات'], ['text.arabic', 'Arabic Type', 'الخط العربي'],
+    ['text.letters', 'Letters & Paths', 'الحروف والمسارات'],
+    ['anim.entrance', 'Entrances', 'الدخول والخروج'], ['anim.loops', 'Loops', 'الحركات المتكررة'],
+    ['anim.paths', 'Paths & Trails', 'المسارات والأثر'], ['anim.physics', 'Physics', 'الفيزياء'],
+    ['quick.loops', 'Loop FX', 'مؤثرات متكررة'], ['quick.attention', 'Attention', 'لفت الانتباه'], ['quick.looks', 'Look FX', 'مؤثرات المظهر'],
+    ['cam.shake', 'Camera Shake', 'اهتزاز الكاميرا'], ['cam.moves', 'Camera Moves', 'حركات الكاميرا'], ['cam.lens', 'Lens & Frame', 'العدسة والإطار'],
+    ['trans.wipes', 'Wipes', 'المسح'], ['trans.digital', 'Pixel & Digital', 'البكسل والرقمي'], ['trans.mask', 'Mask & Shape', 'الأقنعة والأشكال'],
+    ['trans.light', 'Light & Blur', 'الضوء والبلور'], ['trans.3d', '3D Transitions', 'انتقالات ثلاثية الأبعاد'],
+    ['look.glow', 'Glow & Light', 'التوهج والإضاءة'], ['look.shadow', 'Shadows & Depth', 'الظلال والعمق'], ['look.reflect', 'Reflections', 'الانعكاس'],
+    ['look.glass', 'Glass & Materials', 'الزجاج والخامات'], ['look.outline', 'Outlines', 'الحدود'], ['look.color', 'Gradients & Color', 'التدرجات والألوان'],
+    ['look.stylize', 'Stylize', 'الأنماط الفنية'], ['look.blur', 'Blur & Focus', 'البلور والتركيز'], ['look.warp', 'Warp', 'التشويه'],
+    ['look.optics', 'Mirrors & Optics', 'المرايا والعدسات'],
+    ['grid.carousel', 'Carousels & Sliders', 'الكاروسيل والسلايدر'], ['grid.builder', 'Grid Builder', 'بناء الشبكات'], ['grid.layouts', 'Layouts', 'التخطيطات'],
+    ['ui.pointer', 'Cursor & Touch', 'المؤشر واللمس'], ['ui.focus', 'Focus', 'التركيز'], ['ui.controls', 'UI Controls', 'عناصر التحكم'],
+    ['ui.feedback', 'Feedback', 'التنبيهات والتفاعل'],
+    ['gen.bursts', 'Bursts', 'الانفجارات'], ['gen.bg', 'Backgrounds', 'الخلفيات'], ['gen.annot', 'Annotations', 'التعليقات التوضيحية'],
+    ['gen.shapes', 'Shapes', 'الأشكال'],
+    ['data.charts', 'Charts', 'المخططات'], ['data.info', 'Infographics', 'الإنفوجرافيك'],
+    ['keys.curves', 'Curves', 'المنحنيات'], ['keys.physics', 'Physics Keys', 'مفاتيح فيزيائية'], ['keys.timing', 'Timing', 'التوقيت'],
+    ['keys.utils', 'Keyframe Utilities', 'أدوات المفاتيح'],
+    ['track.trackers', 'Trackers', 'أدوات التتبع'], ['track.data', 'Track Data', 'استخدام بيانات التتبع'],
+    ['audio.library', 'Sound Library', 'مكتبة الأصوات'], ['audio.fx', 'Audio Effects', 'مؤثرات صوتية'], ['audio.react', 'Audio Reactive', 'التفاعل مع الصوت'],
+    ['3d.objects', '3D Objects', 'مجسمات ثلاثية الأبعاد'], ['3d.scene', '3D Scene', 'المشهد ثلاثي الأبعاد'],
+    ['util.layout', 'Layout', 'التخطيط والمحاذاة'], ['util.layers', 'Layers', 'الطبقات'], ['util.fxstack', 'Effect Stack', 'ترتيب التأثيرات'],
+    ['util.export', 'Export', 'التصدير']
+  ];
+  var SEC_NAME = {};
+  SECTIONS.forEach(function (s) { SEC_NAME[s[0]] = [s[1], s[2]]; });
 
+  // more tools register from js/tools/*.js: SF.tools.add({ id: meta, ... }); meta.icon is the icon's SVG body
+  function add(more) {
+    for (var id in more) {
+      if (!more.hasOwnProperty(id)) { continue; }
+      META[id] = more[id];
+      if (more[id].icon && SF.icons) { SF.icons.names[id] = more[id].icon; }
+    }
+  }
+  // order: section by section, tools in the order they were registered; every tool gets its group as cat
+  var ORDER_LIST = [];
+  function finalize() {
+    ORDER_LIST.length = 0;
+    var bySec = {};
+    Object.keys(META).forEach(function (id) {
+      var m = META[id];
+      if (!m.sec || !SEC_NAME[m.sec]) { if (window.console) { console.warn('[SaaSFlow] tool without a section:', id); } return; }
+      if (!(window.SF_DEFS || {})[id]) { if (window.console) { console.warn('[SaaSFlow] tool missing from the host script:', id); } return; }
+      m.cat = m.sec.split('.')[0];
+      (bySec[m.sec] = bySec[m.sec] || []).push(id);
+    });
+    SECTIONS.forEach(function (s) { (bySec[s[0]] || []).forEach(function (id) { ORDER_LIST.push(id); }); });
+    return ORDER_LIST;
+  }
+  function sectionsOf(group) { return SECTIONS.filter(function (s) { return s[0].split('.')[0] === group; }).map(function (s) { return s[0]; }); }
+
+  // a control's panel meta: { ar, min, max ... }, or just its Arabic label, or [label, Arabic items];
+  // slider ranges the host script gives (rg()) fill in what the panel leaves out
+  function normMeta(m, c) {
+    if (typeof m === 'string') { m = { ar: m }; }
+    else if (Array.isArray(m)) { m = { ar: m[0], items: m[1] }; }
+    else { m = m || {}; }
+    var o = c[3];
+    if (o && (c[1] === 'sl') && o.min !== undefined) {
+      var r = {}, k;
+      for (k in o) { if (o.hasOwnProperty(k)) { r[k] = o[k]; } }
+      for (k in m) { if (m.hasOwnProperty(k)) { r[k] = m[k]; } }
+      m = r;
+    }
+    return m;
+  }
   // merged control list for a tool: host controls (+ UI meta) followed by panel-only extras
   function controlsOf(id) {
     var def = (window.SF_DEFS || {})[id] || { controls: [] };
     var meta = META[id] || { c: {} };
     var out = [];
     for (var i = 0; i < def.controls.length; i++) {
-      var c = def.controls[i], m = meta.c[c[0]] || {};
+      var c = def.controls[i], m = normMeta(meta.c[c[0]], c);
       if (c[1] === 'ly') { continue; }
       var o = { id: c[0], type: c[1], en: c[2], ar: m.ar || c[2], def: c[4], host: true, m: m };
       if (c[1] === 'dd') {
@@ -652,5 +720,6 @@
     controlsOf(id).forEach(function (c) { o[c.id] = (c.def && typeof c.def === 'object') ? c.def.slice() : c.def; });
     return o;
   }
-  SF.tools = { meta: META, cats: CATS, list: ORDER_LIST, controlsOf: controlsOf, defaults: defaults };
+  SF.tools = { meta: META, cats: GROUPS, sections: SECTIONS, secName: SEC_NAME, sectionsOf: sectionsOf, list: ORDER_LIST, add: add, finalize: finalize,
+    controlsOf: controlsOf, defaults: defaults, S: S, START: START, PLAYHEAD: PLAYHEAD, ORDER: ORDER, MODE_AR: MODE_AR, EASE_AR: EASE_AR, DIR4_AR: DIR4_AR, has: has };
 })();
