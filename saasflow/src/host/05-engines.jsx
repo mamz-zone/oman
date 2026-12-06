@@ -104,6 +104,7 @@
     // make(c, p, ctx, targets) returns the new layer; build(D, p, ctx, targets) wires it.
     // def.top: always at the top of the comp (comp-wide looks); otherwise above the selection.
     // def.len(p): length when nothing is selected (from the playhead); default: to the end of the comp.
+    // def.atPlayhead: start at the playhead for def.len(p) even when layers are selected (it goes above them).
     // ------------------------------------------------------------------
     function creatorTool(def, make, build) {
         def.creates = true;
@@ -118,7 +119,7 @@
             if (old && def.needTargets && !targets.length && def.targetsOf) { targets = def.targetsOf(old); }
             var span = null;
             if (old) { span = [old.inPoint, old.outPoint]; }
-            else if (targets.length && !def.wholeComp) { span = spanOf(targets); }
+            else if (targets.length && !def.wholeComp && !def.atPlayhead) { span = spanOf(targets); }
             else if (def.wholeComp) { span = [0, c.duration]; }
             else {
                 var t0 = (c.time > 0 && c.time < c.duration - c.frameDuration) ? c.time : 0;

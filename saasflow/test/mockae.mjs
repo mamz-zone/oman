@@ -158,6 +158,9 @@ const FX = {
   'ADBE Offset': ['Offset', [L2('ADBE Offset-0001', 'Shift Center To', [960, 540], { spatial: true }), L1('ADBE Offset-0002', 'Blend With Original', 0, { max: 100 })]],
   'ADBE Minimax': ['Minimax', [L1('ADBE Minimax-0001', 'Operation', 2, { popup: 4 }), L1('ADBE Minimax-0002', 'Radius', 0, { min: 0 }), L1('ADBE Minimax-0003', 'Channel', 1, { popup: 6 }),
     L1('ADBE Minimax-0004', 'Direction', 1, { popup: 3 }), L1('ADBE Minimax-0005', "Don't Shrink Edges", 0)]],
+  'ADBE CHANNEL MIXER': ['Channel Mixer', ['Red-Red', 'Red-Green', 'Red-Blue', 'Red-Const', 'Green-Red', 'Green-Green', 'Green-Blue', 'Green-Const',
+    'Blue-Red', 'Blue-Green', 'Blue-Blue', 'Blue-Const'].map((n, i) => L1('ADBE CHANNEL MIXER-' + String(i + 1).padStart(4, '0'), n, [0, 5, 10].includes(i) ? 100 : 0, { min: -200, maxv: 200 }))
+    .concat([L1('ADBE CHANNEL MIXER-0013', 'Monochrome', 0)])],
   'ADBE Brightness & Contrast 2': ['Brightness & Contrast', [L1('ADBE Brightness & Contrast 2-0001', 'Brightness', 0, { min: -150, maxv: 150 }),
     L1('ADBE Brightness & Contrast 2-0002', 'Contrast', 0, { min: -100, maxv: 100 }), L1('ADBE Brightness & Contrast 2-0003', 'Use Legacy (supports HDR)', 0)]],
   'ADBE 3D Tracker': ['3D Camera Tracker', [L1('ADBE 3D Tracker-0001', 'Shot Type', 1, { popup: 3 })]],
@@ -969,6 +972,20 @@ export function createAE() {
   // layer space -> comp space as the comp shows it: 3D layers through the camera
   function toComp(L, p, t) { const w = toWorld(L, p, t); return L._3d && L._kind !== 'camera' && L._kind !== 'light' ? project(L._comp, w, t) : w; }
   function fromComp(L, p, t) { return fromWorld(L, p, t); }
+  // a comp point as seen by the camera, on the layer's own surface (z = 0 in layer space); 2D layers: fromComp
+  function fromCompToSurface(L, p, t) {
+    if (!(L._3d && L._kind !== 'camera' && L._kind !== 'light')) { const q = fromWorld(L, [p[0], p[1]], t); return [q[0], q[1]]; }
+    const C = L._comp, V = viewOf(C, t), sx = (p[0] - C.width / 2) / V.zoom, sy = (p[1] - C.height / 2) / V.zoom;
+    const dir = [0, 1, 2].map((i) => V.f[i] + sx * V.r[i] + sy * V.d[i]);
+    const o = toWorld(L, [0, 0, 0], t), ex = toWorld(L, [1, 0, 0], t), ey = toWorld(L, [0, 1, 0], t);
+    const a = [ex[0] - o[0], ex[1] - o[1], ex[2] - o[2]], b = [ey[0] - o[0], ey[1] - o[1], ey[2] - o[2]];
+    const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const den = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
+    if (Math.abs(den) < 1e-12) { return [0, 0]; }
+    const k = ((o[0] - V.pos[0]) * n[0] + (o[1] - V.pos[1]) * n[1] + (o[2] - V.pos[2]) * n[2]) / den;
+    const q = fromWorld(L, [V.pos[0] + dir[0] * k, V.pos[1] + dir[1] * k, V.pos[2] + dir[2] * k], t);
+    return [q[0], q[1]];
+  }
 
   // ---------------------------------------------------------------------------
   // expressions
@@ -1050,6 +1067,7 @@ export function createAE() {
       },
       toComp: (p, tt) => toComp(L, vec(p), tt === undefined ? t : tt),
       fromComp: (p, tt) => fromComp(L, vec(p), tt === undefined ? t : tt),
+      fromCompToSurface: (p, tt) => fromCompToSurface(L, vec(p), tt === undefined ? t : tt),
       toWorld: (p, tt) => toWorld(L, vec(p), tt === undefined ? t : tt),
       fromWorld: (p, tt) => fromWorld(L, vec(p), tt === undefined ? t : tt),
       get marker() {

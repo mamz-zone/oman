@@ -3,7 +3,8 @@
 
 // layer rigs: every one must work on 3D, separated and parented layers and on a lone text or shape layer
 export const LAYER2 = ['glow', 'lightRays', 'kenBurns', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'contactShadow', 'outline', 'dashedBorder',
-  'liquidGlass', 'chrome'];
+  'liquidGlass', 'chrome', 'proGradient', 'gradientMap', 'hueCycle', 'colorPop', 'posterize', 'motionStreak', 'focusPull', 'ripple', 'waveWarp', 'bulge',
+  'twirl', 'heatHaze', 'kaleido', 'mirror', 'fisheye', 'polarWarp'];
 // rigs that only take text layers
 export const TEXT2 = [];
 // mid-timeline specs (layers trimmed or slid to 4-9 s)
@@ -12,12 +13,19 @@ export const TIMED2 = {
   reflection: { sel: (s) => [s.en, s.cards[0]], still: true }, waterReflect: { sel: (s) => [s.cards[1]], loop: true }, castShadow: { sel: (s) => [s.cards[2]], still: true },
   longShadow: { sel: (s) => [s.en], still: true }, contactShadow: { sel: (s) => [s.cards[0]], still: true }, outline: { sel: (s) => [s.en], still: true },
   dashedBorder: { sel: (s) => [s.cards[1]] },
-  liquidGlass: { sel: (s) => [s.en, s.cards[1]], still: true }, chrome: { sel: (s) => [s.en], loop: true }
+  liquidGlass: { sel: (s) => [s.en, s.cards[1]], still: true }, chrome: { sel: (s) => [s.en], loop: true },
+  proGradient: { sel: (s) => [s.en, s.cards[0]], still: true }, gradientMap: { sel: (s) => [s.img], still: true }, hueCycle: { sel: (s) => [s.cards[1]] },
+  colorPop: { sel: (s) => [s.img], still: true }, posterize: { sel: (s) => [s.img], still: true }, motionStreak: { sel: (s) => [s.cards[0]], still: true },
+  focusPull: { sel: (s) => [s.en] }, ripple: { sel: (s) => [s.img], still: true }, waveWarp: { sel: (s) => [s.en], loop: true },
+  bulge: { sel: (s) => [s.img], still: true }, twirl: { sel: (s) => [s.cards[2]], still: true }, heatHaze: { sel: (s) => [s.img], loop: true },
+  kaleido: { sel: (s) => [s.img], loop: true }, mirror: { sel: (s) => [s.img], still: true }, fisheye: { sel: (s) => [s.img], still: true },
+  polarWarp: { sel: (s) => [s.cards[1]], still: true }
 };
 // rigs that make their own layer; layers = how many layers one apply makes
 export const CREATORS2 = {
   bloom: 1, lensFlare: 1, camShake: 1, handheld: 1, earthquake: 1, impactShake: 1, shakeFlash: 1, shakeLens: 1, beatShake: 1,
-  camRig: 2, orbitCam: 2, dollyZoom: 2, vignette: 1, letterbox: 1
+  camRig: 2, orbitCam: 2, dollyZoom: 2, vignette: 1, letterbox: 1,
+  colorGrade: 1, filmGrain: 1, vhs: 2, crt: 2, tiltShift: 1, zoomBurst: 1
 };
 
 import { BlendingMode } from './mockae.mjs';
@@ -475,6 +483,301 @@ export function register(h) {
     check(cl.ok && cl.n === 3 && c.numLayers === n0 - 1, () => 'cleaned ' + JSON.stringify(cl) + ' layers ' + c.numLayers);
     c.select([s.cards[1]]);
     check(!call('read', 'glow').found && !call('read', 'float').found, 'nothing left');
+  });
+
+  // ---------------------------------------------------------------- gradients & color
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).concat([1]);
+  const TONES = ['CC Toner-0006', 'CC Toner-0005', 'CC Toner-0004', 'CC Toner-0003', 'CC Toner-0002'];
+  const tones = (L, px, t) => TONES.map((k) => at(L, px + 'Map FX', k, t));
+  const rectMid = (L, t = 0) => { const r = L.sourceRectAtTime(t, false); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const tprop = (L, mn, t) => prop(L, mn)._post(t);
+  toolTest('proGradient', {
+    sel: (s) => [s.cards[0], s.en], params: { stops: '3', angle: 90 }, update: { shape: 'reflected' }, animated: false,
+    after: ({ s }) => {
+      const L = s.cards[0], r = L.sourceRectAtTime(0, false), C = rectMid(L);
+      const a = at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0001', 0), b = at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0003', 0);
+      check(near(a, [r.left, C[1]], 0.01) && near(b, [r.left + r.width, C[1]], 0.01), () => `angle 90 runs left to right ${r2(a)} ${r2(b)}`);
+      const sl = tones(L, 'Pro Gradient - ', 0);
+      check(near(sl[0], rgb('#7c3aed'), 0.002) && near(sl[2], rgb('#ec4899'), 0.002) && near(sl[4], rgb('#fbbf24'), 0.002), () => 'three stops over the five tones ' + r2(sl));
+      check(at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 0) === 0 && at(L, 'Pro Gradient - Corners FX', 'ADBE 4ColorGradient-0011', 0) === 0, 'ramp on, corners off');
+      check(near(at(L, 'Pro Gradient - Mix FX', 'CC Composite-0001', 0), 0), 'full mix hides the original colours');
+    },
+    afterUpdate: ({ s }) => {
+      const sl = tones(s.cards[0], 'Pro Gradient - ', 0);
+      check(near(sl[2], rgb('#7c3aed'), 0.002) && near(sl[0], rgb('#fbbf24'), 0.002) && near(sl[4], rgb('#fbbf24'), 0.002), () => 'reflected: the first stop in the middle ' + r2(sl));
+    }
+  });
+  toolTest('proGradient', {
+    label: 'radial, colour flow, four corners', sel: (s) => [s.img], params: { shape: 'radial', animate: 'flow', speed: 1, stops: '2' }, update: { shape: 'corners' },
+    after: ({ s }) => {
+      const L = s.img;
+      check(at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0005', 0) === 2 && near(at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0001', 0), rectMid(L), 0.01), 'radial from the centre');
+      const s0 = tones(L, 'Pro Gradient - ', 0), s1 = tones(L, 'Pro Gradient - ', 0.5);
+      check(!near(s0[0], s1[0], 0.01), () => 'the colours flow ' + r2([s0[0], s1[0]]));
+    },
+    afterUpdate: ({ s }) => {
+      const L = s.img, r = L.sourceRectAtTime(0, false), p1 = at(L, 'Pro Gradient - Corners FX', 'ADBE 4ColorGradient-0001', 0);
+      check(at(L, 'Pro Gradient - Corners FX', 'ADBE 4ColorGradient-0011', 0) === 100 && at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 0) === 100, 'corners on, ramp off');
+      check(near(p1, [r.left, r.top], 0.5), () => 'point 1 at the top left ' + r2(p1));
+    }
+  });
+  test('pro gradient: a 3D layer keeps its gradient in its own space', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.cards[1];
+    const cam = new (ae.globals.CameraLayer)(c, 'camera', 'Camera 1');
+    c._layers.unshift(cam);
+    L.threeDLayer = true;
+    prop(L, 'ADBE Rotate Y').setValue(50);
+    c.select([L]);
+    check(call('apply', 'proGradient', asciiJSON({ angle: 90 })).ok, 'apply');
+    evalAll(c, '3D');
+    const r = L.sourceRectAtTime(0, false);
+    check(near(at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0001', 0)[0], r.left, 0.01), 'the ramp is laid out on the layer, not on the screen');
+  });
+  toolTest('gradientMap', {
+    sel: (s) => [s.img], params: { reverse: true, mix: 60 }, update: { cycle: 1 }, animated: false,
+    after: ({ s }) => {
+      const sl = tones(s.img, 'Gradient Map - ', 0);
+      check(near(sl[0], rgb('#f472b6'), 0.002) && near(sl[4], rgb('#1e1b4b'), 0.002), () => 'reversed: the light stop on the shadows ' + r2(sl));
+      check(near(at(s.img, 'Gradient Map - Mix FX', 'CC Composite-0001', 0), 40), 'the layer shows through at 40 %');
+    },
+    afterUpdate: ({ s }) => { check(!near(tones(s.img, 'Gradient Map - ', 0)[0], tones(s.img, 'Gradient Map - ', 0.4)[0], 0.01), 'the palette cycles'); }
+  });
+  creatorTest('colorGrade', {
+    params: { look: 'tealOrange', strength: 50, temperature: 40, fade: 30 }, update: { look: 'noir' }, animated: false,
+    after: ({ c }) => {
+      const A = c.layer(1), px = 'Color Grade - ';
+      check(A.adjustmentLayer && A.name === 'SaaSFlow Color Grade', 'an adjustment layer on top');
+      check(near(at(A, px + 'Tone FX', 'CC Toner-0007', 0), 100 - 38 * 0.5), 'teal & orange toning at half strength');
+      check(near(at(A, px + 'Saturation FX', 'ADBE Color Balance (HLS)-0003', 0), 6), 'the look\'s saturation, scaled');
+      const rr = at(A, px + 'Balance FX', 'ADBE CHANNEL MIXER-0001', 0), bb = at(A, px + 'Balance FX', 'ADBE CHANNEL MIXER-0011', 0);
+      check(rr > 93.4 && bb < rr - 10, () => `warmer: red ${r2(rr)} over blue ${r2(bb)}`);
+      check(near(at(A, px + 'Balance FX', 'ADBE CHANNEL MIXER-0004', 0), 30 * 0.22), 'fade lifts the blacks');
+    },
+    afterUpdate: ({ c }) => { check(near(at(c.layer(1), 'Color Grade - Saturation FX', 'ADBE Color Balance (HLS)-0003', 0), -50), 'noir drains the colour'); }
+  });
+  toolTest('hueCycle', {
+    sel: (s) => [s.cards[1]], params: { speed: 90 }, update: { mode: 'steps', steps: 4 },
+    after: ({ s }) => { check(near(at(s.cards[1], 'Hue Cycle - Hue FX', 'ADBE Color Balance (HLS)-0001', 1), 90), 'continuous: 90 degrees after a second'); },
+    afterUpdate: ({ s }) => {
+      const h = [0.5, 1.5, 2.5].map((t) => at(s.cards[1], 'Hue Cycle - Hue FX', 'ADBE Color Balance (HLS)-0001', t));
+      check(near(h[0], 0) && near(h[1], 90) && near(h[2], 180), () => 'steps of 90 ' + r2(h));
+    }
+  });
+  toolTest('colorPop', {
+    sel: (s) => [s.img], params: { animate: 'in', duration: 1, match: 'rgb' },
+    after: ({ s }) => {
+      const a0 = at(s.img, 'Color Pop - Keep FX', 'ADBE Leave Color-0001', 0), a1 = at(s.img, 'Color Pop - Keep FX', 'ADBE Leave Color-0001', 1.2);
+      check(near(a0, 0) && near(a1, 100), () => `drains in ${r2([a0, a1])}`);
+      check(at(s.img, 'Color Pop - Keep FX', 'ADBE Leave Color-0005', 0) === 1, 'matched by RGB');
+    }
+  });
+
+  // ---------------------------------------------------------------- stylize
+  toolTest('posterize', {
+    sel: (s) => [s.img], params: { levels: 5, rate: 8 }, animated: false,
+    after: ({ s }) => { check(at(s.img, 'Posterize - Levels FX', 'ADBE Posterize-0001', 0) === 5 && at(s.img, 'Posterize - Stutter FX', 'ADBE Posterize Time-0001', 0) === 8, 'levels and stutter'); }
+  });
+  creatorTest('filmGrain', {
+    params: { amount: 40, rate: 12, size: 150 }, update: { mode: 'screen' }, animated: false,
+    after: ({ c, ae }) => {
+      const G = c.layer(1);
+      check(G.blendingMode === ae.globals.BlendingMode.OVERLAY, 'overlay');
+      check(near(tprop(G, 'ADBE Opacity', 0), 40) && near(tprop(G, 'ADBE Scale', 0), [150, 150]), 'amount and grain size');
+      check(at(G, 'Film Grain - Rate FX', 'ADBE Posterize Time-0001', 0) === 12, 'grain rate');
+    },
+    afterUpdate: ({ c, ae }) => { check(c.layer(1).blendingMode === ae.globals.BlendingMode.SCREEN, 'the blend follows the menu'); }
+  });
+  creatorTest('vhs', {
+    params: { glitch: 100 },
+    after: ({ c }) => {
+      const A = c.layer(1), Ln = c.layer(2), px = 'VHS - ';
+      check(A.adjustmentLayer && Ln.comment === 'saasflow:vhsLines', 'an adjustment layer with its scanlines under it');
+      check(near(tprop(Ln, 'ADBE Opacity', 1), 25), 'scanlines at 25 %');
+      const hs = [];
+      for (let t = 0.01; t < 4; t += 0.25) { hs.push(at(A, px + 'Glitch FX', 'ADBE Wave Warp-0002', t)); }
+      check(hs.some((h) => h > 5) && hs.some((h) => h === 0), () => 'tracking glitches come and go ' + r2(hs));
+      check(near(at(A, px + 'Bleed FX', 'ADBE Channel Blur-0001', 0), 8), 'colour bleed');
+    }
+  });
+  creatorTest('crt', {
+    params: { curvature: 50 }, update: { amount: 50 },
+    after: ({ c }) => {
+      const A = c.layer(1);
+      check(near(at(A, 'CRT - Curve FX', 'ADBE Optics Compensation-0001', 0), 30) && at(A, 'CRT - Curve FX', 'ADBE Optics Compensation-0002', 0) === 1, 'curved glass');
+      check(c.layer(2).comment === 'saasflow:crtLines' && near(tprop(c.layer(2), 'ADBE Opacity', 0.5), 35), 'scanlines');
+    },
+    afterUpdate: ({ c }) => { check(near(at(c.layer(1), 'CRT - Curve FX', 'ADBE Optics Compensation-0001', 0), 15), 'amount scales every part'); }
+  });
+
+  // ---------------------------------------------------------------- blur & focus
+  creatorTest('tiltShift', {
+    params: { focus: 50, band: 20 }, update: { drift: 20 }, animated: false,
+    after: ({ c }) => {
+      const A = c.layer(1), m = A.property('ADBE Mask Parade').property('Focus Band');
+      check(m && m.inverted === true, 'the blur is outside the band');
+      const ys = m.property('ADBE Mask Shape')._post(0).vertices.map((v) => v[1]);
+      check(near(Math.min(...ys), 540 - 108, 0.01) && near(Math.max(...ys), 540 + 108, 0.01), () => 'a level band around the middle ' + r2(ys));
+      check(near(at(A, 'Tilt-Shift - Blur FX', 'ADBE Gaussian Blur 2-0001', 0), 26), 'blur');
+    },
+    afterUpdate: ({ c }) => {
+      const m = c.layer(1).property('ADBE Mask Parade').property('Focus Band').property('ADBE Mask Shape');
+      check(!near(m._post(0).vertices[0], m._post(1.5).vertices[0], 0.5), 'the focus band drifts');
+    }
+  });
+  test('motion streak follows the layer\'s motion', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.cards[0], P0 = prop(L, 'ADBE Position');
+    P0.setValueAtTime(0, [480, 760]); P0.setValueAtTime(1, [1080, 760]);
+    c.select([L]);
+    check(call('apply', 'motionStreak', '{}').ok, 'apply');
+    syntaxAll(c, 'streak');
+    evalAll(c, 'streak');
+    const dir = at(L, 'Motion Streak - Streak FX', 'ADBE Motion Blur-0001', 0.5), len = at(L, 'Motion Streak - Streak FX', 'ADBE Motion Blur-0002', 0.5);
+    check(near(dir, 90, 0.01) && near(len, 10, 0.01), () => `moving right at 20 px a frame: a horizontal streak of 10 px (${r2(dir)}, ${r2(len)})`);
+    check(near(at(L, 'Motion Streak - Streak FX', 'ADBE Motion Blur-0002', 3), 0, 0.01), 'no streak once it stops');
+    c.select([L]);
+    call('update', 'motionStreak', asciiJSON({ mode: 'fixed', length: 44, angle: 30 }));
+    check(near(at(L, 'Motion Streak - Streak FX', 'ADBE Motion Blur-0002', 3), 44) && near(at(L, 'Motion Streak - Streak FX', 'ADBE Motion Blur-0001', 3), 30), 'fixed angle and length');
+  });
+  test('motion streak on a 3D layer under a camera', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.cards[1];
+    const cam = new (ae.globals.CameraLayer)(c, 'camera', 'Camera 1');
+    c._layers.unshift(cam);
+    L.threeDLayer = true;
+    prop(L, 'ADBE Rotate Z').setValue(90);
+    const P0 = prop(L, 'ADBE Position');
+    P0.setValueAtTime(0, [960, 760, 0]); P0.setValueAtTime(1, [1560, 760, 0]);
+    c.select([L]);
+    check(call('apply', 'motionStreak', '{}').ok, 'apply');
+    evalAll(c, 'streak 3D');
+    const dir = at(L, 'Motion Streak - Streak FX', 'ADBE Motion Blur-0001', 0.5);
+    // the layer is turned 90 degrees, so moving right on screen is moving along its own -y: a vertical blur in its space
+    check(near(((dir % 180) + 180) % 180, 0, 0.5), () => 'the streak is laid along the layer\'s own axis ' + r2(dir));
+  });
+  creatorTest('zoomBurst', {
+    params: { duration: 2, flash: 50 }, update: { type: 'spin' },
+    after: ({ c }) => {
+      const A = c.layer(1);
+      check(near(A.outPoint - A.inPoint, 2, 0.01), () => `a 2 s layer (${A.inPoint}-${A.outPoint})`);
+      const a = [0, 1, 1.99].map((t) => at(A, 'Zoom Burst - Blur FX', 'ADBE Radial Blur-0001', t));
+      check(near(a[0], 0) && near(a[1], 45) && a[2] < 2, () => 'bursts in the middle ' + r2(a));
+      check(at(A, 'Zoom Burst - Blur FX', 'ADBE Radial Blur-0003', 0) === 2, 'zoom');
+    },
+    afterUpdate: ({ c }) => { check(at(c.layer(1), 'Zoom Burst - Blur FX', 'ADBE Radial Blur-0003', 0) === 1, 'spin'); }
+  });
+  toolTest('focusPull', {
+    sel: (s) => [s.en], params: { mode: 'in', blur: 40, duration: 1 }, update: { mode: 'out' },
+    after: ({ s }) => {
+      const b = [0, 0.5, 1.2].map((t) => at(s.en, 'Focus Pull - Blur FX', 'ADBE Gaussian Blur 2-0001', t));
+      check(near(b[0], 40) && b[1] < 40 && b[1] > 0 && near(b[2], 0), () => 'comes into focus ' + r2(b));
+    },
+    afterUpdate: ({ s }) => { check(near(at(s.en, 'Focus Pull - Blur FX', 'ADBE Gaussian Blur 2-0001', 0), 0) && near(at(s.en, 'Focus Pull - Blur FX', 'ADBE Gaussian Blur 2-0001', 1.5), 40), 'goes out of focus'); }
+  });
+
+  // ---------------------------------------------------------------- warp
+  toolTest('ripple', {
+    sel: (s) => [s.img], params: { grow: 1, centerX: 50 },
+    after: ({ s }) => {
+      const r = s.img.sourceRectAtTime(0, false);
+      check(near(at(s.img, 'Ripple - Ripple FX', 'ADBE Ripple-0001', 0), 0) && near(at(s.img, 'Ripple - Ripple FX', 'ADBE Ripple-0001', 1.5), 60), 'the rings grow out');
+      check(near(at(s.img, 'Ripple - Ripple FX', 'ADBE Ripple-0002', 0), [r.left + r.width * 0.75, r.top + r.height / 2]), 'centre offset by half the half width');
+    }
+  });
+  toolTest('waveWarp', {
+    sel: (s) => [s.en], params: { type: 'smooth', height: 22 }, update: { type: 'saw' },
+    after: ({ s }) => { check(at(s.en, 'Waves - Wave FX', 'ADBE Wave Warp-0001', 0) === 9 && near(at(s.en, 'Waves - Wave FX', 'ADBE Wave Warp-0002', 0), 22), 'smooth noise waves'); },
+    afterUpdate: ({ s }) => { check(at(s.en, 'Waves - Wave FX', 'ADBE Wave Warp-0001', 0) === 4, 'sawtooth'); }
+  });
+  test('bulge follows another layer, 2D and 3D', () => {
+    for (const z of [false, true]) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, L = s.img, F = s.cards[1];
+      if (z) { const cam = new (ae.globals.CameraLayer)(c, 'camera', 'Camera 1'); c._layers.unshift(cam); L.threeDLayer = true; prop(L, 'ADBE Rotate Y').setValue(30); }
+      c.select([L]);
+      check(call('apply', 'bulge', asciiJSON({ follow: F.index })).ok, 'apply');
+      syntaxAll(c, 'bulge');
+      evalAll(c, 'bulge');
+      const ctr = at(L, 'Bulge - Bulge FX', 'ADBE Bulge-0003', 0);
+      const seen = L.threeDLayer ? null : ae.fromComp(L, [960, 760], 0);
+      if (seen) { check(near(ctr, [seen[0], seen[1]], 0.5), () => 'centre on the followed card ' + r2(ctr)); }
+      else {
+        const back = ae.toComp(L, [ctr[0], ctr[1], 0], 0);
+        check(near([back[0], back[1]], [960, 760], 0.5), () => '3D: the centre shows over the followed card ' + r2(back));
+      }
+    }
+  });
+  toolTest('twirl', {
+    sel: (s) => [s.cards[2]], params: { mode: 'in', duration: 1 }, update: { mode: 'spin', speed: 100 },
+    after: ({ s }) => {
+      const a = [0, 1.2].map((t) => at(s.cards[2], 'Twirl - Twirl FX', 'ADBE Twirl-0001', t));
+      check(near(a[0], 180) && near(a[1], 0), () => 'twists into place ' + r2(a));
+    },
+    afterUpdate: ({ s }) => { check(near(at(s.cards[2], 'Twirl - Twirl FX', 'ADBE Twirl-0001', 1), 280), 'spins on'); }
+  });
+  toolTest('heatHaze', {
+    sel: (s) => [s.img], params: { rise: 100 },
+    after: ({ s }) => {
+      const o0 = at(s.img, 'Heat Haze - Haze FX', 'ADBE Turbulent Displace-0004', 0), o1 = at(s.img, 'Heat Haze - Haze FX', 'ADBE Turbulent Displace-0004', 1);
+      check(near(o1[1] - o0[1], 100), 'the haze pattern travels with Rise');
+    }
+  });
+
+  // ---------------------------------------------------------------- mirrors & optics
+  toolTest('kaleido', {
+    sel: (s) => [s.img], params: { spin: 30 }, update: { size: 60 },
+    after: ({ s }) => { check(near(at(s.img, 'Kaleidoscope - Kaleida FX', 'CC Kaleida-0004', 2), 60), 'spins 30 degrees a second'); }
+  });
+  test('kaleidoscope and mirror switch off through their fx switches', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.img;
+    c.select([L]);
+    check(call('apply', 'kaleido', '{}').ok && call('apply', 'mirror', '{}').ok, 'apply');
+    const k = fxOf(L, 'Kaleidoscope - Kaleida FX'), m1 = fxOf(L, 'Mirror - Mirror FX'), m2 = fxOf(L, 'Mirror - Quarter FX');
+    check(k.enabled !== false && m1.enabled !== false && m2.enabled === false, 'on: the second mirror only works in Four Quarters');
+    call('update', 'mirror', '{"mode": "quad"}');
+    check(fxOf(L, 'Mirror - Quarter FX').enabled === true, 'four quarters');
+    call('update', 'kaleido', '{"enabled": false}');
+    call('update', 'mirror', '{"enabled": false}');
+    check(fxOf(L, 'Kaleidoscope - Kaleida FX').enabled === false && fxOf(L, 'Mirror - Mirror FX').enabled === false && fxOf(L, 'Mirror - Quarter FX').enabled === false, 'off');
+    call('update', 'mirror', '{"enabled": true}');
+    check(fxOf(L, 'Mirror - Mirror FX').enabled === true && fxOf(L, 'Mirror - Quarter FX').enabled === true, 'back on, still in quarters');
+  });
+  toolTest('mirror', {
+    sel: (s) => [s.img], params: { mode: 'v', flip: true }, animated: false,
+    after: ({ s }) => {
+      check(near(at(s.img, 'Mirror - Mirror FX', 'ADBE Mirror-0002', 0), 270) && near(at(s.img, 'Mirror - Mirror FX', 'ADBE Mirror-0001', 0), rectMid(s.img)), 'top to bottom, flipped, about the centre');
+    }
+  });
+  toolTest('fisheye', {
+    sel: (s) => [s.img], params: { amount: 50 }, update: { mode: 'pinch' }, animated: false,
+    after: ({ s }) => { check(near(at(s.img, 'Fisheye - Lens FX', 'ADBE Optics Compensation-0001', 0), 60) && at(s.img, 'Fisheye - Lens FX', 'ADBE Optics Compensation-0002', 0) === 1, 'fisheye'); },
+    afterUpdate: ({ s }) => { check(at(s.img, 'Fisheye - Lens FX', 'ADBE Optics Compensation-0002', 0) === 0, 'pinch'); }
+  });
+  toolTest('polarWarp', {
+    sel: (s) => [s.cards[1]], params: { animate: 'in', duration: 1 }, update: { type: 'pr' },
+    after: ({ s }) => {
+      const v = [0, 1.2].map((t) => at(s.cards[1], 'Polar Warp - Polar FX', 'ADBE Polar Coordinates-0001', t));
+      check(near(v[0], 0) && near(v[1], 100), () => 'wraps in ' + r2(v));
+    },
+    afterUpdate: ({ s }) => { check(at(s.cards[1], 'Polar Warp - Polar FX', 'ADBE Polar Coordinates-0002', 0) === 2, 'unwrap'); }
+  });
+  test('looks go neutral when switched off', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.img;
+    const ids = ['proGradient', 'gradientMap', 'hueCycle', 'colorPop', 'posterize', 'focusPull', 'ripple', 'waveWarp', 'bulge', 'twirl', 'heatHaze', 'fisheye', 'polarWarp'];
+    for (const id of ids) { c.select([L]); check(call('apply', id, '{}').ok, id + ' apply'); }
+    for (const id of ids) { c.select([L]); call('update', id, '{"enabled": false}'); }
+    evalAll(c, 'off');
+    const z = (fx, key, want, t = 0.5) => { const v = at(L, fx, key, t); check(near(v, want, 0.01), () => `${fx}: ${r2(v)} != ${want}`); };
+    z('Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 100); z('Pro Gradient - Map FX', 'CC Toner-0007', 100); z('Pro Gradient - Corners FX', 'ADBE 4ColorGradient-0011', 0);
+    z('Pro Gradient - Mix FX', 'CC Composite-0001', 100); z('Pro Gradient - Radiance FX', 'ADBE Glo2-0004', 0);
+    z('Gradient Map - Map FX', 'CC Toner-0007', 100); z('Hue Cycle - Hue FX', 'ADBE Color Balance (HLS)-0001', 0); z('Color Pop - Keep FX', 'ADBE Leave Color-0001', 0);
+    z('Posterize - Levels FX', 'ADBE Posterize-0001', 255); z('Posterize - Stutter FX', 'ADBE Posterize Time-0001', 30);
+    z('Focus Pull - Blur FX', 'ADBE Gaussian Blur 2-0001', 0, 0); z('Ripple - Ripple FX', 'ADBE Ripple-0006', 0); z('Waves - Wave FX', 'ADBE Wave Warp-0002', 0);
+    z('Bulge - Bulge FX', 'ADBE Bulge-0004', 0); z('Twirl - Twirl FX', 'ADBE Twirl-0001', 0); z('Heat Haze - Haze FX', 'ADBE Turbulent Displace-0002', 0);
+    z('Fisheye - Lens FX', 'ADBE Optics Compensation-0001', 0); z('Polar Warp - Polar FX', 'ADBE Polar Coordinates-0001', 0);
   });
 
   // ---------------------------------------------------------------- creators in a 3D scene
