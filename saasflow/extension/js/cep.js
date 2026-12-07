@@ -110,6 +110,8 @@
     demo: demo,
     demoQ: {},
     demoA: {},
+    // the extension's folder on disk ('' outside After Effects)
+    extPath: function () { return cep ? extensionPath() : ''; },
     asciiLiteral: asciiLiteral
   };
 })();

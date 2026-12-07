@@ -8442,6 +8442,29 @@ var SaaSFlow = (function () {
     };
     audioTool(DUCK);
 
+    // ---------------- what a panel preview plays: the source file of the selected (or picked) sound ----------------
+    function audSrcFile(L) {
+        try { if (L && L.source && L.source.file && !L.source.footageMissing) { return L.source.file; } } catch (e) {}
+        return null;
+    }
+    // { path, name, at: source time at the layer's in point, len, speed } or { none: true }
+    function audSrcQuery(ctx, p) {
+        if (!ctx || p.op !== 'src') { return { ok: true, none: true }; }
+        var c = ctx.comp, L = null, i, k = Math.round(num(p.pick, 0));
+        if (k >= 1 && k <= c.numLayers && hasAud(c.layer(k)) && audSrcFile(c.layer(k))) { L = c.layer(k); }
+        for (i = 0; i < ctx.sel.length && !L; i++) { if (hasAud(ctx.sel[i]) && audSrcFile(ctx.sel[i])) { L = ctx.sel[i]; } }
+        if (!L && p.any) { L = soundFor(ctx, 0); if (!audSrcFile(L)) { L = null; } }
+        if (!L) { return { ok: true, none: true }; }
+        var st = 100;
+        try { st = Math.abs(L.stretch) || 100; } catch (e) { st = 100; }
+        return { ok: true, path: audSrcFile(L).fsName, name: L.name, index: L.index, at: Math.max(0, (L.inPoint - L.startTime) * 100 / st), len: L.outPoint - L.inPoint, speed: 100 / st };
+    }
+    (function () {
+        var ids = ['audioReverb', 'audioEcho', 'audioRadio', 'audioMuffle', 'audioEQ', 'audioReverse', 'audioChorus', 'audioTremolo', 'audioFade',
+            'audioCrossfade', 'audioPan', 'audioSpeed', 'audioReact', 'beatPulse', 'beatMarkers', 'audioVisualizer', 'autoDuck'];
+        for (var i = 0; i < ids.length; i++) { var d = TOOLS[ids[i]]; if (d && !d.query) { d.query = audSrcQuery; } }
+    })();
+
     // ==================================================================
     // EFFECT STACK: order a layer's effects (rig by rig), copy rigs between layers, clean up
     // ==================================================================

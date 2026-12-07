@@ -367,7 +367,10 @@
     b.setAttribute('aria-label', b.title);
     b.setAttribute('aria-pressed', mini ? 'true' : 'false');
   }
+  var lastPlaying = null;
   function onTick(tt, dur, playing) {
+    // a sound that ends by itself flips the play button back
+    if (playing !== lastPlaying) { lastPlaying = playing; renderPlay(); }
     if (!scrubbing) { var sc = $('#scrub'); if (sc) { sc.value = Math.round(tt / dur * 1000); sc.style.setProperty('--pct', (tt / dur * 100) + '%'); } }
     var txt = tt.toFixed(1) + ' / ' + dur.toFixed(1) + ' ' + t('secondsShort');
     if (txt !== lastTimeTxt) { lastTimeTxt = txt; $('#time').textContent = txt; }
@@ -652,7 +655,7 @@
     renderToolHead();
     refreshEnv();
     stage.set(id, S.p, previewEnv());
-    stage.restart();
+    stage.reset();
     renderPlay();
     renderControls();
     renderFoot();
@@ -688,6 +691,7 @@
     var hint = '', m = meta(), P = SF.previews[S.tool];
     if (m.pointer) { hint = t('hoverHint'); }
     else if (P && P.handles && P.handles(S.p, { t: 0, dur: 1 }).length) { hint = t('dragHint'); }
+    else if (P && P.hint) { hint = pick(typeof P.hint === 'function' ? P.hint(S.p) : P.hint); }
     else if (env.fromLayer && env.target === 'text') { hint = t('previewText') + ': ' + t('fromLayer'); }
     $('#stageHint').textContent = hint;
   }
@@ -819,7 +823,7 @@
     return el('div', { class: 'row inline' }, [el('div', { class: 'lbl' }, [el('span', { text: label(c) })]), sel]);
   }
   function updatePointRow(id) { var s = document.querySelector('[data-pt="' + id + '"]'); if (s) { s.textContent = pointText(S.p[id]); } }
-  var GROUPS = [['settings', 'settings'], ['look', 'look'], ['anim', 'animation'], ['timing', 'timing'], ['motion', 'motionBlur'], ['points', 'points']];
+  var GROUPS = [['sound', 'soundGroup'], ['settings', 'settings'], ['look', 'look'], ['anim', 'animation'], ['timing', 'timing'], ['motion', 'motionBlur'], ['points', 'points']];
   function renderControls() {
     S.deferRender = false;
     var box = $('#controls'), body = $('#toolBody'), scroll = body.scrollTop;
@@ -831,6 +835,7 @@
     if (m.widget && SF.widgets && SF.widgets[m.widget]) {
       try { var wg = SF.widgets[m.widget](widgetApi()); if (wg) { box.appendChild(wg); } } catch (eW) { if (window.console) { console.error(eW); } }
     }
+    if (m.presets && m.presets.length) { box.appendChild(presetsGroup(m.presets)); }
     var list = TL.controlsOf(S.tool).filter(visible);
     GROUPS.forEach(function (gp) {
       var items = list.filter(function (c) { return groupOf(c) === gp[0]; });
@@ -861,6 +866,26 @@
     }
     body.scrollTop = scroll;
     refreshEnv();
+  }
+
+  // ready-made settings (meta.presets: [{ n: [en, ar], p: { control: value } }]): a click loads one (live on a linked
+  // layer), a double-click loads and applies it
+  function presetOn(ps) { return Object.keys(ps.p).every(function (k) { return same(S.p[k], ps.p[k]); }); }
+  function usePreset(ps) {
+    Object.keys(ps.p).forEach(function (k) { setParam(k, ps.p[k], { noSave: true }); });
+    saveParams();
+    renderControls();
+  }
+  function presetsGroup(list) {
+    var g = el('div', { class: 'group' }, [el('div', { class: 'group-title', text: t('presets') })]);
+    var pr = el('div', { class: 'presets' });
+    list.forEach(function (ps) {
+      var on = presetOn(ps);
+      pr.appendChild(el('button', { class: on ? 'on' : '', 'aria-pressed': on ? 'true' : 'false', text: pick(ps.n), title: t('presetTip'),
+        onclick: function () { usePreset(ps); }, ondblclick: function () { usePreset(ps); applyTool(); } }));
+    });
+    g.appendChild(pr);
+    return g;
   }
 
   // Smart Ease: bezier editor
@@ -1007,8 +1032,17 @@
     var m = meta(), btn = $('#btnApply'), tool = S.tool;
     if (btn.disabled) { return; }
     btn.classList.add('busy');
-    SF.host.call('apply', tool, payload()).then(function (r) {
+    // a tool may get something ready first (the sound tools pick or write the file): extra payload, or false to stop
+    var pre = null;
+    try { pre = m.prepare ? m.prepare(widgetApi()) : null; } catch (eP) { pre = Promise.reject(eP); }
+    Promise.resolve(pre).then(function (extra) {
+      if (extra === false) { return null; }
+      var body = payload();
+      if (extra && typeof extra === 'object') { Object.keys(extra).forEach(function (k) { body[k] = extra[k]; }); }
+      return SF.host.call('apply', tool, body);
+    }, function (e) { showErr(e && e.code ? e : { code: 'error', msg: String((e && e.message) || e) }); return null; }).then(function (r) {
       btn.classList.remove('busy');
+      if (r === null) { return; }
       if (r && r.ok) {
         var key = m.action === 'ease' ? 'appliedEase' : (m.action === 'anchor' ? 'appliedAnchor' : (m.action ? 'done' : 'applied'));
         toast('ok', r.msgKey ? t(r.msgKey, r) : t(key, { n: r.n === undefined ? 1 : r.n }));

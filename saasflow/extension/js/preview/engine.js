@@ -474,7 +474,8 @@
     canvas.addEventListener('pointerleave', function () { ptr.inside = false; ptr.hist = []; st.hoverHandle = null; });
     canvas.addEventListener('pointerdown', function (e) {
       var q = toStage(e), h = hit(q[0], q[1]);
-      if (!h) { return; }
+      // a preview may answer a click on the stage (the sound tools play from where you click)
+      if (!h) { var P0 = pv(); if (P0 && P0.press) { try { P0.press(q[0] / W, q[1] / H, st.p); } catch (err0) {} } return; }
       st.drag = h.id;
       canvas.style.cursor = 'grabbing';
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
@@ -543,12 +544,20 @@
       if (!canvas.offsetParent || !resize()) { return; }
       var P = pv();
       var env0 = envFor(st.t);
-      st.dur = Math.max(0.5, P && P.dur ? num(P.dur(st.p, env0), 4) : 4);
-      if (st.playing && !st.drag) {
-        st.t += dt;
-        if (st.t >= st.dur) { st.t = st.t % st.dur; }
+      // a preview with its own clock (the sound tools: the time is where the sound is) drives the stage
+      var clk = null;
+      if (P && P.clock) { try { clk = P.clock(st.p, env0); } catch (errC) { clk = null; } }
+      if (clk) {
+        st.dur = Math.max(0.2, num(clk.dur, 1));
+        st.t = clamp(num(clk.t, 0), 0, st.dur);
+      } else {
+        st.dur = Math.max(0.5, P && P.dur ? num(P.dur(st.p, env0), 4) : 4);
+        if (st.playing && !st.drag) {
+          st.t += dt;
+          if (st.t >= st.dur) { st.t = st.t % st.dur; }
+        }
+        if (st.t > st.dur) { st.t = st.t % st.dur; }
       }
-      if (st.t > st.dur) { st.t = st.t % st.dur; }
       var tt = st.t;
       if (st.drag && P && P.setupTime) { tt = P.setupTime(st.p, env0); }
       var env = envFor(tt);
@@ -568,21 +577,35 @@
         }
         drawHandles(env);
       }
-      if (hooks.onTick) { hooks.onTick(st.t, st.dur, st.playing); }
+      if (hooks.onTick) { hooks.onTick(st.t, st.dur, clk ? !!clk.playing : st.playing); }
     }
 
+    // a preview that owns the transport (P.transport(cmd, p, arg)) gets play / pause / seek; null = it has none
+    function tp(cmd, a) {
+      var P = pv();
+      if (!P || !P.transport) { return null; }
+      var r;
+      try { r = P.transport(cmd, st.p, a); } catch (e) { r = false; }
+      return r === undefined ? true : r;
+    }
     var api = {
-      set: function (id, p, env) { if (id !== st.id) { st.t = 0; } st.id = id; st.p = p || {}; st.env = env || {}; },
+      set: function (id, p, env) { if (id !== st.id) { tp('stop'); st.t = 0; } st.id = id; st.p = p || {}; st.env = env || {}; },
       params: function (p) { st.p = p || {}; },
       env: function (e) { st.env = e || {}; },
       start: function () { if (!st.running) { st.running = true; st.last = 0; st.raf = requestAnimationFrame(frame); } },
-      stop: function () { st.running = false; cancelAnimationFrame(st.raf); },
-      play: function () { st.playing = true; },
-      pause: function () { st.playing = false; },
-      toggle: function () { st.playing = !st.playing; return st.playing; },
-      restart: function () { st.t = 0; st.playing = true; },
-      seek: function (t) { st.t = clamp(t, 0, st.dur); },
-      get playing() { return st.playing; },
+      stop: function () { st.running = false; cancelAnimationFrame(st.raf); tp('stop'); },
+      play: function () { if (tp('play') === null) { st.playing = true; } },
+      pause: function () { if (tp('pause') === null) { st.playing = false; } },
+      toggle: function () { var r = tp('toggle'); if (r !== null) { return !!r; } st.playing = !st.playing; return st.playing; },
+      restart: function () { if (tp('restart') === null) { st.t = 0; st.playing = true; } },
+      // back to the start without asking the preview (opening a tool must not start a sound)
+      reset: function () { st.t = 0; st.playing = true; },
+      seek: function (t) { if (tp('seek', clamp(t, 0, st.dur)) === null) { st.t = clamp(t, 0, st.dur); } },
+      get playing() {
+        var P = pv();
+        if (P && P.clock) { try { var c = P.clock(st.p, envFor(st.t)); if (c) { return !!c.playing; } } catch (e) {} }
+        return st.playing;
+      },
       get time() { return st.t; },
       get duration() { return st.dur; }
     };

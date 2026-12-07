@@ -342,4 +342,19 @@ export function registerAudio(h) {
     const r = call('apply', 'autoDuck', asciiJSON({ voice: c.layer('Voice').index }));
     check(r.ok && call('read', 'autoDuck').values.voice === c.layer('Voice').index, 'picked voice reads back');
   });
+  test('previews: an audio tool tells the panel which sound file to play', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, m = addSound(s, ae, 'Music', 8, 1);
+    m.inPoint = 2;
+    c.select([s.cards[0]]);
+    check(call('query', 'audioReverb', '{"op":"src"}').none === true, 'nothing selected with sound');
+    const any = call('query', 'audioReact', '{"op":"src","any":true}');
+    check(any.path === '/snd/Music.wav' && any.name === 'Music', 'any: the sound of the comp');
+    c.select([m]);
+    const r = call('query', 'audioEcho', '{"op":"src"}');
+    check(r.path === '/snd/Music.wav' && near(r.at, 1) && near(r.len, 7), 'selected sound, from its in point: ' + JSON.stringify(r));
+    c.select([s.cards[0]]);
+    check(call('query', 'audioVisualizer', asciiJSON({ op: 'src', pick: m.index })).name === 'Music', 'picked source');
+  });
 }
+

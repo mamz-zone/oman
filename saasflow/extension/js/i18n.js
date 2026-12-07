@@ -139,7 +139,28 @@
     'err.keyTypeSkipped': ['The selected keys can’t take that type.', 'المفاتيح المحددة لا تقبل هذا النوع.'],
     'err.fileError': ['The file could not be read or written.', 'تعذّرت قراءة الملف أو كتابته.'],
     'curve.split': ['Curve applied ({n}). Position was split into X and Y so it can overshoot.', 'تم تطبيق المنحنى ({n}). تم فصل الموضع إلى X و Y ليتمكن من التجاوز.'],
-    'keys.removed': ['Removed {n} keyframes', 'تم حذف {n} من المفاتيح']
+    'keys.removed': ['Removed {n} keyframes', 'تم حذف {n} من المفاتيح'],
+    presets: ['Presets', 'إعدادات جاهزة'],
+    soundGroup: ['Sound', 'الصوت'],
+    presetTip: ['Click to load, double-click to apply', 'انقر للتحميل، وانقر مرتين للتطبيق مباشرة'],
+    'err.needVisual': ['Select the layers that should move (not the sound itself).', 'حدّد الطبقات التي تريدها أن تتحرك (وليس طبقة الصوت نفسها).'],
+    'err.needTwoAudio': ['Select two or more sounds.', 'حدّد صوتين أو أكثر.'],
+    'err.noOverlap': ['These sounds don’t overlap. Choose “Make an Overlap” to slide them together.', 'هذه الأصوات لا تتداخل. اختر «إنشاء تداخل» لتقريبها من بعض.'],
+    'err.ampFailed': ['After Effects could not analyse the sound (Convert Audio to Keyframes).', 'تعذّر على أفتر إفكتس تحليل الصوت (Convert Audio to Keyframes).'],
+    'warn.ampFailed': ['The sound could not be analysed, so the rig waits for one.', 'تعذّر تحليل الصوت، والأداة تنتظر صوتًا صالحًا.'],
+    'warn.needAudio': ['There is no sound in this comp yet: add one and pick it in Sound.', 'لا يوجد صوت في هذه التركيبة بعد: أضف صوتًا واختره من خانة الصوت.'],
+    'err.needVoice': ['Pick the voice layer to duck under.', 'اختر طبقة الصوت (التعليق) التي يُخفض الصوت تحتها.'],
+    'err.noBeats': ['No beat markers found. Run Beat Markers on the music first, or pick the layer that has them.', 'لا توجد علامات إيقاع. شغّل أداة علامات الإيقاع على الموسيقى أولًا، أو اختر الطبقة التي فيها العلامات.'],
+    'err.noSound': ['Pick a sound first.', 'اختر صوتًا أولًا.'],
+    'err.fileMissing': ['That sound file is missing.', 'ملف الصوت غير موجود.'],
+    'err.importFailed': ['After Effects could not import that file.', 'تعذّر على أفتر إفكتس استيراد هذا الملف.'],
+    'err.folderMissing': ['That folder is missing.', 'المجلد غير موجود.'],
+    'err.writeFailed': ['The sound could not be saved.', 'تعذّر حفظ الصوت.'],
+    'err.noCompMarkers': ['This version of After Effects has no comp markers: put them on the layer.', 'هذا الإصدار من أفتر إفكتس لا يدعم علامات التركيبة: ضعها على الطبقة.'],
+    'audio.added': ['Added “{name}” ({n})', 'تمت إضافة «{name}» ({n})'],
+    'audio.crossfaded': ['Crossfaded {n} sounds', 'تم دمج {n} أصوات بتلاشٍ متداخل'],
+    'audio.speed': ['Speed changed on {n} layers', 'تم تغيير السرعة على {n} طبقة'],
+    'audio.beats': ['Marked {count} beats', 'تم وضع {count} علامة إيقاع']
   };
   var lang = 'en';
   function t(key, vars) {
