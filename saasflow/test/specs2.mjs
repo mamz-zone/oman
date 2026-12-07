@@ -788,7 +788,9 @@ export function register(h) {
       const cam = new (ae.globals.CameraLayer)(c, 'camera', 'Camera 1');
       c._layers.unshift(cam);
       for (const L of [...s.cards, s.en, s.img]) { L.threeDLayer = true; }
-      const before = statics(c), n0 = c.numLayers;
+      const before = statics(c), n0 = c.numLayers, old = new Set(c._layers);
+      // one of the layers the rig made (it may sit above the selection rather than on top)
+      const made = () => c._layers.find((L) => !old.has(L));
       c.select([cam, s.cards[0], s.en]);
       const defs = call('defs');
       const r = call('apply', id, asciiJSON(defaultsOf(defs[id])));
@@ -797,11 +799,11 @@ export function register(h) {
       syntaxAll(c, id);
       evalAll(c, id);
       // applying again with the rig's layer selected rebuilds it in place
-      c.select([c.layer(1)]);
+      c.select([made()]);
       const r2b = call('apply', id, '{}');
       check(r2b.ok && c.numLayers === n0 + CREATORS2[id], () => `${id}: re-apply made ${c.numLayers - n0} layers ${JSON.stringify(r2b)}`);
       evalAll(c, id + ' again');
-      c.select([c.layer(1)]);
+      c.select([made()]);
       check(call('remove', id).ok, `${id}: remove`);
       check(c.numLayers === n0, () => `${id}: ${c.numLayers - n0} layers left`);
       const d = diffStatics(before, statics(c));

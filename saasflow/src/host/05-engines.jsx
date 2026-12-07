@@ -113,7 +113,9 @@
             for (i = 0; i < ctx.sel.length; i++) {
                 var S = ctx.sel[i];
                 if (hasHeader(S, this)) { if (!old) { old = S; } continue; }
-                if (isAV(S) && !isHelperOf(S, def) && !isMirror(S)) { targets.push(S); }
+                // one of the rig's own helper layers (a label, scanlines) stands for the rig
+                if (isHelperOf(S, def)) { var O = rigLayerFor(def, S); if (O && !old) { old = O; } continue; }
+                if (isAV(S) && !isMirror(S)) { targets.push(S); }
             }
             if (def.needTargets && !targets.length && !old) { return fail(def.needCode || 'noSel'); }
             if (old && def.needTargets && !targets.length && def.targetsOf) { targets = def.targetsOf(old); }
