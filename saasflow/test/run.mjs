@@ -10,6 +10,7 @@ import { createAE, BlendingMode } from './mockae.mjs';
 import { LAYER2, TEXT2, TIMED2, register } from './specs2.mjs';
 import { TIMED_KEYS, registerKeys } from './specs-keys.mjs';
 import { registerTrack } from './specs-track.mjs';
+import { registerAudio, addSound } from './specs-audio.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = fs.readFileSync(path.join(root, 'extension', 'jsx', 'host.jsx'), 'utf8');
@@ -1475,6 +1476,11 @@ test('motion blur: switch, strength and read-back', () => {
   check(s.en.motionBlur === false, 'a non-motion tool does not touch motion blur');
 });
 
+// motion tools that listen to a sound
+const MB_EXTRA = {
+  audioReact: { setup: (s, ae) => { addSound(s, ae, 'Music', 8); }, sel: (s) => [s.cards[0]] },
+  beatPulse: { setup: (s, ae) => { addSound(s, ae, 'Music', 8).property('ADBE Marker').setValueAtTime(1, new ae.globals.MarkerValue('Beat 1')); }, sel: (s) => [s.cards[0]] }
+};
 test('motion blur: every motion tool, members, helpers and keyframes', () => {
   const defs = boot().call('defs');
   const motion = Object.keys(defs).filter((id) => defs[id].motion);
@@ -1483,7 +1489,7 @@ test('motion blur: every motion tool, members, helpers and keyframes', () => {
     if (defs[id].action) { continue; }
     const { ae, call } = boot();
     const s = scene(ae), c = s.c;
-    const spec = TIMED[id] || (id === 'loop' ? null : { sel: (x) => [x.cards[0]] });
+    const spec = TIMED[id] || MB_EXTRA[id] || (id === 'loop' ? null : { sel: (x) => [x.cards[0]] });
     if (!spec) { continue; }
     if (spec.setup) { spec.setup(s, ae); }
     const targets = spec.sel(s);
@@ -1536,6 +1542,8 @@ register({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asci
 registerKeys({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
   defaultsOf, changedBetween, maxOver, cleanCheck });
 registerTrack({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
+  defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
+registerAudio({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
 
 // ---------------------------------------------------------------- report

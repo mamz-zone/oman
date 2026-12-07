@@ -184,6 +184,22 @@ const FX = {
     L1('ADBE Aud HiLo-0003', 'Dry Out', 0, { max: 100 }), L1('ADBE Aud HiLo-0004', 'Wet Out', 100, { max: 100 })]],
   'ADBE Aud BT': ['Bass & Treble', [L1('ADBE Aud BT-0001', 'Bass', 0, { min: -100, maxv: 100 }), L1('ADBE Aud BT-0002', 'Treble', 0, { min: -100, maxv: 100 })]],
   'ADBE Aud Reverse': ['Backwards', [L1('ADBE Aud Reverse-0001', 'Swap Channels', 0)]],
+  'ADBE Aud Stereo Mixer': ['Stereo Mixer', [L1('ADBE Aud Stereo Mixer-0001', 'Left Level', 100, { min: 0, maxv: 10000 }), L1('ADBE Aud Stereo Mixer-0002', 'Right Level', 100, { min: 0, maxv: 10000 }),
+    L1('ADBE Aud Stereo Mixer-0003', 'Left Pan', -100, { min: -100, maxv: 100 }), L1('ADBE Aud Stereo Mixer-0004', 'Right Pan', 100, { min: -100, maxv: 100 }), L1('ADBE Aud Stereo Mixer-0005', 'Invert Phase', 0)]],
+  'ADBE Aud Flange': ['Flange & Chorus', [L1('ADBE Aud Flange-0001', 'Voice Separation Time (ms)', 2, { min: 0.1, maxv: 200 }), L1('ADBE Aud Flange-0002', 'Voices', 1, { min: 1, maxv: 8 }),
+    L1('ADBE Aud Flange-0003', 'Modulation Rate', 0.4, { min: 0, maxv: 20 }), L1('ADBE Aud Flange-0004', 'Modulation Depth', 50, { max: 100 }), L1('ADBE Aud Flange-0005', 'Voice Phase Change', 0, { max: 100 }),
+    L1('ADBE Aud Flange-0006', 'Invert Phase', 0), L1('ADBE Aud Flange-0007', 'Stereo Voices', 0), L1('ADBE Aud Flange-0008', 'Dry Out', 50, { max: 100 }), L1('ADBE Aud Flange-0009', 'Wet Out', 50, { max: 100 })]],
+  'ADBE Aud Modulator': ['Modulator', [L1('ADBE Aud Modulator-0001', 'Modulation Type', 1, { popup: 2 }), L1('ADBE Aud Modulator-0002', 'Modulation Rate', 10, { min: 0.01, maxv: 100 }),
+    L1('ADBE Aud Modulator-0003', 'Modulation Depth', 2, { max: 100 }), L1('ADBE Aud Modulator-0004', 'Amplitude Modulation', 0, { max: 100 })]],
+  'ADBE Aud Tone': ['Tone', [L1('ADBE Aud Tone-0001', 'Waveform options', 1, { popup: 4 }), L1('ADBE Aud Tone-0002', 'Frequency 1', 440, { min: 1, maxv: 22050 }),
+    L1('ADBE Aud Tone-0003', 'Frequency 2', 493.88, { min: 1, maxv: 22050 }), L1('ADBE Aud Tone-0004', 'Frequency 3', 587.33, { min: 1, maxv: 22050 }),
+    L1('ADBE Aud Tone-0005', 'Frequency 4', 659.26, { min: 1, maxv: 22050 }), L1('ADBE Aud Tone-0006', 'Frequency 5', 784, { min: 1, maxv: 22050 }), L1('ADBE Aud Tone-0007', 'Level', 20, { max: 100 })]],
+  'ADBE AudWave': ['Audio Waveform', [{ mn: 'ADBE AudWave-0001', name: 'Audio Layer', dims: 'layer', value: 0 }, L2('ADBE AudWave-0002', 'Start Point', [480, 540], { spatial: true }),
+    L2('ADBE AudWave-0003', 'End Point', [1440, 540], { spatial: true }), { mn: 'ADBE AudWave-0004', name: 'Path', dims: 'mask', value: 0 }, L1('ADBE AudWave-0005', 'Displayed Samples', 200, { min: 1 }),
+    L1('ADBE AudWave-0006', 'Maximum Height', 100, { min: 0 }), L1('ADBE AudWave-0007', 'Audio Duration (milliseconds)', 200, { min: 1 }), L1('ADBE AudWave-0008', 'Audio Offset (milliseconds)', 0),
+    L1('ADBE AudWave-0009', 'Thickness', 2, { min: 0 }), L1('ADBE AudWave-0010', 'Softness', 30, { max: 100 }), L1('ADBE AudWave-0011', 'Random Seed (Analog)', 10),
+    L4('ADBE AudWave-0012', 'Inside Color', [1, 1, 1, 1]), L4('ADBE AudWave-0013', 'Outside Color', [0, 0, 1, 1]), L1('ADBE AudWave-0014', 'Waveform Options', 1, { popup: 3 }),
+    L1('ADBE AudWave-0015', 'Display Options', 2, { popup: 3 }), L1('ADBE AudWave-0016', 'Composite On Original', 0)]],
   'ADBE AudSpect': ['Audio Spectrum', [{ mn: 'ADBE AudSpect-0001', name: 'Audio Layer', dims: 'layer', value: 0 }, L2('ADBE AudSpect-0002', 'Start Point', [480, 540], { spatial: true }),
     L2('ADBE AudSpect-0003', 'End Point', [1440, 540], { spatial: true }), { mn: 'ADBE AudSpect-0004', name: 'Path', dims: 'mask', value: 0 }, L1('ADBE AudSpect-0005', 'Use Polar Path', 0),
     L1('ADBE AudSpect-0006', 'Start Frequency', 20, { min: 1 }), L1('ADBE AudSpect-0007', 'End Frequency', 800, { min: 1 }), L1('ADBE AudSpect-0008', 'Frequency bands', 64, { min: 1, maxv: 4096 }),
@@ -351,6 +367,9 @@ export function createAE(opts = {}) {
   }
 
   class Group extends Prop {
+    // an effect's on/off switch (fx)
+    get enabled() { return this._fxOn !== false; }
+    set enabled(v) { this._chk(); this._fxOn = !!v; }
     constructor(def, parent, layer) {
       super(def, parent, layer);
       this.propertyType = def.indexed ? PropertyType.INDEXED_GROUP : PropertyType.NAMED_GROUP;
@@ -684,7 +703,7 @@ export function createAE(opts = {}) {
       if (is3) { this._3d = true; }
       this.autoOrient = kind === 'camera' ? AutoOrientType.CAMERA_OR_POINT_OF_INTEREST : AutoOrientType.NO_AUTO_ORIENT;
       const kids = [{ mn: 'ADBE Mask Parade', name: 'Masks', indexed: true, kids: [], add: (mn) => (mn === 'ADBE Mask Atom' ? MASK_ATOM() : null) },
-        { mn: 'ADBE Effect Parade', name: 'Effects', indexed: true, kids: [], add: fxDef }, transformDef(is3),
+        { mn: 'ADBE Effect Parade', name: 'Effects', indexed: true, kids: [], add: (mn) => (kind === 'audio' && !/^ADBE Aud /.test(mn) ? null : fxDef(mn)) }, transformDef(is3),
         { mn: 'ADBE Marker', name: 'Marker', dims: 'marker', value: null, noExpr: true }];
       if (kind === 'footage' || kind === 'solid') { kids.push({ mn: 'ADBE MTrackers', name: 'Motion Trackers', indexed: true, kids: [], add: (mn) => (mn === 'ADBE MTracker' ? TRACKER() : null) }); }
       if (kind === 'camera') {
@@ -731,7 +750,22 @@ export function createAE(opts = {}) {
     set selected(v) { const s = this._comp._selection, i = s.indexOf(this); if (v && i < 0) { s.push(this); } if (!v && i >= 0) { s.splice(i, 1); } }
     get threeDPerChar() { return this._3dChar; }
     set threeDPerChar(v) { if (this._kind !== 'text') { throw new Error('threeDPerChar: not a text layer'); } this._3dChar = !!v; }
-    get hasAudio() { return this._audio; }
+    get hasAudio() {
+      if (this._audio) { return true; }
+      const g = this._root && this._root._kids.find((k) => k.matchName === 'ADBE Effect Parade');
+      return !!(g && g._kids.some((e) => e.matchName === 'ADBE Aud Tone'));
+    }
+    get solo() { return !!this._solo; }
+    set solo(v) { this._chk(); this._solo = !!v; }
+    get stretch() { return this._stretch || 100; }
+    set stretch(v) {
+      this._chk();
+      if (!(v !== 0 && Math.abs(v) <= 9900)) { throw new Error('stretch out of range: ' + v); }
+      const k = v / (this._stretch || 100), s0 = this._start;
+      this._in = s0 + (this._in - s0) * k; this._out = s0 + (this._out - s0) * k;
+      if (this._srcDur !== null) { this._srcDur = this._srcDur * k; }
+      this._stretch = v;
+    }
     get audioEnabled() { return this._audioOn; }
     set audioEnabled(v) { if (!this._audio) { throw new Error('audioEnabled: layer has no audio'); } this._audioOn = !!v; }
     get hasVideo() { return this._kind !== 'audio'; }
@@ -1371,7 +1405,7 @@ export function createAE(opts = {}) {
   }
 
   // ---------------------------------------------------------------------------
-  log.commands = []; log.egp = []; log.mogrt = []; log.imports = []; log.renders = [];
+  log.commands = []; log.egp = []; log.mogrt = []; log.imports = []; log.renders = []; log.ampRuns = []; log.frames = [];
   // a tiny file system for File / Folder
   const fsys = { files: new Map(), dirs: new Set(['/', '/docs', '/tmp']) };
   function File(p) {
@@ -1402,6 +1436,7 @@ export function createAE(opts = {}) {
     return mask ? out.filter((f) => new RegExp('^' + String(mask).replace(/\./g, '\\.').replace(/\*/g, '.*') + '$', 'i').test(f.name)) : out;
   };
   Folder.prototype.toString = function () { return this.fsName; };
+  Folder.selectDialog = function () { return fsys.pickDir ? new Folder(fsys.pickDir) : null; };
   Object.defineProperty(Folder, 'myDocuments', { get: () => new Folder('/docs') });
   Object.defineProperty(Folder, 'temp', { get: () => new Folder('/tmp') });
   Object.defineProperty(Folder, 'userData', { get: () => new Folder('/docs') });
@@ -1419,20 +1454,26 @@ export function createAE(opts = {}) {
     log.imports.push(f.fsName);
     return item;
   }
+  // the keyframes After Effects writes: one per frame across the work area; the fake sound pulses
+  // twice a second (peaks at 0.25 s, 0.75 s, ...)
   function amplitudeLayer(c) {
+    log.ampRuns.push({ solo: c._layers.filter((L) => L.solo).map((L) => L.name), sel: c.selectedLayers.map((L) => L.name), wa: [c.workAreaStart, c.workAreaDuration] });
     const N = c.layers.addNull(c.duration);
     N.name = 'Audio Amplitude';
+    const a = c.workAreaStart, b = c.workAreaStart + c.workAreaDuration, fd = 1 / c.frameRate;
     for (const nm of ['Left Channel', 'Right Channel', 'Both Channels']) {
       const e = N.property('ADBE Effect Parade').addProperty('ADBE Slider Control');
       e.name = nm;
       const sl = N.property('ADBE Effect Parade').property(nm).property(1);
-      for (let t = 0; t <= c.duration + 1e-9; t += 1 / 15) { sl.setValueAtTime(Math.round(t * 1000) / 1000, 4 + 30 * Math.pow(Math.abs(Math.sin(t * Math.PI * 2)), 6)); }
+      for (let k = Math.ceil(a / fd - 1e-6); k * fd <= b + 1e-9; k++) { const t = k * fd; sl.setValueAtTime(Math.round(t * 1e6) / 1e6, 4 + 30 * Math.pow(Math.abs(Math.sin(t * Math.PI * 2)), 6)); }
     }
     return N;
   }
   const app = {
     version: '26.0x1',
-    project: { activeItem: null, items: [], importFile,
+    project: { activeItem: null, items: Object.assign([], { addFolder(name) { const f = { __folder: true, name: String(name), typeName: 'Folder', id: nextId++, parentFolder: null }; app.project.items.push(f); return f; } }),
+      get numItems() { return this.items.length; }, item(i) { if (i < 1 || i > this.items.length) { throw new Error('item index out of range: ' + i); } return this.items[i - 1]; },
+      file: null, importFile,
       renderQueue: { numItems: 0, items: { add(comp) { const om = { file: null, template: '', applyTemplate(n) { this.template = String(n); }, templates: ['High Quality', 'H.264 - Match Render Settings - 15 Mbps', 'Lossless'] };
         const rq = { comp, outputModules: [om], outputModule: () => om, applyTemplate() {} }; log.renders.push(rq); app.project.renderQueue.numItems++; return rq; } }, render() { log.rendered = true; } } },
     beginUndoGroup() { log.undo++; log.maxUndoDepth = Math.max(log.maxUndoDepth, log.undo); },
@@ -1468,8 +1509,10 @@ export function createAE(opts = {}) {
     app.project.activeItem = c;
     return c;
   }
+  function FolderItem() {}
+  Object.defineProperty(FolderItem, Symbol.hasInstance, { value: (o) => !!(o && o.__folder) });
   const globals = {
-    app, CompItem, AVLayer, TextLayer, ShapeLayer, CameraLayer, LightLayer, Shape, KeyframeEase, TextDocument, SolidSource, FileSource,
+    app, CompItem, FolderItem, AVLayer, TextLayer, ShapeLayer, CameraLayer, LightLayer, Shape, KeyframeEase, TextDocument, SolidSource, FileSource,
     PropertyType, PropertyValueType, KeyframeInterpolationType, MaskMode, ParagraphJustification,
     BlendingMode, LightType, TrackMatteType, AutoOrientType, MarkerValue, File, Folder, ImportOptions, ImportAsType, $: { os: 'Linux x86_64', fileName: '' }
   };
