@@ -253,7 +253,7 @@
     var n = el('div', { class: 'toast ' + kind, role: 'status' }, [el('span', { html: icon(ico) }), el('span', { text: msg })]);
     box.appendChild(n);
     while (box.children.length > 3) { box.removeChild(box.firstChild); }
-    setTimeout(function () { n.classList.add('out'); setTimeout(function () { if (n.parentNode) { n.parentNode.removeChild(n); } }, 220); }, kind === 'err' ? 4600 : 3000);
+    setTimeout(function () { n.classList.add('out'); setTimeout(function () { if (n.parentNode) { n.parentNode.removeChild(n); } }, 220); }, Math.max(kind === 'err' ? 4600 : 3000, Math.min(9000, String(msg).length * 55)));
   }
   function showErr(r) {
     var code = (r && r.code) || 'error', key = 'err.' + code, msg = t(key, { msg: (r && r.msg) || '' });
