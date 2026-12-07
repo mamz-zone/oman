@@ -77,6 +77,7 @@
     'err.needShape': ['Select a shape layer first. For text: Layer › Create › Create Shapes from Text.', 'حدّد طبقة شكل (Shape Layer) أولاً. للنص: Layer › Create › Create Shapes from Text.'],
     'err.noRig': ['The selected layers don’t use this tool.', 'الطبقات المحددة لا تستخدم هذه الأداة.'],
     'err.needGrid': ['Select a Grid Builder null or one of its cells.', 'حدّد الـ Null الخاص بالشبكة أو إحدى خلاياها.'],
+    'err.needWords': ['Type two or more words separated by | (or select a text like Fast|Clean|Free).', 'اكتب كلمتين أو أكثر وافصل بينها بـ | (أو حدد نصًا مثل سريع|نظيف|مجاني).'],
     'err.needCarousel': ['Select a Carousel null or one of its cards.', 'حدّد الـ Null الخاص بالكاروسيل أو إحدى بطاقاته.'],
     'err.noKeys': ['Select keyframes (or animated properties) first.', 'حدّد مفاتيح الحركة (Keyframes) أولاً.'],
     'err.anchorSkipped': ['Skipped: the anchor point is animated or uses an expression.', 'تم التخطي: نقطة الارتكاز متحركة أو تستخدم تعبيرًا برمجيًا.'],

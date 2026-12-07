@@ -13,6 +13,7 @@ import { registerTrack } from './specs-track.mjs';
 import { registerAudio, addSound } from './specs-audio.mjs';
 import { registerExport } from './specs-export.mjs';
 import { registerGrid } from './specs-grid.mjs';
+import { registerText2 } from './specs-text2.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = fs.readFileSync(path.join(root, 'extension', 'jsx', 'host.jsx'), 'utf8');
@@ -1482,7 +1483,9 @@ test('motion blur: switch, strength and read-back', () => {
 const MB_EXTRA = {
   audioReact: { setup: (s, ae) => { addSound(s, ae, 'Music', 8); }, sel: (s) => [s.cards[0]] },
   beatPulse: { setup: (s, ae) => { addSound(s, ae, 'Music', 8).property('ADBE Marker').setValueAtTime(1, new ae.globals.MarkerValue('Beat 1')); }, sel: (s) => [s.cards[0]] },
-  gridBuilder: { sel: (s) => s.cards }, radialLayout: { sel: (s) => s.cards }, scatterLayout: { sel: (s) => s.cards }, deckLayout: { sel: (s) => s.cards }
+  gridBuilder: { sel: (s) => s.cards }, radialLayout: { sel: (s) => s.cards }, scatterLayout: { sel: (s) => s.cards }, deckLayout: { sel: (s) => s.cards },
+  textPro: { sel: (s) => [s.en] }, textWave: { sel: (s) => [s.en] }, cinematicTitle: { sel: (s) => [s.en] }, textMaskSlide: { sel: (s) => [s.en] },
+  textSoftWipe: { sel: (s) => [s.en] }, wordColor: { sel: (s) => [s.en] }, wordRotator: { sel: (s) => [s.en], params: { words: 'Design|Motion|Story' } }
 };
 test('motion blur: every motion tool, members, helpers and keyframes', () => {
   const defs = boot().call('defs');
@@ -1552,6 +1555,8 @@ registerExport({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
 registerGrid({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
+registerText2({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
+  defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox, selectorAmounts, animatorOf, textOfLayer, EN_TEXT, AR_TEXT, TXT_IGNORE });
 
 // ---------------------------------------------------------------- report
 let failed = 0;
