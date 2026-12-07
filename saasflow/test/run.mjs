@@ -17,9 +17,10 @@ import { registerText2 } from './specs-text2.mjs';
 import { LAYER3, TIMED3, CREATORS3, MB3, registerPhysics } from './specs-physics.mjs';
 import { CREATORS4, registerUI } from './specs-ui.mjs';
 import { LAYER5, TIMED5, CREATORS5, registerGen } from './specs-gen.mjs';
+import { CREATORS6, registerData } from './specs-data.mjs';
 LAYER2.push(...LAYER3, ...LAYER5);
 Object.assign(TIMED2, TIMED3, TIMED5);
-Object.assign(CREATORS2, CREATORS3, CREATORS4, CREATORS5);
+Object.assign(CREATORS2, CREATORS3, CREATORS4, CREATORS5, CREATORS6);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = fs.readFileSync(path.join(root, 'extension', 'jsx', 'host.jsx'), 'utf8');
@@ -1567,6 +1568,7 @@ registerPhysics({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
 registerUI({ test, check, toolTest, boot, scene, prop, near, r2, asciiJSON, evalAll, syntaxAll });
 registerGen({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
+registerData({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 
 // ---------------------------------------------------------------- report
 let failed = 0;
