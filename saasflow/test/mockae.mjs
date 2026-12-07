@@ -280,7 +280,7 @@ function transformDef(is3D) {
 // ---------------------------------------------------------------------------
 // runtime
 // ---------------------------------------------------------------------------
-export function createAE() {
+export function createAE(opts = {}) {
   const log = { exprSet: [], undo: 0, maxUndoDepth: 0 };
   const prefs = { createAtCTI: false };
   let nextId = 1;
@@ -428,8 +428,22 @@ export function createAE() {
     set dimensionsSeparated(v) {
       if (!this._def.position) { throw new Error('not separable'); }
       const cur = this._static(this._layer._comp.time);
+      const g = this._parent, n = this._layer.threeDLayer ? 3 : 2;
+      if (v && !this._sep) {
+        for (let i = 0; i < 3; i++) { g.property('ADBE Position_' + i)._value = cur[i] || 0; }
+        // After Effects moves the keys to X, Y (and Z) Position, at the same times
+        for (let i = 0; i < n; i++) {
+          const D = g.property('ADBE Position_' + i);
+          D._keys = this._keys.map((k) => ({ t: k.t, v: k.v[i] || 0, inType: k.inType, outType: k.outType, inEase: null, outEase: null }));
+          D._selKeys = [];
+        }
+        this._keys = []; this._selKeys = [];
+      } else if (!v && this._sep) {
+        const X = g.property('ADBE Position_0');
+        this._keys = X._keys.map((k) => ({ t: k.t, v: Array.from({ length: n }, (_, i) => g.property('ADBE Position_' + i)._static(k.t)), inType: k.inType, outType: k.outType, inEase: null, outEase: null }));
+        for (let i = 0; i < 3; i++) { g.property('ADBE Position_' + i)._keys = []; }
+      }
       this._sep = !!v;
-      if (v) { const g = this._parent; for (let i = 0; i < 3; i++) { g.property('ADBE Position_' + i)._value = cur[i] || 0; } }
     }
     _coerce(v) {
       const d = this.dims;
@@ -492,12 +506,55 @@ export function createAE() {
         if (t >= k[i].t && t <= k[i + 1].t) {
           if (k[i].outType === KeyframeInterpolationType.HOLD) { return clone(k[i].v); }
           const u = (t - k[i].t) / (k[i + 1].t - k[i].t);
+          if (opts.easeEval && (typeof k[i].v === 'number' || Array.isArray(k[i].v))) { return this._eased(k[i], k[i + 1], t); }
           return lerp(k[i].v, k[i + 1].v, u);
         }
       }
       return clone(this._value);
     }
     _static(t) { return this._staticRaw(t); }
+    // one segment with temporal ease: value = cubic bezier through (0, a), (xo, a + so*xo*dt), (1 - xi, b - si*xi*dt), (1, b)
+    _eased(A, B, t) {
+      const KI = KeyframeInterpolationType, dt = B.t - A.t, u = (t - A.t) / dt;
+      const n = this._easeDims(), mag = n === 1 && Array.isArray(A.v);
+      const ease = (side, key, avg) => {
+        const lin = (side === 'out' ? key.outType : key.inType) === KI.LINEAR;
+        const e = side === 'out' ? (key.outEase || []) : (key.inEase || []);
+        return (i) => (lin || !e[i]) ? { s: avg, x: (lin ? 100 / 3 : 16.666666667) / 100, lin } : { s: e[i].speed, x: e[i].influence / 100 };
+      };
+      const curve = (y0, y3, so, xo, si, xi) => {
+        const x1 = xo, x2 = 1 - xi, y1 = y0 + so * xo * dt, y2 = y3 - si * xi * dt;
+        const bx = (q) => 3 * x1 * q * (1 - q) * (1 - q) + 3 * x2 * q * q * (1 - q) + q * q * q;
+        let lo = 0, hi = 1, q = u;
+        for (let it = 0; it < 60; it++) { const v = bx(q); if (Math.abs(v - u) < 1e-10) { break; } if (v < u) { lo = q; } else { hi = q; } q = (lo + hi) / 2; }
+        return y0 * (1 - q) ** 3 + 3 * y1 * q * (1 - q) ** 2 + 3 * y2 * q * q * (1 - q) + y3 * q ** 3;
+      };
+      if (!mag) {
+        const a = Array.isArray(A.v) ? A.v : [A.v], b = Array.isArray(B.v) ? B.v : [B.v], out = [];
+        for (let i = 0; i < a.length; i++) {
+          const d = n === 1 ? 0 : i, avg = (b[i] - a[i]) / dt, eo = ease('out', A, avg)(d), ei = ease('in', B, avg)(d);
+          // a linear side follows the straight line between the keys
+          const so = eo.lin ? avg : eo.s, si = ei.lin ? avg : ei.s;
+          out.push(curve(a[i], b[i], so, eo.x, si, ei.x));
+        }
+        return Array.isArray(A.v) ? out : out[0];
+      }
+      // a motion path: distance along it follows the ease, the point is found by arc length
+      const sp = !!this._def.spatial, m = Math.min(A.v.length, B.v.length);
+      const p0 = A.v.slice(0, m), p3 = B.v.slice(0, m);
+      const p1 = p0.map((x, i) => x + (sp && A.outS ? (A.outS[i] || 0) : 0)), p2 = p3.map((x, i) => x + (sp && B.inS ? (B.inS[i] || 0) : 0));
+      const pt = (q) => p0.map((x, i) => x * (1 - q) ** 3 + 3 * p1[i] * q * (1 - q) ** 2 + 3 * p2[i] * q * q * (1 - q) + p3[i] * q ** 3);
+      const N = 400, cum = [0], pts = [p0];
+      for (let j = 1; j <= N; j++) { const c = pt(j / N), pr = pts[j - 1]; pts.push(c); cum.push(cum[j - 1] + Math.hypot(...c.map((x, i) => x - pr[i]))); }
+      const L = cum[N];
+      if (L < 1e-9) { return clone(A.v); }
+      const avg = L / dt, eo = ease('out', A, avg)(0), ei = ease('in', B, avg)(0);
+      const dist = Math.min(Math.max(curve(0, L, eo.lin ? avg : eo.s, eo.x, ei.lin ? avg : ei.s, ei.x), 0), L);
+      let j = 1;
+      while (j < N && cum[j] < dist) { j++; }
+      const f = (dist - cum[j - 1]) / Math.max(cum[j] - cum[j - 1], 1e-12), c = pts[j - 1].map((x, i) => x + (pts[j][i] - x) * f);
+      return A.v.length > m ? c.concat(A.v.slice(m)) : c;
+    }
     _post(t, extra) {
       if (!this._expr || !this._exprOn) { return this._static(t); }
       return evaluate(this, t, extra);
@@ -531,7 +588,32 @@ export function createAE() {
     setTemporalAutoBezierAtKey(k, b) { this._key(k).autoBez = !!b; }
     keyTemporalContinuous(k) { return !!this._key(k).cont; }
     keyTemporalAutoBezier(k) { return !!this._key(k).autoBez; }
-    setRovingAtKey(k, b) { if (!this._def.spatial) { throw new Error('roving needs a spatial property'); } this._key(k).roving = !!b; }
+    setRovingAtKey(k, b) {
+      if (!this._def.spatial) { throw new Error('roving needs a spatial property'); }
+      if (b && (k === 1 || k === this._keys.length)) { throw new Error('the first and last keys cannot rove'); }
+      this._key(k).roving = !!b;
+    }
+    _tan(v) { const n = Array.isArray(this._key(1).v) ? this._key(1).v.length : 2; return Array.from({ length: n }, (_, i) => (v && v[i]) || 0); }
+    keyInSpatialTangent(k) { if (!this._def.spatial) { throw new Error('not a spatial property'); } return this._tan(this._key(k).inS); }
+    keyOutSpatialTangent(k) { if (!this._def.spatial) { throw new Error('not a spatial property'); } return this._tan(this._key(k).outS); }
+    setSpatialTangentsAtKey(k, a, b) {
+      if (!this._def.spatial) { throw new Error('not a spatial property'); }
+      const n = Array.isArray(this._key(k).v) ? this._key(k).v.length : 2;
+      for (const x of [a, b]) { if (!Array.isArray(x) || x.length !== n || x.some((y) => typeof y !== 'number' || !isFinite(y))) { throw new Error('setSpatialTangentsAtKey: expected ' + n + ' numbers'); } }
+      this._key(k).inS = a.slice(); this._key(k).outS = (b || a).slice();
+    }
+    keySpatialContinuous(k) { return !!this._key(k).sc; }
+    keySpatialAutoBezier(k) { return !!this._key(k).sa; }
+    setSpatialContinuousAtKey(k, b) { if (!this._def.spatial) { throw new Error('not a spatial property'); } this._key(k).sc = !!b; }
+    setSpatialAutoBezierAtKey(k, b) { if (!this._def.spatial) { throw new Error('not a spatial property'); } this._key(k).sa = !!b; }
+    keyLabel(k) { return this._key(k).label || 0; }
+    setLabelAtKey(k, n) { if (!Number.isInteger(n) || n < 0 || n > 16) { throw new Error('label out of range'); } this._key(k).label = n; }
+    nearestKeyIndex(t) {
+      if (!this._keys.length) { throw new Error('nearestKeyIndex: no keys'); }
+      let best = 0;
+      this._keys.forEach((k, i) => { if (Math.abs(k.t - t) < Math.abs(this._keys[best].t - t)) { best = i; } });
+      return best + 1;
+    }
     keyRoving(k) { return !!this._key(k).roving; }
     removeKey(k) {
       this._chk();
@@ -843,6 +925,7 @@ export function createAE() {
       this.name = name; this.width = w; this.height = h; this.pixelAspect = pa; this.duration = dur; this.frameRate = fps; this.time = 0;
       this._layers = []; this.layers = new LayerCollection(this); this.id = nextId++; this._selection = [];
       this.motionBlur = false; this.motionGraphicsTemplateName = '';
+      this.workAreaStart = 0; this.workAreaDuration = dur;
       // After Effects takes integers in these ranges only
       const intProp = (key, lo, hi, v0) => {
         let v = v0;
@@ -1290,6 +1373,13 @@ export function createAE() {
   Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.fsName.split('/').slice(0, -1).join('/') || '/'); } });
   File.prototype.remove = function () { return fsys.files.delete(this.fsName); };
   File.prototype.toString = function () { return this.fsName; };
+  File.prototype.open = function (mode) { this._mode = mode; if (mode === 'r' && !fsys.files.has(this.fsName)) { return false; } if (mode === 'w') { this._buf = ''; } return true; };
+  File.prototype.write = function (s) { if (this._mode !== 'w') { throw new Error('File not open for writing'); } this._buf += String(s); return true; };
+  File.prototype.read = function () { if (this._mode !== 'r') { throw new Error('File not open for reading'); } const f = fsys.files.get(this.fsName); return String((f && f.text) || ''); };
+  File.prototype.close = function () { if (this._mode === 'w') { fsys.files.set(this.fsName, { size: this._buf.length, text: this._buf, encoding: this.encoding }); } this._mode = null; return true; };
+  // the dialogs answer with the path a test put in fsys.pick (null = the user cancelled)
+  File.saveDialog = function () { return fsys.pick ? new File(fsys.pick) : null; };
+  File.openDialog = function () { return fsys.pick ? new File(fsys.pick) : null; };
   function Folder(p) {
     if (!(this instanceof Folder)) { return new Folder(p); }
     this.fsName = String(p && p.fsName ? p.fsName : p).replace(/\\/g, '/').replace(/\/$/, '') || '/'; this.absoluteURI = this.fsName; this.name = this.fsName.split('/').pop();

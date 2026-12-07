@@ -74,7 +74,7 @@
   }
   function defaultsFor(id) {
     var d = TL.defaults(id), m = TL.meta[id] || {};
-    if (m.action === 'ease') { return withBlur({ x1: 0.75, y1: 0, x2: 0.25, y2: 1 }, d); }
+    if (m.action === 'ease') { return withBlur({ x1: 0.75, y1: 0, x2: 0.25, y2: 1, side: 'both', scope: 'sel', split: 'auto' }, d); }
     if (m.action === 'anchor') { return { pos: 'c' }; }
     TL.controlsOf(id).forEach(function (c) { if (c.m && c.m.rtlFlip && textIsArabic()) { d[c.id] = (360 - d[c.id]) % 360; } });
     return d;
@@ -135,7 +135,7 @@
   // the values a tool sends to After Effects for params p
   function payloadFor(id, p) {
     var m = TL.meta[id] || {}, out = {};
-    if (m.action === 'ease') { return withBlur({ x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2 }, p); }
+    if (m.action === 'ease') { return withBlur({ x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2, side: p.side || 'both', scope: p.scope || 'sel', split: p.split || 'auto' }, p); }
     if (m.action === 'anchor') { return { pos: p.pos || 'c' }; }
     TL.controlsOf(id).forEach(function (c) {
       var v = toHost(c, p[c.id]);
@@ -722,7 +722,7 @@
     if (id === 'style' || id === 'pin1' || id === 'pin2' || id === 'pin3') { refreshEnv(); }
   }
   function sliderRow(c) {
-    var m = c.m || {}, unit = m.unit === 's' ? t('secondsShort') : (m.unit || '');
+    var m = c.m || {}, unit = m.unit === 's' ? t('secondsShort') : (m.unit === 'f' ? t('framesShort') : (m.unit || ''));
     var min = m.min !== undefined ? m.min : 0, max = m.max !== undefined ? m.max : Math.max(100, Math.abs(c.def || 0) * 2), step = m.step !== undefined ? m.step : 1;
     if (c.type === 'an') { min = 0; max = 360; step = 1; unit = '°'; }
     var v = Number(S.p[c.id]);
@@ -825,7 +825,7 @@
     var box = $('#controls'), body = $('#toolBody'), scroll = body.scrollTop;
     box.innerHTML = '';
     var m = meta();
-    if (m.action === 'ease') { box.appendChild(easeEditor()); }
+    if (m.action === 'ease' && !m.widget) { box.appendChild(easeEditor()); }
     else if (m.action === 'anchor') { box.appendChild(anchorPicker()); }
     // tools with their own editor (effect stack, curve library, sound browser ...): js/tools/*.js register SF.widgets[name]
     if (m.widget && SF.widgets && SF.widgets[m.widget]) {
@@ -958,7 +958,9 @@
     if (m.need === 'shape') { return sel.some(function (s) { return s.t === 'shape'; }); }
     if (m.need === 'textOrNone') { return true; }
     if (m.need === 'two') { return sel.length >= 2; }
-    if (m.need === 'keys') { return m.action ? sel.some(function (s) { return s.keys > 0; }) : sel.length > 0; }
+    // keys: the selected properties carry them (Curve Studio on whole layers needs only the layers)
+    if (m.need === 'keys') { return m.action && !(id === S.tool && S.p.scope === 'layers') ? sel.some(function (s) { return s.keys > 0; }) : sel.length > 0; }
+    if (m.need === 'animated') { return sel.length > 0; }
     if (m.need === 'none' || m.need === 'comp') { return true; }
     if (m.need === 'footage') { return sel.some(function (s) { return s.t === 'footage' || s.t === 'comp'; }); }
     if (m.need === 'audio') { return sel.some(function (s) { return s.a; }); }

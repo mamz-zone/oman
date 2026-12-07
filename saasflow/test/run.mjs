@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import * as acorn from 'acorn';
 import { createAE, BlendingMode } from './mockae.mjs';
 import { LAYER2, TEXT2, TIMED2, register } from './specs2.mjs';
+import { TIMED_KEYS, registerKeys } from './specs-keys.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = fs.readFileSync(path.join(root, 'extension', 'jsx', 'host.jsx'), 'utf8');
@@ -32,8 +33,8 @@ const r2 = (v) => (Array.isArray(v) ? v.map(r2) : (typeof v === 'number' ? Math.
 const asciiJSON = (o) => JSON.stringify(o).replace(/[\u007f-￿]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 
 // ---------------------------------------------------------------- boot
-function boot() {
-  const ae = createAE();
+function boot(opts) {
+  const ae = createAE(opts);
   const names = Object.keys(ae.globals);
   const SF = new Function(...names, HOST + '\nreturn SaaSFlow;')(...names.map((n) => ae.globals[n]));
   const call = (fn, ...args) => {
@@ -1256,7 +1257,7 @@ const TIMED = {
   blink: { sel: (s) => [s.cards[0]], loop: true }, jelly: { sel: (s) => [s.cards[0]] }, glitch: { sel: (s) => [s.cards[0]], loop: true },
   neon: { sel: (s) => [s.en], still: true }, shine: { sel: (s) => [s.cards[1]] }
 };
-Object.assign(TIMED, TIMED2);
+Object.assign(TIMED, TIMED2, TIMED_KEYS);
 function midScene(ae, how) {
   const s = scene(ae);
   for (const L of [s.img, ...s.cards, s.en, s.ar]) {
@@ -1271,6 +1272,7 @@ for (const [how, cti, atCTI] of [['trimmed', 0, false], ['slid', 6, false], ['tr
       const { ae, call } = boot();
       ae.prefs.createAtCTI = atCTI;
       const s = midScene(ae, how), c = s.c;
+      if (spec.setup) { spec.setup(s, ae); }
       const before = new Set(c._layers);
       c.time = cti;
       c.select(spec.sel(s));
@@ -1482,6 +1484,7 @@ test('motion blur: every motion tool, members, helpers and keyframes', () => {
     const s = scene(ae), c = s.c;
     const spec = TIMED[id] || (id === 'loop' ? null : { sel: (x) => [x.cards[0]] });
     if (!spec) { continue; }
+    if (spec.setup) { spec.setup(s, ae); }
     const targets = spec.sel(s);
     c.select(targets);
     const r = call('apply', id, asciiJSON(Object.assign({}, spec.params || {}, { mb: true, mbAmount: 120 })));
@@ -1528,6 +1531,9 @@ test('motion blur: every motion tool, members, helpers and keyframes', () => {
 // ---------------------------------------------------------------- 2.0 tools
 register({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
   defaultsOf, changedBetween, opacityAt, maskPath, bbox, maxOver, cleanCheck, TXT_IGNORE });
+
+registerKeys({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
+  defaultsOf, changedBetween, maxOver, cleanCheck });
 
 // ---------------------------------------------------------------- report
 let failed = 0;

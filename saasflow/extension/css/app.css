@@ -291,6 +291,73 @@ html[dir='rtl'] .switch.on::after { transform: translateX(-14px); }
 .cpal-btn svg { width: 13px; height: 13px; }
 .cpal-btn:hover { color: var(--text); border-color: var(--v400); }
 
+/* Curve Studio: graph editor + curve library */
+.cs .group-title .sp { flex: 1; }
+.cs-lib .group-title { text-transform: none; letter-spacing: 0; font-size: 11px; }
+.cs-top { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px; }
+.cs-top .seg { flex: 1; }
+.cs-top .seg button { height: 23px; }
+.cs .tb { height: 26px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--line); color: var(--muted); font-size: 10.5px; font-weight: 600; white-space: nowrap; overflow: hidden; transition: color .15s, border-color .15s; }
+.cs .tb svg { width: 13px; height: 13px; flex: none; }
+.cs .tb:hover { color: var(--text); border-color: var(--line2); }
+.cs .tb.on { background: var(--grad-btn); color: #fff; border-color: transparent; box-shadow: 0 3px 10px rgba(124, 58, 237, .35); }
+.cs-graph { position: relative; width: 100%; aspect-ratio: 1.4; border-radius: 10px; background: var(--surface2); border: 1px solid var(--line2); touch-action: none; direction: ltr; outline: none; transition: border-color .15s; }
+.cs-graph:focus-visible { border-color: var(--v500); }
+.cs-graph canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+.cs-graph canvas.grab { cursor: grab; }
+.cs-graph canvas.drag { cursor: grabbing; }
+.cs-read { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cs-read b { color: var(--text); font-weight: 600; }
+.cs-tools { display: flex; gap: 5px; margin-top: 7px; }
+.cs-tools .tb { flex: 1; min-width: 0; padding: 0 4px; }
+.cs-tools .tb span { overflow: hidden; text-overflow: ellipsis; }
+.cs-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; direction: ltr; }
+.cs-nums label { display: flex; flex-direction: column; align-items: stretch; gap: 3px; font-size: 9.5px; color: var(--faint); text-align: center; font-weight: 700; }
+.cs-nums .num { width: 100%; }
+.cs-bez { display: flex; gap: 5px; margin-top: 6px; }
+.cs-bez .text-in { flex: 1; height: 28px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; direction: ltr; text-align: center; }
+.cs-status { display: flex; align-items: center; gap: 7px; margin: 8px 0 6px; padding: 6px 9px; border-radius: 9px; background: var(--surface2); border: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.cs-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.cs-status.ok i { background: var(--ok); box-shadow: 0 0 8px rgba(52, 211, 153, .6); }
+.cs-status.warn i { background: var(--warn); }
+.cs-opts .seg button { font-size: 10.5px; }
+.cs-opts .lbl .switch { margin-inline-start: auto; }
+.cs-opts label.lbl { cursor: pointer; }
+.cs-save { display: flex; gap: 5px; margin: 4px 0 6px; }
+.cs-save .text-in { flex: 1; }
+.cs-search { position: relative; margin: 4px 0 7px; }
+.cs-search > span { position: absolute; top: 7px; inset-inline-start: 9px; color: var(--faint); pointer-events: none; }
+.cs-search > span svg { width: 14px; height: 14px; }
+.cs-search .text-in { padding-inline-start: 29px; }
+.cs-search .text-in::-webkit-search-cancel-button { filter: grayscale(1); }
+.cs-cats { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 3px; scrollbar-width: none; }
+.cs-cats::-webkit-scrollbar { display: none; }
+.cs-cats button { flex: none; height: 24px; padding: 0 9px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--line); color: var(--muted); font-weight: 600; font-size: 10.5px; transition: color .15s, border-color .15s; }
+.cs-cats button:hover { color: var(--text); border-color: var(--line2); }
+.cs-cats button.on { background: var(--grad-btn); border-color: transparent; color: #fff; }
+.cs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin: 6px 0 4px; }
+.cs-tile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 5px 5px 6px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--line); color: var(--muted); cursor: pointer; outline: none; transition: border-color .15s, transform .15s, color .15s; }
+.cs-tile:hover, .cs-tile:focus-visible { border-color: var(--v400); color: var(--text); transform: translateY(-1px); }
+.cs-tile:active { transform: translateY(0); }
+.cs-tile.on { color: var(--text); border-color: var(--v500); background: linear-gradient(135deg, rgba(124, 58, 237, .30), rgba(196, 181, 253, .08)); }
+.cs-tile svg { width: 100%; height: 34px; }
+.cs-tile svg .ln { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.cs-tile.on svg .ln { stroke: var(--v300); }
+[data-theme='light'] .cs-tile.on svg .ln { stroke: var(--v700); }
+.cs-tile svg .gd { fill: none; stroke: var(--line2); stroke-width: 1; stroke-dasharray: 3 3; }
+.cs-tile .nm { font-size: 10px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.cs-tile .nm.mono { font-family: ui-monospace, Consolas, monospace; font-size: 9px; direction: ltr; }
+.cs-tile .st, .cs-tile .del { position: absolute; top: 3px; width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; color: var(--faint); opacity: 0; transition: opacity .15s, color .15s; }
+.cs-tile .st { inset-inline-end: 3px; }
+.cs-tile .del { inset-inline-start: 3px; }
+.cs-tile:hover .st, .cs-tile:hover .del, .cs-tile:focus-visible .st, .cs-tile .st.on { opacity: 1; }
+.cs-tile .st.on { color: var(--warn); }
+.cs-tile .st:hover { color: var(--warn); }
+.cs-tile .st svg, .cs-tile .del svg { width: 12px; height: 12px; }
+.cs-tile .del:hover { color: var(--err); }
+.cs-empty { grid-column: 1 / -1; text-align: center; color: var(--faint); font-size: 11px; padding: 14px 6px; line-height: 1.5; }
+.cs-hint { margin-bottom: 6px; }
+
 /* effect stack editor */
 .stack-ed .group-title { text-transform: none; letter-spacing: 0; font-size: 11px; }
 .stack-ed .group-title .sp { flex: 1; }

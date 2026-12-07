@@ -119,7 +119,20 @@
     aboutText: ['SaaSFlow is free for everyone. Every tool builds an expression rig driven by Effect Controls, so you can keep editing values in After Effects — or here, live.',
       'SaaSFlow مجاني للجميع. كل أداة تبني نظام تعابير برمجية يُتحكم به من Effect Controls، فتستطيع تعديل القيم من أفتر إفكتس أو من هنا مباشرة.'],
     'tip.linked': ['Tip: select a layer that already uses this tool and every change here updates it instantly.', 'نصيحة: حدّد طبقة تستخدم هذه الأداة، وأي تعديل هنا يُحدّثها فورًا.'],
-    secondsShort: ['s', 'ث']
+    secondsShort: ['s', 'ث'],
+    framesShort: ['f', 'إطار'],
+    'need.animated': ['Select animated layers or keyframes', 'حدّد طبقات متحركة أو مفاتيح'],
+    'warn.spatialOvershoot': ['Position on a motion path can’t pass its keys, so the curve was kept between them. Turn on “Separate X and Y” to keep the overshoot.', 'الموضع على مسار حركة لا يتجاوز مفاتيحه، لذلك بقي المنحنى بينها. فعّل «فصل X و Y» للحفاظ على التجاوز.'],
+    'warn.pathEase': ['Some motion-path segments were eased as closely as After Effects allows.', 'بعض أجزاء مسار الحركة نُعّمت بأقرب شكل يسمح به أفتر إفكتس.'],
+    'warn.noMotion': ['Squash & Stretch follows Position: animate Position to see it.', 'المط والانضغاط يتبع حركة الموضع: حرّك الموضع (Position) لتراه.'],
+    'warn.keyTypeSkipped': ['Some keys were skipped: roving needs a key between two others, and paths need a spatial property.', 'تم تخطي بعض المفاتيح: التنقل عبر الزمن يحتاج مفتاحًا بين مفتاحين، والمسار يحتاج خاصية مكانية.'],
+    'err.needTwoKeys': ['Select at least two keyframes on a property.', 'حدّد مفتاحين على الأقل في نفس الخاصية.'],
+    'err.needThreeKeys': ['Select a property with at least three keyframes.', 'حدّد خاصية فيها ٣ مفاتيح على الأقل.'],
+    'err.noExpr': ['Select properties that use an expression (or a SaaSFlow rig).', 'حدّد خصائص عليها تعبير برمجي (أو أداة SaaSFlow).'],
+    'err.keyTypeSkipped': ['The selected keys can’t take that type.', 'المفاتيح المحددة لا تقبل هذا النوع.'],
+    'err.fileError': ['The file could not be read or written.', 'تعذّرت قراءة الملف أو كتابته.'],
+    'curve.split': ['Curve applied ({n}). Position was split into X and Y so it can overshoot.', 'تم تطبيق المنحنى ({n}). تم فصل الموضع إلى X و Y ليتمكن من التجاوز.'],
+    'keys.removed': ['Removed {n} keyframes', 'تم حذف {n} من المفاتيح']
   };
   var lang = 'en';
   function t(key, vars) {
