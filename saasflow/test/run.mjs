@@ -7,13 +7,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as acorn from 'acorn';
 import { createAE, BlendingMode } from './mockae.mjs';
-import { LAYER2, TEXT2, TIMED2, register } from './specs2.mjs';
+import { LAYER2, TEXT2, TIMED2, CREATORS2, register } from './specs2.mjs';
 import { TIMED_KEYS, registerKeys } from './specs-keys.mjs';
 import { registerTrack } from './specs-track.mjs';
 import { registerAudio, addSound } from './specs-audio.mjs';
 import { registerExport } from './specs-export.mjs';
 import { registerGrid } from './specs-grid.mjs';
 import { registerText2 } from './specs-text2.mjs';
+import { LAYER3, TIMED3, CREATORS3, MB3, registerPhysics } from './specs-physics.mjs';
+LAYER2.push(...LAYER3);
+Object.assign(TIMED2, TIMED3);
+Object.assign(CREATORS2, CREATORS3);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = fs.readFileSync(path.join(root, 'extension', 'jsx', 'host.jsx'), 'utf8');
@@ -1485,7 +1489,7 @@ const MB_EXTRA = {
   beatPulse: { setup: (s, ae) => { addSound(s, ae, 'Music', 8).property('ADBE Marker').setValueAtTime(1, new ae.globals.MarkerValue('Beat 1')); }, sel: (s) => [s.cards[0]] },
   gridBuilder: { sel: (s) => s.cards }, radialLayout: { sel: (s) => s.cards }, scatterLayout: { sel: (s) => s.cards }, deckLayout: { sel: (s) => s.cards },
   textPro: { sel: (s) => [s.en] }, textWave: { sel: (s) => [s.en] }, cinematicTitle: { sel: (s) => [s.en] }, textMaskSlide: { sel: (s) => [s.en] },
-  textSoftWipe: { sel: (s) => [s.en] }, wordColor: { sel: (s) => [s.en] }, wordRotator: { sel: (s) => [s.en], params: { words: 'Design|Motion|Story' } }
+  textSoftWipe: { sel: (s) => [s.en] }, wordColor: { sel: (s) => [s.en] }, wordRotator: { sel: (s) => [s.en], params: { words: 'Design|Motion|Story' } }, ...MB3
 };
 test('motion blur: every motion tool, members, helpers and keyframes', () => {
   const defs = boot().call('defs');
@@ -1557,6 +1561,8 @@ registerGrid({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, 
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
 registerText2({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox, selectorAmounts, animatorOf, textOfLayer, EN_TEXT, AR_TEXT, TXT_IGNORE });
+registerPhysics({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
+  defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
 
 // ---------------------------------------------------------------- report
 let failed = 0;
