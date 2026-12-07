@@ -12,6 +12,7 @@ import { TIMED_KEYS, registerKeys } from './specs-keys.mjs';
 import { registerTrack } from './specs-track.mjs';
 import { registerAudio, addSound } from './specs-audio.mjs';
 import { registerExport } from './specs-export.mjs';
+import { registerGrid } from './specs-grid.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = fs.readFileSync(path.join(root, 'extension', 'jsx', 'host.jsx'), 'utf8');
@@ -1480,7 +1481,8 @@ test('motion blur: switch, strength and read-back', () => {
 // motion tools that listen to a sound
 const MB_EXTRA = {
   audioReact: { setup: (s, ae) => { addSound(s, ae, 'Music', 8); }, sel: (s) => [s.cards[0]] },
-  beatPulse: { setup: (s, ae) => { addSound(s, ae, 'Music', 8).property('ADBE Marker').setValueAtTime(1, new ae.globals.MarkerValue('Beat 1')); }, sel: (s) => [s.cards[0]] }
+  beatPulse: { setup: (s, ae) => { addSound(s, ae, 'Music', 8).property('ADBE Marker').setValueAtTime(1, new ae.globals.MarkerValue('Beat 1')); }, sel: (s) => [s.cards[0]] },
+  gridBuilder: { sel: (s) => s.cards }, radialLayout: { sel: (s) => s.cards }, scatterLayout: { sel: (s) => s.cards }, deckLayout: { sel: (s) => s.cards }
 };
 test('motion blur: every motion tool, members, helpers and keyframes', () => {
   const defs = boot().call('defs');
@@ -1547,6 +1549,8 @@ registerTrack({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2,
 registerAudio({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
 registerExport({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
+  defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
+registerGrid({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
 
 // ---------------------------------------------------------------- report

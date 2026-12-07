@@ -76,6 +76,8 @@
     'err.needTwo': ['Select at least two layers.', 'حدّد طبقتين على الأقل.'],
     'err.needShape': ['Select a shape layer first. For text: Layer › Create › Create Shapes from Text.', 'حدّد طبقة شكل (Shape Layer) أولاً. للنص: Layer › Create › Create Shapes from Text.'],
     'err.noRig': ['The selected layers don’t use this tool.', 'الطبقات المحددة لا تستخدم هذه الأداة.'],
+    'err.needGrid': ['Select a Grid Builder null or one of its cells.', 'حدّد الـ Null الخاص بالشبكة أو إحدى خلاياها.'],
+    'err.needCarousel': ['Select a Carousel null or one of its cards.', 'حدّد الـ Null الخاص بالكاروسيل أو إحدى بطاقاته.'],
     'err.noKeys': ['Select keyframes (or animated properties) first.', 'حدّد مفاتيح الحركة (Keyframes) أولاً.'],
     'err.anchorSkipped': ['Skipped: the anchor point is animated or uses an expression.', 'تم التخطي: نقطة الارتكاز متحركة أو تستخدم تعبيرًا برمجيًا.'],
     'err.noHost': ['SaaSFlow could not load its After Effects script. Restart After Effects and try again.', 'تعذّر تحميل سكربت SaaSFlow داخل أفتر إفكتس. أعد تشغيل البرنامج وحاول مجددًا.'],
