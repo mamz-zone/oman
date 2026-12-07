@@ -1,4 +1,4 @@
-﻿SaaSFlow 1.1 - أدوات موشن مجانية لأفتر إفكتس
+﻿SaaSFlow 2.0 - أدوات موشن مجانية لأفتر إفكتس
 =============================================
 
 التثبيت على ويندوز
@@ -25,8 +25,11 @@
 (على الماك: After Effects > Settings (أو Preferences) > Type)
 المتطلبات: أفتر إفكتس 2022 أو أحدث، على ويندوز أو ماك.
 
+بريمير برو: اللوحة تشتغل داخل أفتر إفكتس. لبريمير، صدّر شغلك من
+أدوات مساعدة > التصدير > تصدير إلى بريمير (قالب .mogrt) وعدّله داخل بريمير.
 
-SaaSFlow 1.1 - free motion toolkit for After Effects
+
+SaaSFlow 2.0 - free motion toolkit for After Effects
 ====================================================
 
 Windows
@@ -50,3 +53,6 @@ Uninstall: Uninstall-Windows.bat or Uninstall-macOS.command.
 Layers you already animated keep working after uninstalling.
 
 Requires After Effects 2022 or later, on Windows or macOS. Full guide: README.md
+
+Premiere Pro: the panel runs in After Effects. For Premiere, export your work from
+Utilities > Export > Export to Premiere (a .mogrt template) and edit it in Premiere.

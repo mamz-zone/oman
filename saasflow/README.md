@@ -2,14 +2,15 @@
 
 <div dir="rtl">
 
-**أدوات موشن مجانية لأفتر إفكتس — للتطبيقات والواجهات والنصوص العربية.**
+**أدوات موشن مجانية لأفتر إفكتس: للتطبيقات والواجهات والنصوص العربية، والحين لكل شغل الموشن جرافيك.**
 
-لوحة (Panel) لأفتر إفكتس فيها **35 أداة** لتحريك واجهات التطبيقات والنصوص، مع **معاينة حية** داخل اللوحة تتحرك على طول، و**ربط مباشر** مع الكومب: بعد ما تطبّق الأداة، أي تعديل في اللوحة يتحدّث على الطبقة فورًا.
+لوحة (Panel) لأفتر إفكتس فيها **195 أداة في 60 قسم** تحت 15 مجموعة. كل أداة لها **معاينة حية** داخل اللوحة تتحرك على طول، و**ربط مباشر** مع الكومب: بعد ما تطبّق الأداة، أي تعديل في اللوحة يتحدّث على الطبقة فورًا.
 
 - مجانية بالكامل للجميع: بدون ترخيص ولا تفعيل ولا حساب.
+- ملف واحد للويندوز والماك.
 - الواجهة بالعربي والإنجليزي (زر «ع / EN»)، ووضع داكن وفاتح.
 - مصممة للنص العربي: الحروف تبقى متصلة في المعاينة، واتجاه الحركة يتبع اتجاه النص تلقائيًا (من اليمين لليسار).
-- كل أداة تبني تعابير (Expressions) يتحكم بها Effect Controls. يعني ملف المشروع يشتغل عند أي شخص حتى لو ما عنده الإضافة.
+- كل أداة تبني تعابير (Expressions) وعناصر تحكم في Effect Controls، فملف المشروع يشتغل عند أي شخص حتى لو ما عنده الإضافة.
 
 </div>
 
@@ -17,25 +18,28 @@
 
 <div dir="rtl">
 
-## الجديد في 1.1
+## الجديد في 2.0
 
-**1.1.1:** إصلاح: كل الأدوات خارج قسم النصوص كانت ترفض طبقات النص والأشكال في أفتر إفكتس وتقول «حدّد طبقة واحدة أو أكثر أولاً». الحين تشتغل عليها.
+من 35 أداة إلى **195 أداة**، والأقسام صارت مجموعات وأقسام فرعية (60 قسم) مع بحث شامل.
 
-- **12 أداة جديدة:** رسم المسار، التحرك على مسار، كشف بالأشكال (ترانزشن بالماسكات)، البكسلة، و**8 مؤثرات سريعة**: النبض، التأرجح، الدوران، الوميض، الجيلي، الجلتش، النيون، اللمعة.
-- **تطبيق بضغطة زر:** زر ⚡ على كل بطاقة أداة يطبّقها على الطبقات المحددة بآخر إعدادات استخدمتها (أو الافتراضية) بدون ما تفتح الأداة.
-- **بحث شامل:** زر البحث 🔍 أعلى اللوحة يلقى أي أداة أو أي إعداد داخل الأدوات.
-- **موشن بلور** لكل أداة حركية، مع شريط لقوة البلور.
-- **الدوّار:** أنماط جديدة (كوفر فلو، رزمة، عجلة)، وعنصر نشط وخطوات واتجاه وتكبير وتمويه للعمق.
-- كل الأدوات تشتغل على الطبقات اللي تبدأ من نص التايملاين أو المقصوصة من بدايتها.
-- المعاينة ثابتة فوق، والإعدادات بس هي اللي تتمرر.
-
-</div>
-
-<div dir="rtl">
+- **توهّج حقيقي** (المظهر ‹ التوهج والإضاءة): توهّج من عدة طبقات تتحكم بكل وحدة منها، مع البلوم وأشعة الضوء ووهج العدسة.
+- **قسم كامل للتتبع:** تتبع الكاميرا 3D وتتبع النقاط وتثبيت الفيديو، كلها بأدوات أفتر إفكتس نفسها لكن تضبطها من اللوحة. وبعدها أدوات تستخدم بيانات التتبع: الربط بالتتبع، Null للتتبع، استبدال الشاشة، القفل على نقطة، وتمويه متتبَّع.
+- **قسم الكيفريمات:** «استوديو المنحنيات» يعدّل منحنى الكيفريمات المحددة في التايملاين بمنحنى بيزيه تسحبه بالماوس، مع منحنيات جاهزة وحفظ منحنياتك. ومعه منحنيات رياضية، ومفاتيح فيزيائية (تجاوز، ارتداد، زنبرك، مط وانضغاط)، وأدوات توقيت (تمديد، عكس، ذهاب وعودة، تتابع، محاذاة، عشوائية، ستوب موشن) وأدوات مساعدة (تكرار، تحويل لمفاتيح، تقليل المفاتيح، نوع المفاتيح).
+- **قسم الصوت:** مكتبة أصوات أصلية مع SaaSFlow، أو اربط مجلد أصواتك. بحث داخلي ومعاينة حية بموجات حقيقية، وتضيف الصوت عند مؤشر الوقت أو بداية الطبقات أو على علاماتها. ومعها مصمم أصوات يولّد أصوات جديدة، و12 مؤثر صوتي بإعدادات جاهزة (Reverb، Echo، صوت الراديو، الكتم، EQ، العكس، الكورس، الترعيد، التلاشي، التلاشي المتداخل، التوجيه، السرعة)، وأدوات تتفاعل مع الصوت.
+- **قسم اهتزاز الكاميرا:** اهتزاز يبدأ تدريجي ويوصل أقوى شي في النص ثم يهدأ، أو ثابت طول المدة، بعشوائية حقيقية. مع إعدادات جاهزة: كاميرا محمولة، زلزال، ضربة، اهتزاز مع فلاش، اهتزاز مع تأثير العدسة، واهتزاز على الإيقاع.
+- **الزجاج السائل:** الطبقة تصير زجاج حقيقي يكسر اللي خلفه، مع الضباب وتشتت الألوان واللون والحواف المضيئة واللمعة والحركة السائلة. يشتغل على الطبقات 3D مع الكاميرا.
+- **الطبقات ثلاثية الأبعاد:** كل أدوات الحركة والمظهر والنصوص والشبكات اللي تنطبق على طبقة مجرّبة على طبقات 3D تحت كاميرا، وعلى الطبقات المربوطة بـ Parent وطبقات الموقع المنفصل.
+- **ترتيب التأثيرات:** رتّب التأثيرات على الطبقة. مثلًا حط التوهج فوق الظل عشان يتوهج النص بس، مو ظله.
+- **الانعكاس:** انعكاس كامل للطبقة أو ظل أسود بس أو ملوّن، وتتحكم بالجهة وطول التلاشي والمسافة والتمدد والميلان والبلور. ومعه انعكاس على الماء.
+- **بناء الشبكات داخل قسم الكاروسيل:** رتّب الطبقات في شبكة وخل كاميرا افتراضية تتنقل بين خلاياها، مع تكبير وتعتيم وبلور للتركيز وميلان 3D وجدار منحني. ومعها **كيفريمات يدوية** للكاروسيل وللشبكة، وتخطيطات دائرية وتبعثر ورزمة.
+- **بريمير برو عن طريق قوالب MOGRT:** أداة «تصدير إلى بريمير» تحفظ الكومب كقالب ‎.mogrt، ونصوصه وعناصر تحكم SaaSFlow تتعدل داخل بريمير. (التفاصيل تحت.)
+- **التدرج الاحترافي:** حتى خمس ألوان بأربع أشكال (خطي، دائري، منعكس، أربع زوايا) مع الحركة ودوران الألوان والحبيبات والإشعاع الناعم، ويشتغل على 3D.
+- **تحريك النصوص:** محرّك نص احترافي تبني فيه حركتك (إزاحة X وY وZ، تكبير، دوران، قلب 3D للحروف، شفافية، بلور، تباعد، ميلان، لون)، وموجة النص، وعنوان سينمائي، ونص مشفّر، وتبديل الكلمات، ومؤقت، وكشف النص، والتظليل والخط تحت والإطار، وأدوات للخط العربي: الكشيدة والحركات والأرقام العربية.
+- **وأقسام جديدة كاملة:** الفيزياء، والانتقالات (الضوء والبلور و3D)، والمظهر (الظلال، الخامات، الأنماط الفنية، البلور، التشويه، المرايا)، وعناصر الواجهات، والمولّدات (انفجارات، خلفيات، تعليقات توضيحية، أشكال)، والبيانات (مخططات وإنفوجرافيك)، والمجسمات والمشاهد ثلاثية الأبعاد، والتصدير (رندر سريع، حفظ لقطة، مقاسات السوشال، ستايلاتي).
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-1.1.1.zip`](dist/SaaSFlow-1.1.1.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.0.zip`](dist/SaaSFlow-2.0.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -53,7 +57,7 @@
 
 طريقة بدون أي تحذير: افتح **Terminal**، اكتب `bash` ومسافة، اسحب ملف `Install-macOS.command` داخل النافذة، واضغط Return.
 
-**التحديث من نسخة سابقة:** نفس الخطوات. ملف التثبيت يستبدل النسخة القديمة، والطبقات اللي حرّكتها بالنسخة القديمة تبقى شغالة.
+**التحديث من نسخة سابقة:** نفس الخطوات. ملف التثبيت يستبدل النسخة القديمة، والطبقات اللي حرّكتها بالنسخ القديمة تبقى شغالة.
 
 **يدويًا:**
 
@@ -64,63 +68,99 @@
 
 ## طريقة الاستخدام
 
-1. حدّد طبقة أو أكثر في التايملاين.
-2. اختر أداة من اللوحة. المعاينة تشتغل على طول، وإذا كانت الطبقة المحددة نصًا تعرض نصّك نفسه.
-3. عدّل الإعدادات وشوف النتيجة مباشرة في المعاينة.
+1. حدّد طبقة أو أكثر في التايملاين (أدوات المولّدات والبيانات و3D ما تحتاج تحديد).
+2. اختر مجموعة من الشريط اللي فوق، وتطلع لك أقسامها وأدواتها. أو اضغط 🔍 وابحث عن أي أداة أو إعداد.
+3. عدّل الإعدادات وشوف النتيجة مباشرة في المعاينة. الإعدادات الجاهزة فوق الإعدادات تطبّق شكل كامل بضغطة.
 4. اضغط **«تطبيق»**. الحين الطبقة مربوطة (يظهر «ربط مباشر»): أي تعديل في اللوحة يتحدّث في الكومب فورًا.
 5. زر **«مفعّل»** يوقف الأداة أو يشغلها، و**«إزالة»** يشيلها ويرجّع الطبقة مثل ما كانت.
 
-للسرعة: زر ⚡ على بطاقة الأداة يطبّقها مباشرة بدون ما تفتحها.
+للسرعة: زر ⚡ على بطاقة الأداة يطبّقها مباشرة بآخر إعدادات استخدمتها.
 
 نصائح:
 
 - النقاط (مثل مركز التكبير أو نقطة بداية المؤشر) تسحبها بالماوس داخل شاشة المعاينة.
-- «البدء من مؤشر الوقت»: الحركة تبدأ من مكان مؤشر الوقت الحالي في التايملاين.
-- «موشن بلور» في الأدوات الحركية يشغّل البلور للطبقة والكومب، و«قوة البلور» تغيّر زاوية الغالق للكومب كله.
-- رسم المسار يحتاج طبقة أشكال (Shape Layer). للنصوص: Layer ‹ Create ‹ Create Shapes from Text أولًا.
-- التحرك على مسار: حدّد الطبقات، ثم حدّد أخيرًا طبقة أشكال فيها مسار مرسوم بالقلم (أو طبقة فيها ماسك) والحركة تمشي عليه. إذا ما فيه مسار في التحديد، تنضاف طبقة «SaaSFlow Path» بمنحنى جاهز تقدر تعدّله بأداة القلم.
-- تقدر تعدّل القيم من Effect Controls مباشرة، واللوحة تقرأها وتتحدّث.
+- كل قيمة تقدر تعدّلها من Effect Controls مباشرة أو تحط لها كيفريمات أو تربطها بتعبير، واللوحة تقرأها وتتحدّث.
 - للنص العربي: خلّ محرك النصوص في أفتر إفكتس على **South Asian and Middle Eastern** من Edit ‹ Preferences ‹ Type (على الماك: After Effects ‹ Settings أو Preferences ‹ Type)، ثم أعد التشغيل.
+- الظلال في «المسرح ثلاثي الأبعاد» تظهر مع محرك Classic 3D أو Advanced 3D.
+
+## الاستخدام مع بريمير برو (قوالب MOGRT)
+
+اللوحة نفسها تشتغل داخل أفتر إفكتس. لبريمير برو، تصدّر شغلك كقالب موشن جرافيك (‎.mogrt) وتعدّله داخل بريمير بدون SaaSFlow:
+
+1. في أفتر إفكتس، اشتغل على الكومب بأدوات SaaSFlow.
+2. افتح **أدوات مساعدة ‹ التصدير ‹ تصدير إلى بريمير**. اختر هل تصدّر كل الكومب أو الطبقات المحددة، و«حماية البداية والنهاية» (عشان توقيت الدخول والخروج يبقى نفسه لما تطوّل الكليب أو تقصّره في بريمير)، ومكان الحفظ.
+3. اضغط **«صدّر القالب»**.
+4. في بريمير برو: إذا حفظته في مجلد قوالب بريمير، يطلع في لوحة القوالب (Window ‹ Essential Graphics، أو Graphics Templates في النسخ الأحدث). وإذا حفظته في مكان ثاني، استورده من نفس اللوحة.
+5. اسحب القالب للتايملاين، وعدّل النصوص وعناصر تحكم SaaSFlow (الألوان، الأحجام، السرعات…) من لوحة الخصائص.
+
+أداة **«التحكم الرئيسي»** تحوّل الطبقات المحددة إلى كومب قالب داخل أفتر إفكتس نفسه: كل نسخة منه لها نصها وألوانها (مثلًا عشرة أشرطة أسماء من كومب واحد).
+
+استخدم بريمير برو من نفس سنة أفتر إفكتس أو أحدث.
 
 ## الأدوات
 
-| | الأداة | وش تسوي |
+| المجموعة | القسم | الأدوات |
 |---|---|---|
-| **النصوص** | تحريك النص | حرّك الحروف أو الكلمات أو الأسطر بأنماط جاهزة (12 نمط). |
-| | الكتابة الآلية | كتابة آلية بمؤشر وامض وإيقاع بشري طبيعي. |
-| | تفجير النص | بعثرة الحروف في كل اتجاه أو تجميعها من القطع. |
-| | العدّاد | عدّاد أرقام بفواصل وبادئة ولاحقة وأرقام عربية (٠١٢٣). |
-| **الحركة** | تتابع الواجهة | إظهار عناصر الواجهة واحدًا تلو الآخر (بالترتيب، عكسي، من اليمين، عشوائي…). |
-| | الارتداد | ظهور نابض أو سقوط أو انزلاق، أو ارتداد بعد مفاتيحك. |
-| | الدوّار | بطاقات في حلقة ثلاثية الأبعاد أو على منحنى أو كوفر فلو أو رزمة أو عجلة. |
-| | دخول وخروج تلقائي | دخول وخروج يتبعان بداية الطبقة ونهايتها تلقائيًا. |
-| | الطفو | حركة طفو هادئة ومتكررة تمنح العناصر حيوية. |
-| | الاهتزاز | اهتزاز رسالة خطأ أو صدمة أو اهتزاز مستمر. |
-| | رسم المسار | ارسم الخطوط تدريجيًا أو امسحها أو حرّك جزءًا منها على المسار (طبقات الأشكال). |
-| | التحرك على مسار | حرّك الطبقات على مسار مرسوم بالقلم أو ماسك أو منحنى جاهز، وتتوجّه مع المسار. |
-| **مؤثرات سريعة** | النبض | نبضة متكررة: ناعمة أو كنبض القلب أو قفزة. |
-| | التأرجح | تمايل مثل لافتة معلقة، حول أي طرف. |
-| | الدوران | دوران مستمر أو لفة واحدة أو قلب مثل البطاقة. |
-| | الوميض | وميض أو ستروب أو ارتعاش مثل ضوء متقطع. |
-| | الجيلي | اهتزاز مطاطي بالضغط والمط. |
-| | الجلتش | قفزات رقمية ووميض وتقطيع إلى شرائح. |
-| | النيون | توهج مثل أنبوب النيون، مع نبض وارتعاش اختياريين. |
-| | اللمعة | لمعة ضوء تعبر الطبقة كل بضع ثوانٍ. |
-| **الانتقالات** | كشف بالمسح | اكشف أي طبقة بمسح ناعم أو بكتلة لونية. |
-| | كشف متدرج | كشف ناعم بحافة متوهجة بلونين. |
-| | مسح بكسلي | مسح بكسلي بحافة متعرجة ومضيئة. |
-| | كشف بالأشكال | ترانزشن بالماسك: دائرة أو معيّن أو مربع أو نجمة أو ساعة أو ستائر أو انقسام. |
-| | البكسلة | أظهر الطبقة من بكسلات كبيرة أو فكّكها إليها. |
-| **التفاعل** | مؤشر الفأرة | مؤشر متحرك ينتقل إلى طبقاتك وينقر عليها. |
-| | التمرير | تكبر الطبقات أو تميل أو تتحرك عند اقتراب المؤشر. |
-| | تكبير ذكي | تكبير إلى أي نقطة في الشاشة ثم العودة. |
-| | تسليط الضوء | عتّم وموّه كل شيء ما عدا الطبقات اللي تختارها. |
-| **المظهر** | الزجاج | بطاقة زجاجية ضبابية خلف أي طبقة. |
-| | التدرج اللوني | املأ النصوص أو الأشكال بتدرج خطي أو دائري. |
-| | الظل | ظل واقعي ناعم من طبقتين. |
-| **أدوات مساعدة** | التنعيم الذكي | تحكّم بسرعة المفاتيح المحددة بمنحنى بيزيه. |
-| | التكرار | كرّر المفاتيح: دوريًا أو ذهابًا وإيابًا أو تراكميًا. |
-| | نقطة الارتكاز | انقل نقطة الارتكاز بدون ما تتحرك الطبقة. |
+| **النصوص** | محرّكات النص | تحريك النص، محرّك النص الاحترافي، موجة النص، عنوان سينمائي |
+|  | الكتابة والترميز | الكتابة الآلية، نص مشفّر، تبديل الكلمات |
+|  | الأرقام والوقت | العدّاد، المؤقّت |
+|  | إظهار النص | كشف بالانزلاق من خلف حافة، كشف بمسح ناعم |
+|  | التمييز والإطارات | تظليل النص، خط تحت النص، إطار النص، إبراز الكلمات |
+|  | الخط العربي | الكشيدة (التطويل)، الحركات (التشكيل)، الأرقام العربية |
+|  | الحروف والمسارات | تفجير النص |
+| **الحركة** | الدخول والخروج | تتابع الواجهة، الارتداد، دخول وخروج تلقائي |
+|  | الحركات المتكررة | الطفو |
+|  | المسارات والأثر | رسم المسار، التحرك على مسار |
+|  | الفيزياء | الجاذبية، المدار، الريح، المغناطيس |
+| **مؤثرات سريعة** | مؤثرات متكررة | النبض، التأرجح، الدوران، الوميض، الجيلي |
+|  | لفت الانتباه | الاهتزاز |
+|  | مؤثرات المظهر | الجلتش، النيون، اللمعة |
+| **الكاميرا** | اهتزاز الكاميرا | اهتزاز الكاميرا، كاميرا محمولة، زلزال، اهتزاز الضربة، اهتزاز مع فلاش، اهتزاز مع تأثير العدسة، اهتزاز على الإيقاع |
+|  | حركات الكاميرا | تكبير ذكي، رِق كاميرا ثلاثي الأبعاد، كاميرا مدارية، دولي زوم (فيرتيغو)، كين بيرنز |
+|  | العدسة والإطار | التعتيم الجانبي (فينييت)، أشرطة سينمائية |
+| **الانتقالات** | المسح | كشف بالمسح، كشف متدرج |
+|  | البكسل والرقمي | مسح بكسلي، البكسلة |
+|  | الأقنعة والأشكال | كشف بالأشكال |
+|  | الضوء والبلور | تسرّب الضوء، انتقال الفلاش، ذوبان بالبلور |
+|  | انتقالات ثلاثية الأبعاد | القلب ثلاثي الأبعاد، دوران المكعب، طي الصفحة |
+| **المظهر** | التوهج والإضاءة | توهّج حقيقي، بلوم الإضاءة، أشعة الضوء، وهج العدسة |
+|  | الظلال والعمق | الظل، ظل ساقط على الأرض، الظل الطويل، ظل التلامس |
+|  | الانعكاس | الانعكاس، انعكاس على الماء |
+|  | الزجاج والخامات | البطاقة الزجاجية، الزجاج السائل، الكروم والمعادن |
+|  | الحدود | الحد الخارجي، إطار متقطع |
+|  | التدرجات والألوان | تدرج سريع، التدرج الاحترافي، خريطة التدرج، تلوين سينمائي، دوران الألوان، إبراز لون واحد |
+|  | الأنماط الفنية | حبيبات الفيلم، البوستر والتقطيع، شريط VHS، شاشة CRT قديمة |
+|  | البلور والتركيز | تأثير المجسم المصغر، خطوط السرعة، انفجار الزووم، سحب التركيز |
+|  | التشويه | تموجات الماء، الأمواج والراية، التضخيم والعدسة المكبرة، الدوامة، سراب الحرارة |
+|  | المرايا والعدسات | المشكال (كاليدوسكوب)، المرآة، عدسة عين السمكة، اللف الدائري |
+| **الشبكات** | الكاروسيل والسلايدر | الدوّار، مفاتيح الكاروسيل اليدوية |
+|  | بناء الشبكات | بناء الشبكة، مفاتيح الشبكة اليدوية |
+|  | التخطيطات | توزيع دائري، تبعثر وتجميع، رزمة ومروحة |
+| **الواجهات** | المؤشر واللمس | مؤشر الفأرة، التمرير |
+|  | التركيز | تسليط الضوء |
+|  | عناصر التحكم | زر التبديل، شريط التقدم، شريط التمرير |
+|  | التنبيهات والتفاعل | إشعار منبثق، مؤشر التحميل، أيقونة الحالة |
+| **المولّدات** | الانفجارات | انفجار خطوط، قصاصات الاحتفال، لمعات |
+|  | الخلفيات | خلفية متدرجة، خلفية شبكة، خلفية فقاعات ملونة |
+|  | التعليقات التوضيحية | سهم، تحديد بالقلم، تعليق توضيحي |
+|  | الأشكال | شكل متحرك، خطوط موجية، فقاعة سائلة |
+| **البيانات** | المخططات | مخطط أعمدة، مخطط دائري، مخطط خطي |
+|  | الإنفوجرافيك | عداد قياس، خطوات التقدم، مخطط أيقونات |
+| **الكيفريمات** | المنحنيات | استوديو المنحنيات، منحنيات رياضية |
+|  | مفاتيح فيزيائية | التجاوز المرن، ارتداد المفاتيح، الزنبرك، المط والانضغاط |
+|  | التوقيت | تمديد الوقت، عكس المفاتيح، ذهاب وعودة، تتابع المفاتيح، محاذاة المفاتيح، عشوائية المفاتيح، ستوب موشن |
+|  | أدوات المفاتيح | التكرار، تحويل لمفاتيح، تقليل المفاتيح، نوع المفاتيح |
+| **التتبع** | أدوات التتبع | تتبع الكاميرا 3D، تتبع النقاط، تثبيت الفيديو، تنعيم التتبع |
+|  | استخدام بيانات التتبع | الربط بالتتبع، Null للتتبع، استبدال الشاشة، القفل على نقطة، تمويه متتبَّع |
+| **الصوت** | مكتبة الأصوات | مكتبة الأصوات، مصمم الأصوات، النغمة والصفارة |
+|  | مؤثرات صوتية | الصدى (Reverb)، التكرار (Echo)، صوت الراديو والهاتف، الكتم (خلف الجدار)، المعادل الصوتي (EQ)، عكس الصوت، الكورس والفلانجر، الترعيد والاهتزاز، تلاشي الصوت، التلاشي المتداخل، توجيه الصوت (يمين/يسار)، سرعة الصوت |
+|  | التفاعل مع الصوت | التفاعل مع الصوت، النبض مع الإيقاع، علامات الإيقاع، مُصوّر الصوت، خفض الموسيقى تلقائيًا |
+| **ثلاثي الأبعاد** | مجسمات ثلاثية الأبعاد | مكعب ثلاثي الأبعاد، سحابة نقاط |
+|  | المشهد ثلاثي الأبعاد | مسرح ثلاثي الأبعاد، شبكة منظور |
+| **أدوات مساعدة** | التخطيط والمحاذاة | نقطة الارتكاز |
+|  | الطبقات | نسخ التأثيرات، تنظيف الطبقة |
+|  | ترتيب التأثيرات | ترتيب التأثيرات |
+|  | التصدير | تصدير إلى بريمير، التحكم الرئيسي، رندر سريع، حفظ لقطة، مقاسات السوشال، ستايلاتي |
 
 ## حل المشاكل
 
@@ -130,6 +170,10 @@
 - **رسالة «تعذّر تحميل سكربت SaaSFlow»:** أعد تشغيل أفتر إفكتس.
 - **الأدوات الجديدة تعطي خطأ بعد التحديث:** اقفل أفتر إفكتس وافتحه من جديد (اللوحة تحاول تعيد تحميل السكربت الجديد تلقائيًا).
 - **الإزالة:** `Uninstall-Windows.bat` أو `Uninstall-macOS.command`. الطبقات اللي حرّكتها تبقى شغالة لأن تعابيرها ما تحتاج اللوحة.
+
+## كيف انختبرت
+
+كل أداة تنطبق وتتحدّث وتنشال داخل نسخة محاكاة لأفتر إفكتس، وكل تعبير تكتبه الأداة يتنفّذ ويتفحّص (على الطبقات العادية و3D تحت كاميرا والمربوطة والمقصوصة)، واللوحة نفسها مجرّبة في متصفح مع كل أداة وكل إعداد جاهز. إذا لقيت أداة تتصرف غير المتوقع في أفتر إفكتس الحقيقي، بلّغنا عنها بإصدار أفتر إفكتس ونظامك.
 
 ## عن مستقبل CEP
 
@@ -141,30 +185,38 @@
 
 ## English
 
-**Free motion toolkit for After Effects — for SaaS, UI and Arabic text.**
+**Free motion toolkit for After Effects: for SaaS, UI and Arabic text, and now for motion graphics work of every kind.**
 
-SaaSFlow is an After Effects panel with **35 tools** for animating app interfaces and text. Every tool has a **live preview** inside the panel that animates continuously, and a **live link** with your composition: once a tool is applied, every change in the panel updates the layer straight away.
+SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 groups. Every tool has a **live preview** inside the panel that animates continuously, and a **live link** with your composition: once a tool is applied, every change in the panel updates the layer straight away.
 
 - Free for everyone: no license, activation or account.
+- One file for Windows and macOS.
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
-- Every tool builds expressions driven by Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+- Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
-### What's new in 1.1
+### What's new in 2.0
 
-**1.1.1:** fix: every tool outside the Text category turned text and shape layers away in After Effects with "Select one or more layers first". They work on them now.
+From 35 tools to **195**. The categories are now groups with sections (60 of them), plus search across everything.
 
-- **12 new tools:** Path Draw, Follow Path, Shape Reveal (mask transitions), Pixelate, and **8 Quick FX**: Pulse, Swing, Spin, Blink, Jelly, Glitch, Neon and Shine.
-- **One-click apply:** the ⚡ button on every tool card applies the tool to the selected layers with your last settings (or the defaults), without opening it.
-- **Search everything:** the 🔍 button at the top of the panel finds any tool, or any setting inside a tool.
-- **Motion blur** for every motion tool, with a strength slider.
-- **Carousel:** new cover flow, stack and wheel styles, plus an active item, steps, direction, focus scale and depth blur.
-- Every tool works on layers that start mid-timeline or are trimmed.
-- The preview stays put; only the settings scroll.
+- **A real glow** (Looks › Glow & Light): a multi-pass glow with full control over every pass, plus Bloom, Light Rays and Lens Flare.
+- **A whole Tracking group:** 3D Camera Tracker, Point Tracker and Stabilizer, all After Effects' own trackers set up from the panel; then tools that use the track: Attach to Track, Track Null, Screen Replace, Lock On and Tracked Blur.
+- **A Keyframes group:** Curve Studio reshapes the curve of the keyframes selected in the timeline with a Bézier you drag, with ready curves and your own saved ones. Also Math Curves, physics keys (Overshoot, Key Bounce, Spring, Squash & Stretch), timing (Time Stretch, Reverse, Go And Back, Stagger, Align, Randomize, Stop Motion) and utilities (Loop, Bake, Simplify, Key Type).
+- **An Audio group:** an original sound library that ships with SaaSFlow, or link your own folder; search, listen with real waveforms, and add a sound at the playhead, at the start of the selected layers or on their markers. A Sound Designer makes new sounds, 12 audio effects come with presets (Reverb, Echo, Radio Voice, Muffle, EQ, Reverse, Chorus, Tremolo, Fade, Crossfade, Pan, Speed), and audio-reactive tools drive your layers.
+- **A Camera Shake section:** shake that builds to a peak in the middle and calms down, or holds steady for the whole span, with real randomness; plus Handheld, Earthquake, Impact, Shake + Flash, Lens Shake and Beat Shake.
+- **Liquid Glass:** the layer becomes real glass that bends what is behind it, with frost, dispersion, tint, lit edges, gloss and liquid motion. Works on 3D layers through a camera.
+- **3D layers:** every motion, look, text and grid tool that works on a layer is tested on 3D layers under a camera, on parented layers and on separated position.
+- **Effect Order:** reorder the effects on a layer, e.g. put Glow above Shadow so only the text glows, not its shadow.
+- **Reflection:** a full mirrored copy, a black shadow only, or tinted; set its side, fade, gap, stretch, skew and blur. Plus Water Reflection.
+- **Grid Builder in the Carousel group:** lay layers out in a grid and fly a virtual camera between its cells, with focus scale, dim and blur, 3D tilt and a curved wall; **manual keyframes** for the carousel and the grid; radial, scatter and deck layouts.
+- **Premiere Pro through MOGRT templates:** Export to Premiere saves the comp as a .mogrt whose texts and SaaSFlow controls are editable in Premiere (see below).
+- **Pro Gradient:** up to five stops in four shapes (linear, radial, reflected, four corners), with motion, hue cycling, grain and a soft radiance; works in 3D.
+- **Text animation:** Text Animator Pro (build your own per-unit move: X/Y/Z offset, scale, rotation, real 3D letter flips, opacity, blur, tracking, skew, color), Text Wave, Cinematic Title, Scramble, Word Rotator, Timer, text reveals, highlight, underline and box, and Arabic type tools: Kashida, Harakat and Arabic digits.
+- **Whole new groups:** Physics, Light/Blur and 3D transitions, more Looks (shadows, materials, stylize, blur, warp, optics), UI controls and feedback, generators (bursts, backgrounds, annotations, shapes), Data (charts and infographics), 3D objects and scenes, and Export (Quick Render, Save Frame, Social Versions, My Looks).
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-1.1.1.zip`](dist/SaaSFlow-1.1.1.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.0.zip`](dist/SaaSFlow-2.0.0.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 
@@ -182,29 +234,98 @@ Requires After Effects 2022 or later, on Windows or macOS (Intel or Apple Silico
 
 ### Use
 
-1. Select one or more layers.
-2. Pick a tool. The preview runs all the time; with a text layer selected it shows your own text.
-3. Adjust the settings and watch the preview.
+1. Select one or more layers (generators, data and 3D tools need no selection).
+2. Pick a group in the row at the top to see its sections and tools, or press 🔍 and search for any tool or setting.
+3. Adjust the settings and watch the preview. The presets above the settings apply a whole look in one click.
 4. Click **Apply**. The layer is now linked ("Live link"): every change in the panel updates it immediately.
 5. **On** switches the rig off and on; **Remove** takes it away and restores the layer.
 
-In a hurry? The ⚡ button on a tool card applies it straight away.
+In a hurry? The ⚡ button on a tool card applies it straight away with your last settings.
 
-Drag the points (zoom focus, cursor start point, carousel pins) directly on the preview. For Arabic text, set After Effects' text engine to *South Asian and Middle Eastern* (Edit › Preferences › Type; on macOS: After Effects › Settings or Preferences › Type).
+Drag the points (zoom focus, cursor start point, carousel pins) directly on the preview. Every value can also be changed in Effect Controls, keyframed or linked with an expression; the panel reads it back. For Arabic text, set After Effects' text engine to *South Asian and Middle Eastern* (Edit › Preferences › Type; on macOS: After Effects › Settings or Preferences › Type). The 3D Stage's shadows show with the Classic 3D or Advanced 3D renderer.
 
-Path Draw needs a shape layer; for text, use Layer › Create › Create Shapes from Text first. For Follow Path, select the layers, then last a shape layer with a pen path (or a layer with a mask): the layers travel along it. With no path in the selection, it adds a "SaaSFlow Path" layer with a ready-made curve that you can reshape with the Pen tool.
+### Premiere Pro (MOGRT templates)
+
+The panel runs in After Effects. For Premiere Pro, export your work as a Motion Graphics template (.mogrt) and edit it in Premiere without SaaSFlow:
+
+1. Build the comp in After Effects with SaaSFlow.
+2. Open **Utilities › Export › Export to Premiere**. Choose the whole comp or the selected layers, Protect Intro/Outro (the in and out keep their timing when the clip is stretched in Premiere) and where to save.
+3. Click **Export .mogrt**.
+4. In Premiere Pro: saved to Premiere's templates folder, it shows in the templates panel (Window › Essential Graphics, or Graphics Templates in newer versions); saved elsewhere, import it from that panel.
+5. Drag it to the timeline and edit its texts and SaaSFlow controls (colours, sizes, speeds…) in the properties panel.
+
+**Master Controls** turns the selected layers into a template comp inside After Effects itself: each copy has its own text and colours (ten lower thirds from one comp).
+
+Use a Premiere Pro version from the same year as your After Effects, or newer.
 
 ### Tools
 
-| Category | Tools |
-|---|---|
-| Text | Text Animation (12 styles), Typing, Exploder, Counter |
-| Animate | UI Sequence, Bounce, Carousel, Auto In-Out, Float, Shake, Path Draw, Follow Path |
-| Quick FX | Pulse, Swing, Spin, Blink, Jelly, Glitch, Neon, Shine |
-| Transitions | Wipe Reveal, Gradient Reveal, Pixel Wipe, Shape Reveal, Pixelate |
-| Interaction | Cursor, Hover, Smart Zoom, Spotlight |
-| Appearance | Glass, Gradient, Shadow |
-| Utilities | Smart Ease, Loop, Anchor Point |
+| Group | Section | Tools |
+|---|---|---|
+| **Text** | Text Animators | Text Animation, Text Animator Pro, Text Wave, Cinematic Title |
+|  | Typing & Code | Typing, Scramble Text, Word Rotator |
+|  | Numbers & Time | Counter, Timer |
+|  | Text Reveals | Mask Slide Reveal, Soft Wipe Reveal |
+|  | Highlights & Boxes | Text Highlight, Text Underline, Text Box, Word Emphasis |
+|  | Arabic Type | Kashida, Harakat, Arabic Digits |
+|  | Letters & Paths | Exploder |
+| **Animate** | Entrances | UI Sequence, Bounce, Auto In-Out |
+|  | Loops | Float |
+|  | Paths & Trails | Path Draw, Follow Path |
+|  | Physics | Gravity, Orbit, Wind, Magnet |
+| **Quick FX** | Loop FX | Pulse, Swing, Spin, Blink, Jelly |
+|  | Attention | Shake |
+|  | Look FX | Glitch, Neon, Shine |
+| **Camera** | Camera Shake | Camera Shake, Handheld, Earthquake, Impact Shake, Shake + Flash, Lens Shake, Beat Shake |
+|  | Camera Moves | Smart Zoom, 3D Camera Rig, Orbit Camera, Dolly Zoom, Ken Burns |
+|  | Lens & Frame | Vignette, Letterbox |
+| **Transitions** | Wipes | Wipe Reveal, Gradient Reveal |
+|  | Pixel & Digital | Pixel Wipe, Pixelate |
+|  | Mask & Shape | Shape Reveal |
+|  | Light & Blur | Light Leak, Flash Transition, Blur Dissolve |
+|  | 3D Transitions | Flip 3D, Cube Turn, Page Curl |
+| **Looks** | Glow & Light | Glow, Bloom, Light Rays, Lens Flare |
+|  | Shadows & Depth | Shadow, Cast Shadow, Long Shadow, Contact Shadow |
+|  | Reflections | Reflection, Water Reflection |
+|  | Glass & Materials | Frosted Card, Liquid Glass, Chrome & Metals |
+|  | Outlines | Outline, Dashed Border |
+|  | Gradients & Color | Quick Gradient, Pro Gradient, Gradient Map, Color Grade, Hue Cycle, Color Pop |
+|  | Stylize | Film Grain, Posterize, VHS, CRT Screen |
+|  | Blur & Focus | Tilt-Shift, Motion Streak, Zoom Burst, Focus Pull |
+|  | Warp | Ripple, Waves & Flag, Bulge & Magnify, Twirl, Heat Haze |
+|  | Mirrors & Optics | Kaleidoscope, Mirror, Fisheye, Polar Warp |
+| **Grids** | Carousels & Sliders | Carousel, Carousel Keys |
+|  | Grid Builder | Grid Builder, Grid Focus Keys |
+|  | Layouts | Radial Layout, Scatter & Assemble, Deck & Fan |
+| **UI** | Cursor & Touch | Cursor, Hover |
+|  | Focus | Spotlight |
+|  | UI Controls | Toggle Switch, Progress Bar, Slider |
+|  | Feedback | Toast Notification, Loader, Status Icon |
+| **Generate** | Bursts | Line Burst, Confetti, Sparkles |
+|  | Backgrounds | Gradient Background, Grid Background, Blob Background |
+|  | Annotations | Arrow, Mark Around, Callout |
+|  | Shapes | Animated Shape, Wave Lines, Liquid Blob |
+| **Data** | Charts | Bar Chart, Donut / Pie Chart, Line Chart |
+|  | Infographics | Gauge, Steps / Progress, Pictogram |
+| **Keyframes** | Curves | Curve Studio, Math Curves |
+|  | Physics Keys | Overshoot, Key Bounce, Spring, Squash & Stretch |
+|  | Timing | Time Stretch, Reverse Keys, Go And Back, Stagger Keys, Align Keys, Randomize Keys, Stop Motion |
+|  | Keyframe Utilities | Loop, Bake Keys, Simplify Keys, Key Type |
+| **Tracking** | Trackers | Camera Tracker, Point Tracker, Stabilizer, Smooth Track |
+|  | Track Data | Attach to Track, Track Null, Screen Replace, Lock On, Tracked Blur |
+| **Audio** | Sound Library | Sound Library, Sound Designer, Tone & Beep |
+|  | Audio Effects | Reverb, Echo, Radio Voice, Muffle, EQ, Reverse Audio, Chorus & Flanger, Tremolo & Vibrato, Audio Fade, Crossfade, Audio Pan, Audio Speed |
+|  | Audio Reactive | Audio React, Beat Pulse, Beat Markers, Audio Visualizer, Auto Duck |
+| **3D** | 3D Objects | 3D Cube, Point Cloud |
+|  | 3D Scene | 3D Stage, Perspective Grid |
+| **Utilities** | Layout | Anchor Point |
+|  | Layers | Copy Rigs, Clean Up |
+|  | Effect Stack | Effect Order |
+|  | Export | Export to Premiere, Master Controls, Quick Render, Save Frame, Social Versions, My Looks |
+
+### How it is tested
+
+Every tool is applied, updated and removed in a mock of After Effects, and every expression it writes is run and checked (on plain layers, 3D layers under a camera, parented and trimmed layers); the panel itself is exercised in a browser with every tool and every preset. If a tool misbehaves in the real After Effects, please report it with your After Effects version and system.
 
 ### About CEP
 
@@ -219,11 +340,11 @@ npm run package    # writes dist/SaaSFlow-<version>.zip
 ```
 
 - `src/host/` — the ExtendScript host (ES3, ASCII only), one file per tool family; `build/build.mjs` joins them into `extension/jsx/host.jsx` and writes the tool definitions to `extension/js/defs.js`.
-- `extension/` — the CEP panel: `index.html`, `css/app.css`, `js/app.js` (UI and live link), `js/tools.js` (catalogue and Arabic labels), `js/preview/` (the live preview engine and one preview per tool), `js/cep.js` (bridge to After Effects, plus a demo host so the panel also runs in a normal browser).
+- `extension/` — the CEP panel: `index.html`, `css/app.css`, `js/app.js` (UI and live link), `js/tools.js` (groups and sections), `js/tools/` (each family's labels, Arabic text and presets), `js/preview/` (the live preview engine and one preview per tool), `js/cep.js` (bridge to After Effects, plus a demo host so the panel also runs in a normal browser), `sounds/` (the built-in sound library, made by `build/sounds.mjs`).
 - `test/` — a mock of the After Effects object model and expression engine that applies, updates, reads and removes every tool and evaluates every expression it writes.
 
 To try the panel outside After Effects, serve the `extension` folder (for example `npx http-server extension`) and open `index.html`: it runs against a built-in demo host.
 
 ### License
 
-MIT (see `LICENSE`). Fonts: Inter and IBM Plex Sans Arabic, SIL Open Font License 1.1 (see `extension/fonts`).
+MIT (see `LICENSE`). Fonts: Inter and IBM Plex Sans Arabic, SIL Open Font License 1.1 (see `extension/fonts`). The sounds in `extension/sounds` are original, generated by SaaSFlow's own synthesizer.

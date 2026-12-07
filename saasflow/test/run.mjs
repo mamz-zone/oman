@@ -1181,6 +1181,11 @@ test('undo groups are balanced', () => {
 const LAYER_TOOLS = ['bounce', 'carousel', 'autoInOut', 'float', 'shake', 'uiSequence', 'wipeReveal', 'gradientReveal', 'pixelWipe',
   'cursor', 'hover', 'smartZoom', 'spotlight', 'glass', 'gradient', 'shadow', 'textAnim', 'typing', 'exploder', 'counter',
   'pathDraw', 'followPath', 'shapeReveal', 'pixelate', 'pulse', 'swing', 'spin', 'blink', 'jelly', 'glitch', 'neon', 'shine'].concat(LAYER2);
+// 2.0's text tools and the tools that lay out or link several layers go through the same awkward layers
+const AWK_TEXT = ['textPro', 'textWave', 'cinematicTitle', 'scrambleText', 'wordRotator', 'timer', 'textMaskSlide', 'textSoftWipe',
+  'textHighlight', 'textUnderline', 'textBox', 'wordColor', 'kashida', 'harakat', 'arabicDigits'];
+const AWK_MULTI = ['magnet', 'cubeTurn', 'gridBuilder', 'radialLayout', 'scatterLayout', 'deckLayout'];
+LAYER_TOOLS.push(...AWK_TEXT, ...AWK_MULTI);
 for (const variant of ['3D', 'separated', 'parented']) {
   test('awkward layers: ' + variant, () => {
     for (const id of LAYER_TOOLS) {
@@ -1201,9 +1206,9 @@ for (const variant of ['3D', 'separated', 'parented']) {
       }
       if (id === 'hover') { cursorScene(s, call, {}); }
       const before = statics(c), n0 = c.numLayers;
-      const isText = ['textAnim', 'typing', 'exploder', 'counter'].concat(TEXT2).includes(id);
+      const isText = ['textAnim', 'typing', 'exploder', 'counter'].concat(TEXT2, AWK_TEXT).includes(id);
       c.select(isText ? [s.en, cam] : [cam].concat(targets));
-      const r = call('apply', id, '{}');
+      const r = call('apply', id, id === 'wordRotator' ? asciiJSON({ words: 'Fast|Simple|Free' }) : '{}');
       if (!check(r.ok, () => `${id}: apply ${JSON.stringify(r)}`)) { continue; }
       const nErr = cur.fails.length;
       syntaxAll(c, id);
@@ -1231,16 +1236,16 @@ test('every tool applies to a lone text layer and a lone shape layer', () => {
     const s = scene(ae), AV = ae.globals.AVLayer;
     check(!(s.en instanceof AV) && !(s.cards[0] instanceof AV) && (s.img instanceof AV), 'mock: text and shape layers must not be AVLayer instances');
   }
-  const TEXT_ONLY = ['textAnim', 'typing', 'exploder'].concat(TEXT2);
+  const TEXT_ONLY = ['textAnim', 'typing', 'exploder'].concat(TEXT2, AWK_TEXT.filter((id) => id !== 'timer' && id !== 'wordRotator'));
   for (const id of LAYER_TOOLS.concat(['smartZoom', 'anchor', 'loop'])) {
     for (const kind of ['text', 'shape']) {
       const { ae, call } = boot();
       const s = scene(ae), c = s.c, L = kind === 'text' ? s.en : s.cards[0];
       if (id === 'loop') { const R = prop(L, 'ADBE Rotate Z'); R.setValueAtTime(0, 0); R.setValueAtTime(1, 90); }
       c.select([L]);
-      const r = call('apply', id, id === 'anchor' ? asciiJSON({ pos: 'tl' }) : '{}');
+      const r = call('apply', id, id === 'anchor' ? asciiJSON({ pos: 'tl' }) : (id === 'wordRotator' ? asciiJSON({ words: 'Fast|Simple|Free' }) : '{}'));
       let want = null;
-      if (id === 'carousel') { want = 'needTwo'; }
+      if (id === 'carousel' || AWK_MULTI.includes(id)) { want = 'needTwo'; }
       else if (kind === 'shape' && TEXT_ONLY.includes(id)) { want = 'needText'; }
       else if (kind === 'text' && id === 'pathDraw') { want = 'needShape'; }
       if (want) { check(!r.ok && r.code === want, () => `${id} on a ${kind} layer: expected ${want}, got ${JSON.stringify(r)}`); continue; }
