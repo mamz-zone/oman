@@ -273,7 +273,7 @@
       c: {
         source: SOUND, drive: DRIVE, amount: 'القوة', threshold: { ar: 'العتبة', hint: ['Quieter parts than this are ignored.', 'الأجزاء الأهدأ من هذه القيمة تُهمل.'] },
         smooth: 'التنعيم', channel: { ar: 'القناة', items: ['الاثنتان', 'اليسرى', 'اليمنى'] },
-        peak: { ar: 'أعلى مستوى', vis: function () { return false; } }
+        peak: { ar: 'أعلى مستوى', vis: function () { return false; }, egp: false }
       },
       presets: [ps('Pulse', 'نبض', { drive: 'scale', amount: 40, threshold: 10, smooth: 2 }), ps('Flash', 'وميض', { drive: 'opacity', amount: 100, threshold: 20, smooth: 0 }),
         ps('Bounce', 'قفز', { drive: 'bounce', amount: 60, threshold: 15, smooth: 1 }), ps('Wobble', 'تمايل', { drive: 'rotate', amount: 30, threshold: 10, smooth: 3 }),

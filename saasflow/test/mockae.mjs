@@ -38,7 +38,7 @@ export const BlendingMode = { NORMAL: 5212, DISSOLVE: 5213, DARKEN: 5214, MULTIP
 export const LightType = { PARALLEL: 4412, SPOT: 4413, POINT: 4414, AMBIENT: 4415 };
 export const AutoOrientType = { NO_AUTO_ORIENT: 4212, ALONG_PATH: 4213, CAMERA_OR_POINT_OF_INTEREST: 4214, CHARACTERS_TOWARD_CAMERA: 4215 };
 export const TrackMatteType = { NO_TRACK_MATTE: 5012, ALPHA: 5013, ALPHA_INVERTED: 5014, LUMA: 5015, LUMA_INVERTED: 5016 };
-export class MarkerValue { constructor(comment) { this.comment = String(comment || ''); this.duration = 0; } }
+export class MarkerValue { constructor(comment) { this.comment = String(comment || ''); this.duration = 0; this.protectedRegion = false; this.label = 0; } }
 
 const clone = (v) => (Array.isArray(v) ? v.map(clone) : (v instanceof Shape ? cloneShape(v) : (v instanceof TextDocument ? Object.assign(new TextDocument(v.text), v) : v)));
 function cloneShape(s) { const n = new Shape(); n.vertices = clone(s.vertices); n.inTangents = clone(s.inTangents); n.outTangents = clone(s.outTangents); n.closed = s.closed; return n; }
@@ -307,7 +307,8 @@ function transformDef(is3D) {
 // ---------------------------------------------------------------------------
 export function createAE(opts = {}) {
   const log = { exprSet: [], undo: 0, maxUndoDepth: 0 };
-  const prefs = { createAtCTI: false };
+  // createAtCTI: new layers start at the playhead; noAME: Media Encoder is missing; frameAsync: saveFrameToPng writes nothing
+  const prefs = { createAtCTI: false, noAME: false, frameAsync: false };
   let nextId = 1;
   const evalStack = [];
 
@@ -654,7 +655,11 @@ export function createAE(opts = {}) {
     setValuesAtTimes(ts, vs) { if (ts.length !== vs.length) { throw new Error('setValuesAtTimes: lengths differ'); } for (let i = 0; i < ts.length; i++) { this.setValueAtTime(ts[i], vs[i]); } }
     get isTimeVarying() { return this._keys.length > 0 || !!(this._expr && this._exprOn); }
     canAddToMotionGraphicsTemplate() { return this.canSetExpression || this._def.dims === 'text'; }
-    addToMotionGraphicsTemplateAs(comp, name) { log.egp.push({ comp: comp.name, name: String(name), mn: this.matchName, layer: this._layer._name }); return true; }
+    addToMotionGraphicsTemplateAs(comp, name) {
+      if (!this.canAddToMotionGraphicsTemplate(comp)) { throw new Error('addToMotionGraphicsTemplateAs: not allowed on ' + this.matchName); }
+      log.egp.push({ comp, cname: comp.name, name: String(name), mn: this.matchName, layer: this._layer._name, prop: this });
+      return true;
+    }
   }
   // popup menus take an item number; bounded sliders refuse values outside their range (the panel clamps)
   function rangeCheck(leaf, v) {
@@ -933,6 +938,15 @@ export function createAE(opts = {}) {
     }
     // an imported project item (see app.project.importFile)
     add(item, dur) {
+      if (item instanceof CompItem) {
+        if (item === this._comp) { throw new Error('layers.add: a comp cannot contain itself'); }
+        const P = new AVLayer(this._comp, 'precomp', item.name, item.width, item.height);
+        P.source = item;
+        P._srcDur = item.duration;
+        this._init(P, [item.width / 2, item.height / 2]);
+        this._dur(P, dur === undefined ? item.duration : dur);
+        return this._add(P);
+      }
       if (!item || !item.__footage) { throw new Error('layers.add: not a footage item'); }
       const w = item.hasVideo ? item.width : 0, h = item.hasVideo ? item.height : 0;
       const L = new AVLayer(this._comp, item.hasVideo ? 'footage' : 'audio', item.name, w, h);
@@ -942,6 +956,23 @@ export function createAE(opts = {}) {
       this._dur(L, dur === undefined ? item.duration : dur);
       if (item.hasAudio) { L._enableAudio(); }
       return this._add(L);
+    }
+    // the layers move into a new comp; one layer of that comp takes the topmost one's place
+    precompose(idx, name, moveAll) {
+      const c = this._comp;
+      if (!Array.isArray(idx) || !idx.length) { throw new Error('precompose: no layers'); }
+      const Ls = idx.map((i) => c.layer(i)).sort((a, b) => a.index - b.index), top = Ls[0].index;
+      const P = new CompItem(String(name), c.width, c.height, c.pixelAspect, c.duration, c.frameRate);
+      P._moveAll = !!moveAll;
+      app.project.items.push(P);
+      for (const L of Ls) { c._layers.splice(c._layers.indexOf(L), 1); L._comp = P; P._layers.push(L); }
+      const N = new AVLayer(c, 'precomp', P.name, P.width, P.height);
+      N.source = P;
+      N._srcDur = P.duration;
+      this._init(N, [P.width / 2, P.height / 2]);
+      c._layers.splice(top - 1, 0, N);
+      c._selection = [];
+      return P;
     }
     addCamera(name, center) {
       const L = new CameraLayer(this._comp, 'camera', String(name));
@@ -969,6 +1000,7 @@ export function createAE(opts = {}) {
       this._layers = []; this.layers = new LayerCollection(this); this.id = nextId++; this._selection = [];
       this.motionBlur = false; this.motionGraphicsTemplateName = '';
       this.workAreaStart = 0; this.workAreaDuration = dur;
+      this._markers = new Leaf({ mn: 'ADBE Marker', name: 'Marker', dims: 'marker', value: null, noExpr: true }, null, null);
       // After Effects takes integers in these ranges only
       const intProp = (key, lo, hi, v0) => {
         let v = v0;
@@ -995,6 +1027,20 @@ export function createAE(opts = {}) {
       return true;
     }
     openInEssentialGraphics() { log.egOpen = (log.egOpen || 0) + 1; }
+    openInViewer() { log.viewer = this.name; }
+    get markerProperty() { return this._markers; }
+    // the Essential Graphics controllers added to this comp, in order
+    get motionGraphicsTemplateControllerCount() { return log.egp.filter((e) => e.comp === this).length; }
+    getMotionGraphicsTemplateControllerName(i) {
+      const a = log.egp.filter((e) => e.comp === this);
+      if (i < 1 || i > a.length) { throw new Error('controller index out of range: ' + i); }
+      return a[i - 1].name;
+    }
+    // undocumented in After Effects; newer versions may write the file later (prefs.frameAsync)
+    saveFrameToPng(t, f) {
+      log.frames.push({ comp: this.name, t, path: f.fsName, async: prefs.frameAsync });
+      if (!prefs.frameAsync) { fsys.files.set(f.fsName, { size: 1 }); }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1405,7 +1451,7 @@ export function createAE(opts = {}) {
   }
 
   // ---------------------------------------------------------------------------
-  log.commands = []; log.egp = []; log.mogrt = []; log.imports = []; log.renders = []; log.ampRuns = []; log.frames = [];
+  log.commands = []; log.egp = []; log.mogrt = []; log.imports = []; log.renders = []; log.ampRuns = []; log.frames = []; log.renderRuns = []; log.ame = [];
   // a tiny file system for File / Folder
   const fsys = { files: new Map(), dirs: new Set(['/', '/docs', '/tmp']) };
   function File(p) {
@@ -1415,6 +1461,13 @@ export function createAE(opts = {}) {
   Object.defineProperty(File.prototype, 'exists', { get() { return fsys.files.has(this.fsName); } });
   Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.fsName.split('/').slice(0, -1).join('/') || '/'); } });
   File.prototype.remove = function () { return fsys.files.delete(this.fsName); };
+  File.prototype.execute = function () { log.reveal = this.fsName; return true; };
+  File.prototype.copy = function (to) {
+    const dst = String(to && to.fsName ? to.fsName : to).replace(/\\/g, '/');
+    if (!fsys.files.has(this.fsName)) { return false; }
+    fsys.files.set(dst, Object.assign({}, fsys.files.get(this.fsName)));
+    return true;
+  };
   File.prototype.toString = function () { return this.fsName; };
   File.prototype.open = function (mode) { this._mode = mode; if (mode === 'r' && !fsys.files.has(this.fsName)) { return false; } if (mode === 'w') { this._buf = ''; } return true; };
   File.prototype.write = function (s) { if (this._mode !== 'w') { throw new Error('File not open for writing'); } this._buf += String(s); return true; };
@@ -1436,6 +1489,13 @@ export function createAE(opts = {}) {
     return mask ? out.filter((f) => new RegExp('^' + String(mask).replace(/\./g, '\\.').replace(/\*/g, '.*') + '$', 'i').test(f.name)) : out;
   };
   Folder.prototype.toString = function () { return this.fsName; };
+  Folder.prototype.execute = function () { log.reveal = this.fsName; return true; };
+  // as in After Effects: only an empty folder goes
+  Folder.prototype.remove = function () {
+    const pre = this.fsName + '/';
+    for (const k of fsys.files.keys()) { if (k.startsWith(pre)) { return false; } }
+    return fsys.dirs.delete(this.fsName);
+  };
   Folder.selectDialog = function () { return fsys.pickDir ? new Folder(fsys.pickDir) : null; };
   Object.defineProperty(Folder, 'myDocuments', { get: () => new Folder('/docs') });
   Object.defineProperty(Folder, 'temp', { get: () => new Folder('/tmp') });
@@ -1469,13 +1529,74 @@ export function createAE(opts = {}) {
     }
     return N;
   }
+  // the render queue: output modules know the templates of a recent After Effects and name their file after the format
+  const RQItemStatus = { WILL_CONTINUE: 3012, NEEDS_OUTPUT: 3013, UNQUEUED: 3014, QUEUED: 3015, RENDERING: 3016, USER_STOPPED: 3017, ERR_STOPPED: 3018, DONE: 3019 };
+  const OM_TEMPLATES = ['High Quality', 'High Quality with Alpha', 'Lossless', 'Lossless with Alpha', 'H.264 - Match Render Settings - 15 Mbps',
+    'H.264 - Match Render Settings - 40 Mbps', 'AIFF 48kHz', 'TIFF Sequence with Alpha', 'Photoshop', 'Alpha Only'];
+  const FORMATS = { 'QuickTime': '.mov', 'H.264': '.mp4', 'PNG Sequence': '_[#####].png', 'TIFF Sequence': '_[#####].tif', 'WAV': '.wav', 'AIFF': '.aif' };
+  function extOfTemplate(n) {
+    if (/H\.264/.test(n)) { return '.mp4'; }
+    if (/TIFF/.test(n)) { return '_[#####].tif'; }
+    if (/Photoshop/.test(n)) { return '_[#####].psd'; }
+    if (/AIFF/.test(n)) { return '.aif'; }
+    return '.mov';
+  }
+  function makeRQ() {
+    const items = [];
+    const rq = {
+      items: Object.assign(items, {
+        add(comp) {
+          if (!(comp instanceof CompItem)) { throw new Error('renderQueue.items.add: not a comp'); }
+          const om = { template: 'High Quality', settings: {}, file: new File('/docs/' + comp.name + '.mov'),
+            get templates() { return OM_TEMPLATES.slice(); },
+            _ext(e) { this.file = new File(this.file.fsName.replace(/(_\[#+\])?\.[^./]+$/, '') + e); },
+            applyTemplate(n) { if (OM_TEMPLATES.indexOf(String(n)) < 0) { throw new Error('After Effects error: no output module template named ' + n); } this.template = String(n); this._ext(extOfTemplate(this.template)); },
+            setSettings(o) {
+              if (o && o.Format !== undefined) { if (!FORMATS[o.Format]) { throw new Error('setSettings: unknown format ' + o.Format); } this._ext(FORMATS[o.Format]); this.template = 'Custom: ' + o.Format; }
+              Object.assign(this.settings, o);
+            },
+            getSettings() { return Object.assign({ Format: this.template }, this.settings); } };
+          let status = RQItemStatus.QUEUED;
+          const it = { comp, timeSpanStart: 0, timeSpanDuration: comp.duration, template: 'Best Settings', settings: {}, outputModules: [om], numOutputModules: 1,
+            outputModule(i) { if (i !== 1) { throw new Error('outputModule index out of range'); } return om; },
+            applyTemplate(n) { this.template = String(n); },
+            setSettings(o) { Object.assign(this.settings, o); },
+            get status() { return status; },
+            get render() { return status === RQItemStatus.QUEUED; },
+            set render(v) { if (status === RQItemStatus.DONE) { throw new Error('render: the item is done'); } status = v ? RQItemStatus.QUEUED : RQItemStatus.UNQUEUED; },
+            _done() { status = RQItemStatus.DONE; },
+            remove() { items.splice(items.indexOf(it), 1); } };
+          items.push(it);
+          log.renders.push(it);
+          return it;
+        }
+      }),
+      get numItems() { return items.length; },
+      item(i) { if (i < 1 || i > items.length) { throw new Error('render queue index out of range: ' + i); } return items[i - 1]; },
+      render() {
+        log.rendered = true;
+        for (const it of items.slice()) {
+          if (it.status !== RQItemStatus.QUEUED) { continue; }
+          const f = it.outputModule(1).file;
+          log.renderRuns.push({ comp: it.comp.name, path: f.fsName, start: it.timeSpanStart, dur: it.timeSpanDuration, template: it.outputModule(1).template, rs: it.template, settings: Object.assign({}, it.settings) });
+          fsys.files.set(f.fsName.replace('[#####]', '00000'), { size: 1 });
+          it._done();
+        }
+      },
+      queueInAME(go) {
+        if (prefs.noAME) { throw new Error('Adobe Media Encoder is not installed'); }
+        log.ame.push({ go: !!go, comps: items.filter((it) => it.status === RQItemStatus.QUEUED).map((it) => it.comp.name) });
+      }
+    };
+    return rq;
+  }
   const app = {
     version: '26.0x1',
-    project: { activeItem: null, items: Object.assign([], { addFolder(name) { const f = { __folder: true, name: String(name), typeName: 'Folder', id: nextId++, parentFolder: null }; app.project.items.push(f); return f; } }),
+    project: { activeItem: null, items: Object.assign([], { addFolder(name) { const f = { __folder: true, name: String(name), typeName: 'Folder', id: nextId++, parentFolder: null }; app.project.items.push(f); return f; },
+        addComp(name, w, h, pa, dur, fps) { const c = new CompItem(String(name), w, h, pa, dur, fps); app.project.items.push(c); return c; } }),
       get numItems() { return this.items.length; }, item(i) { if (i < 1 || i > this.items.length) { throw new Error('item index out of range: ' + i); } return this.items[i - 1]; },
       file: null, importFile,
-      renderQueue: { numItems: 0, items: { add(comp) { const om = { file: null, template: '', applyTemplate(n) { this.template = String(n); }, templates: ['High Quality', 'H.264 - Match Render Settings - 15 Mbps', 'Lossless'] };
-        const rq = { comp, outputModules: [om], outputModule: () => om, applyTemplate() {} }; log.renders.push(rq); app.project.renderQueue.numItems++; return rq; } }, render() { log.rendered = true; } } },
+      renderQueue: makeRQ() },
     beginUndoGroup() { log.undo++; log.maxUndoDepth = Math.max(log.maxUndoDepth, log.undo); },
     endUndoGroup() { log.undo--; },
     findMenuCommandId(name) { return MENU[name] || 0; },
@@ -1514,7 +1635,7 @@ export function createAE(opts = {}) {
   const globals = {
     app, CompItem, FolderItem, AVLayer, TextLayer, ShapeLayer, CameraLayer, LightLayer, Shape, KeyframeEase, TextDocument, SolidSource, FileSource,
     PropertyType, PropertyValueType, KeyframeInterpolationType, MaskMode, ParagraphJustification,
-    BlendingMode, LightType, TrackMatteType, AutoOrientType, MarkerValue, File, Folder, ImportOptions, ImportAsType, $: { os: 'Linux x86_64', fileName: '' }
+    BlendingMode, LightType, TrackMatteType, AutoOrientType, MarkerValue, File, Folder, ImportOptions, ImportAsType, RQItemStatus, $: { os: 'Linux x86_64', fileName: '', sleep() {} }
   };
   return { globals, app, log, prefs, newComp, toComp, fromComp, toWorld, fromWorld, evaluate, layerProxy, Leaf, Group, findSuccessor, fsys, addTracker, amplitudeLayer };
 }

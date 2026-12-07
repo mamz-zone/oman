@@ -11,6 +11,7 @@ import { LAYER2, TEXT2, TIMED2, register } from './specs2.mjs';
 import { TIMED_KEYS, registerKeys } from './specs-keys.mjs';
 import { registerTrack } from './specs-track.mjs';
 import { registerAudio, addSound } from './specs-audio.mjs';
+import { registerExport } from './specs-export.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = fs.readFileSync(path.join(root, 'extension', 'jsx', 'host.jsx'), 'utf8');
@@ -1544,6 +1545,8 @@ registerKeys({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, 
 registerTrack({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
 registerAudio({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
+  defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
+registerExport({ test, check, toolTest, boot, scene, prop, fxOf, fxVal, near, r2, asciiJSON, evalAll, evalLeaf, syntaxAll, statics, diffStatics,
   defaultsOf, changedBetween, maxOver, cleanCheck, maskPath, bbox });
 
 // ---------------------------------------------------------------- report

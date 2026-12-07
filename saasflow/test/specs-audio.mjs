@@ -291,8 +291,12 @@ export function registerAudio(h) {
     r = call('apply', 'beatMarkers', '{"mode":"bpm","bpm":120,"every":"2","offset":0}');
     const after = M._keys.map((k) => k.v.comment);
     check(r.ok && r.count === 2 && after.join() === 'Beat 1,Beat 2,Intro', () => 'two bars replace the old beats ' + after.join());
+    r = call('apply', 'beatMarkers', '{"mode":"bpm","bpm":60,"target":"comp"}');
+    const cm = c.markerProperty._keys.map((k) => k.v.comment);
+    check(r.ok && r.count === 2 && cm.join() === 'Beat 1,Beat 2', () => 'beats on the comp markers ' + cm.join());
+    Object.defineProperty(c, 'markerProperty', { get: () => undefined });
     r = call('apply', 'beatMarkers', '{"mode":"bpm","target":"comp"}');
-    check(!r.ok && r.code === 'noCompMarkers', 'comp markers need After Effects 2023 or later');
+    check(!r.ok && r.code === 'noCompMarkers', 'an older After Effects has no comp markers to write');
   });
   toolTest('audioVisualizer', {
     setup: withMusic(), sel: (s) => [s.music], created: 1, animated: false,

@@ -257,6 +257,8 @@
   }
   function showErr(r) {
     var code = (r && r.code) || 'error', key = 'err.' + code, msg = t(key, { msg: (r && r.msg) || '' });
+    // a dialog the user closed is not an error
+    if (code === 'cancelled') { return; }
     if (msg === key) { msg = t('err.error', { msg: (r && (r.msg || r.code)) || '?' }); }
     toast('err', msg);
   }
