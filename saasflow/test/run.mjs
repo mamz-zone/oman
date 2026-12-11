@@ -1479,6 +1479,131 @@ test('expression errors are reported to the panel', () => {
   check(r2.ok && !(r2.warn || []).includes('exprError'), 'a fresh apply rebuilds a clean rig');
 });
 
+// ---------------------------------------------------------------- every tool, shifted in time
+// The tools the lists above leave out (2.0 text, layout, tracking, audio, generators, charts, 3D...): applied
+// to layers that start 4 s into the comp, slid or trimmed, with the playhead at their start and After Effects
+// making new layers at the playhead, each must play exactly as it does on layers that start at 0 (same length),
+// only later. With the playhead inside the layer, a Start control holds the playhead's offset into it.
+const SHIFT = 4, SPAN = 5, SHIFT_TIMES = [0.13, 0.63, 1.43, 2.63, 3.63];
+const SHIFT_SELS = [(s) => [s.en], (s) => [s.ar], (s) => [s.cards[0]], (s) => [s.img], (s) => s.cards, (s) => [s.en, s.ar], (s) => [s.music], () => []];
+function shiftScene(ae, at, how) {
+  const s = scene(ae);
+  s.music = addSound(s, ae, 'Music', 10);
+  for (const L of [s.img, ...s.cards, s.en, s.ar, s.music]) {
+    if (how === 'trimmed' && L !== s.img && L !== s.music) { L.inPoint = at; } else { L.startTime = at; }
+    L.outPoint = at + SPAN;
+  }
+  return s;
+}
+// tools that need more than a selection: their own words, beat markers on the music, a voice to duck under
+const SHIFT_SETUP = {
+  wordRotator: { params: { words: 'Fast|Simple|Free' } },
+  beatPulse: { setup: (s, ae, at) => { for (const t of [1, 2, 3]) { s.music.property('ADBE Marker').setValueAtTime(at + t, new ae.globals.MarkerValue('Beat')); } } },
+  autoDuck: { setup: (s, ae, at) => { s.voice = addSound(s, ae, 'Voice', 4, at); } }
+};
+function shiftRun(id, selIdx, at, how, cti, atCTI) {
+  const { ae, call } = boot();
+  ae.prefs.createAtCTI = atCTI;
+  const s = shiftScene(ae, at, how), c = s.c, x = SHIFT_SETUP[id] || {};
+  if (x.setup) { x.setup(s, ae, at); }
+  c.time = cti;
+  c.select(SHIFT_SELS[selIdx](s));
+  const defs = call('defs');
+  const r = call('apply', id, asciiJSON(Object.assign(defaultsOf(defs[id]), x.params || {})));
+  return { ae, call, s, c, r, defs };
+}
+function shiftVals(c, t) {
+  const o = {}, seen = {};
+  for (const lf of exprLeaves(c)) {
+    const L = lf._layer, n = seen[L._name + '@' + L.index] = seen[L._name + '@' + L.index] || (Object.keys(seen).filter((k) => k.startsWith(L._name + '@')).length + 1);
+    let v;
+    try { v = JSON.stringify(r2(evalLeaf(lf, t))); } catch (e) { v = 'ERR ' + e.message; }
+    o[pathOf(lf).replace(' :: ', ' #' + n + ' :: ')] = v;
+  }
+  return o;
+}
+const SHIFT_SKIP = new Set(Object.keys(TIMED));
+// equal, or numbers that differ only by rounding
+function sameVal(a, b) {
+  if (a === b) { return true; }
+  const na = (a || '').match(/-?\d+(\.\d+)?(e-?\d+)?/g) || [], nb = (b || '').match(/-?\d+(\.\d+)?(e-?\d+)?/g) || [];
+  if (na.length !== nb.length || a.replace(/-?\d+(\.\d+)?(e-?\d+)?/g, '#') !== b.replace(/-?\d+(\.\d+)?(e-?\d+)?/g, '#')) { return false; }
+  return na.every((x, i) => Math.abs(Number(x) - Number(nb[i])) <= 0.05 + Math.abs(Number(x)) * 1e-4);
+}
+test('every tool: the same animation on layers that start later, slid or trimmed', () => {
+  const ids = Object.keys(boot().call('defs')).filter((id) => !SHIFT_SKIP.has(id));
+  const notApplied = [];
+  for (const id of ids) {
+    // the first selection the tool takes on layers that start at 0
+    let sel = -1, A = null;
+    for (let i = 0; i < SHIFT_SELS.length && sel < 0; i++) {
+      const run = shiftRun(id, i, 0, 'slid', 0, false);
+      if (run.r.ok && run.r.created !== undefined || run.r.ok && run.c._layers.some((L) => exprLeaves({ _layers: [L] }).length)) { sel = i; A = run; }
+    }
+    if (sel < 0 || !A.defs[id] || A.defs[id].action) { notApplied.push(id); continue; }
+    if (!exprLeaves(A.c).length) { notApplied.push(id); continue; }
+    for (const how of ['slid', 'trimmed']) {
+      const B = shiftRun(id, sel, SHIFT, how, SHIFT, true);
+      if (!check(B.r.ok, () => `${id} (${how}): apply ${JSON.stringify(B.r)}`)) { continue; }
+      check(!(B.r.warn || []).includes('exprError'), () => `${id} (${how}): After Effects would report ${JSON.stringify(B.r.exprError)}`);
+      const nErr = cur.fails.length;
+      evalAll(B.c, id + ' (' + how + ')');
+      if (cur.fails.length > nErr) { continue; }
+      const bad = [];
+      // a rig that covers the whole comp (a vignette, a background, a camera) keeps the comp's clock
+      const base = new Set([B.s.bg, B.s.img, ...B.s.cards, B.s.en, B.s.ar, B.s.music, B.s.voice]);
+      const own = B.c._layers.filter((L) => !base.has(L) && !/^saasflow:/.test(String(L.comment || '')));
+      const whole = own.some((L) => L.inPoint < 1e-6);
+      for (const t of (whole ? [] : SHIFT_TIMES)) {
+        const a = shiftVals(A.c, t), b = shiftVals(B.c, t + SHIFT);
+        for (const k of Object.keys(a)) { if (!sameVal(a[k], b[k]) && bad.length < 4) { bad.push(`@${t}s ${k}: ${a[k]} -> ${b[k]}`); } }
+        if (Object.keys(a).length !== Object.keys(b).length && bad.length < 4) { bad.push(`@${t}s ${Object.keys(a).length} expressions -> ${Object.keys(b).length}`); }
+      }
+      check(!bad.length, () => `${id} (${how}, ${SHIFT} s later): plays differently\n        ${bad.join('\n        ')}`);
+      // remove, with the rig's own layer selected when the tool made one
+      B.c.select(own.length ? own.slice(0, 1) : SHIFT_SELS[sel](B.s));
+      check(B.call('remove', id).ok, () => `${id} (${how}): remove`);
+    }
+    // a rig that makes its own layer, with nothing selected: made at the playhead, it plays from there
+    const NONE = SHIFT_SELS.length - 1;
+    if (A.c._layers.some((L) => L.comment && !/^saasflow:/.test(String(L.comment))) || A.defs[id].creates) {
+      const A0 = shiftRun(id, NONE, 0, 'slid', 0, false), B0 = shiftRun(id, NONE, SHIFT, 'slid', SHIFT, true);
+      if (A0.r.ok && check(B0.r.ok, () => `${id} (nothing selected, playhead at ${SHIFT} s): apply ${JSON.stringify(B0.r)}`)) {
+        const base = new Set([B0.s.bg, B0.s.img, ...B0.s.cards, B0.s.en, B0.s.ar, B0.s.music, B0.s.voice]);
+        const own = B0.c._layers.filter((L) => !base.has(L) && !/^saasflow:/.test(String(L.comment || '')));
+        if (own.length && own[0].inPoint > 1e-6) {
+          check(near(own[0].inPoint, SHIFT, 1e-6), () => `${id}: made at ${own[0].inPoint} s, the playhead is at ${SHIFT} s`);
+          const bad = [];
+          for (const t of SHIFT_TIMES) {
+            const a = shiftVals(A0.c, t), b = shiftVals(B0.c, t + SHIFT);
+            for (const k of Object.keys(a)) { if (!sameVal(a[k], b[k]) && bad.length < 4) { bad.push(`@${t}s ${k}: ${a[k]} -> ${b[k]}`); } }
+          }
+          check(!bad.length, () => `${id} (nothing selected, made at the playhead): plays differently\n        ${bad.join('\n        ')}`);
+        } else if (own.length) {
+          // made at the comp's start: only a rig that covers the whole comp may
+          check(own[0].outPoint >= B0.c.duration - 1e-6, () => `${id}: made at 0 s for ${own[0].outPoint} s with the playhead at ${SHIFT} s`);
+        }
+      }
+    }
+    // the playhead inside the layer: a Start control holds its offset into the layer
+    if (A.defs[id].controls.some((k) => k[0] === 'start')) {
+      const C = shiftRun(id, sel, SHIFT, 'slid', SHIFT + 2, false);
+      const base = new Set([C.s.bg, C.s.img, ...C.s.cards, C.s.en, C.s.ar, C.s.music, C.s.voice]);
+      const own = C.c._layers.filter((L) => !base.has(L) && !/^saasflow:/.test(String(L.comment || '')));
+      // a layer rig starts at the playhead; a rig layer made over the selection starts its own delay after it,
+      // and one made at the playhead (it ignores the selection) keeps its delay
+      const d0 = A.defs[id].controls.find((k) => k[0] === 'start')[4];
+      const want = !own.length ? 2 : (own[0].inPoint > SHIFT + 1 ? d0 : d0 + 2);
+      if (C.r.ok) {
+        C.c.select(own.length ? own.slice(0, 1) : SHIFT_SELS[sel](C.s));
+        const rd = C.call('read', id);
+        check(rd.found && near(rd.values.start, want, 0.001), () => `${id}: start ${rd.values && rd.values.start} with the playhead 2 s into the layer, expected ${want}`);
+      }
+    }
+  }
+  if (VERBOSE) { console.log('  shift test: not applied or no expressions: ' + notApplied.join(' ')); }
+});
+
 // ---------------------------------------------------------------- carousel v2
 function carouselScene(params) {
   const { ae, call } = boot();
@@ -1686,7 +1811,7 @@ for (const r of results) {
   const okR = r.fails.length === 0;
   if (!okR) { failed++; }
   console.log(`${okR ? 'PASS' : 'FAIL'}  ${r.name}`);
-  for (const f of r.fails.slice(0, 25)) { console.log('      - ' + f.split('\n').join('\n        ')); }
+  for (const f of r.fails.slice(0, VERBOSE ? 400 : 25)) { console.log('      - ' + f.split('\n').join('\n        ')); }
   if (r.fails.length > 25) { console.log(`      ... ${r.fails.length - 25} more`); }
 }
 console.log(`\n${results.length - failed}/${results.length} passed`);

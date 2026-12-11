@@ -345,7 +345,7 @@
             'var sfSet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";',
             'if (sfCs == 3) { sfSet = "!<>-_\\\\/[]{}=+*^?#$%&@"; } else if (sfCs == 4) { sfSet = "01"; } else if (sfCs == 5) { sfSet = "0123456789ABCDEF"; }',
             'else if (sfCs == 6) { sfSet = "0123456789"; } else if (sfCs == 7) { sfSet = sfArSet(); }',
-            'var sfL = sfS.length, sfOut = "", sfFr = Math.floor(time * sfRt), k;',
+            'var sfL = sfS.length, sfOut = "", sfFr = Math.floor((time - inPoint) * sfRt), k;',
             'var sfIdx = [], sfN = 0;',
             'for (k = 0; k < sfL; k++) { if (sfIsSp(sfS.charAt(k))) { sfIdx.push(-1); } else { sfIdx.push(sfN); sfN++; } }',
             'var sfM = Math.max(sfN - 1, 1);',
@@ -431,11 +431,11 @@
             '  sfTxt = "";',
             '  for (k = 0; k < sfNn; k++) {',
             '    if (k < sfOk && k < sfWb.length) { sfTxt += sfWb.charAt(k); }',
-            '    else { sfTxt += sfSet.charAt(Math.floor(sfHash(k * 2.31 + Math.floor(time * 24) * 0.71) * sfSet.length) % sfSet.length); }',
+            '    else { sfTxt += sfSet.charAt(Math.floor(sfHash(k * 2.31 + Math.floor((time - inPoint) * 24) * 0.71) * sfSet.length) % sfSet.length); }',
             '  }',
             '}',
             'var sfCurs = "";',
-            'if (sfSty == 3 && ' + K('Cursor') + ' != 0 && (sfTp > 0 || Math.floor(time * 2) % 2 == 0)) { sfCurs = "|"; }',
+            'if (sfSty == 3 && ' + K('Cursor') + ' != 0 && (sfTp > 0 || Math.floor((time - inPoint) * 2) % 2 == 0)) { sfCurs = "|"; }',
             'return sfPre + sfTxt + sfCurs + sfSuf;'].join('\n');
     }
     // per character (spaces included, so textIndex follows the string): leaving 0..1, arriving -1..0

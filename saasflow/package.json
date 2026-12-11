@@ -1,6 +1,6 @@
 {
   "name": "saasflow",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "SaaSFlow - free SaaS & UI motion toolkit for Adobe After Effects (CEP panel)",
   "license": "MIT",

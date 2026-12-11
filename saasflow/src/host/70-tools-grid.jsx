@@ -54,7 +54,8 @@
             var c = ctx.comp, Ls = collectNew(ctx, this);
             if (Ls.length < 2) { return fail('needTwo'); }
             detachMembers(c, this, Ls, def.removeMember);
-            var order = p.order || 'layers', ordered = memberIndexOrder(Ls, order, c.time);
+            // def.ownOrder: the tool's Order menu is its own animation order (the expression ranks members), not how they are sorted
+            var order = def.ownOrder ? 'layers' : (p.order || 'layers'), ordered = memberIndexOrder(Ls, order, c.time);
             var N = newController(c, 'SaaSFlow ' + def.title, 10, ordered);
             metaSet(N, 'order', order);
             var x = def.extra ? (def.extra(N, p, ordered) || {}) : {};
@@ -68,14 +69,14 @@
             return ok(ordered.length);
         };
         def.update = function (N, p) {
-            var c = N.containingComp, re = p.hasOwnProperty('order');
+            var c = N.containingComp, re = !def.ownOrder && p.hasOwnProperty('order');
             var ordered = re ? memberIndexOrder(membersOf(c, this, N), p.order, c.time) : groupOrderNow(c, this, N);
             if (re) { metaSet(N, 'order', p.order); }
             if (def.setup && def.setup(N, readControls(N, this), ordered, p)) { re = true; }
             if (!re) { return; }
             for (var j = 0; j < ordered.length; j++) { buildMember(ordered[j], j, ordered.length, N); }
         };
-        def.read = function (N, out) { out.order = metaGet(N, 'order') || 'layers'; out.count = membersOf(N.containingComp, this, N).length; };
+        def.read = function (N, out) { if (!def.ownOrder) { out.order = metaGet(N, 'order') || 'layers'; } out.count = membersOf(N.containingComp, this, N).length; };
         def.remove = function (L) { removeControllerRig(L, this, def.removeMember); };
         T(def);
     }
@@ -460,8 +461,9 @@
             '}',
             'var sfH1 = sfHash(sfSd + 1.1) - 0.5, sfH2 = sfHash(sfSd + 2.2) - 0.5, sfH3 = sfHash(sfSd + 3.3) - 0.5, sfH4 = sfHash(sfSd + 4.4) - 0.5, sfH5 = sfHash(sfSd + 5.5);',
             'var sfDr = ' + K('Drift') + ' * Math.min(Math.abs(sfA), 1);',
-            'var sfDx = sfDr * (Math.sin(time * 0.9 + sfH1 * 40) + 0.5 * Math.sin(time * 1.7 + sfH2 * 40)) / 1.5;',
-            'var sfDy = sfDr * (Math.sin(time * 0.8 + sfH3 * 40) + 0.5 * Math.sin(time * 1.5 + sfH4 * 40)) / 1.5;',
+            'var sfTd = time - sfC.inPoint;',
+            'var sfDx = sfDr * (Math.sin(sfTd * 0.9 + sfH1 * 40) + 0.5 * Math.sin(sfTd * 1.7 + sfH2 * 40)) / 1.5;',
+            'var sfDy = sfDr * (Math.sin(sfTd * 0.8 + sfH3 * 40) + 0.5 * Math.sin(sfTd * 1.5 + sfH4 * 40)) / 1.5;',
             'var sfSx = sfH1 * ' + K('Area Width') + ' + sfDx, sfSy = sfH2 * ' + K('Area Height') + ' + sfDy, sfSz = sfH3 * ' + K('Area Depth') + ';',
             'var sfSc = 1 + (sfH4 * 2) * clamp(' + K('Scale Range') + ', 0, 100) / 100;',
             'var sfK = 1 + sfA * (sfSc - 1);',
@@ -477,7 +479,7 @@
         'if (sfIsN) { sfX = v + (sfQ[0] - v) * sfA; sfY = v + (sfQ[1] - v) * sfA; sfZ = v + (((sfQ.length > 2) ? sfQ[2] : v) - v) * sfA; }',
         'else { sfX = v[0] + (sfQ[0] - v[0]) * sfA; sfY = v[1] + (sfQ[1] - v[1]) * sfA; sfZ = (v.length > 2) ? v[2] + (((sfQ.length > 2) ? sfQ[2] : v[2]) - v[2]) * sfA : 0; }'].join('\n');
     groupTool({
-        id: 'scatterLayout', title: 'Scatter', prefix: 'Scatter - ', motion: true, hasStart: true, memberFx: ['Blur FX'],
+        id: 'scatterLayout', title: 'Scatter', prefix: 'Scatter - ', motion: true, hasStart: true, memberFx: ['Blur FX'], ownOrder: true,
         controls: [
             ['motion', 'dd', 'Motion', dd('Manual|Assemble|Disperse', 'manual|assemble|disperse'), 'assemble'],
             ['amount', 'sl', 'Scatter', rg(0, 100, '%', 1), 100],

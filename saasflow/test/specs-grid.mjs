@@ -195,7 +195,7 @@ export function registerGrid(h) {
     check(O(k.cards[0], 0) === 100 && near(O(k.cards[1], 0), 100) && near(O(k.cards[2], 0), 0), () => 'reveal 50%: one and a half items ' + [O(k.cards[0], 0), O(k.cards[1], 0), O(k.cards[2], 0)]);
   });
   toolTest('scatterLayout', {
-    sel: (s) => s.cards, created: 1, params: { order: 'selection', duration: 1, stagger: 0 }, update: { motion: 'disperse' },
+    sel: (s) => s.cards, created: 1, params: { order: 'forward', duration: 1, stagger: 0 }, update: { motion: 'disperse' },
     after: ({ s }) => {
       check(!near(xy(P(s.cards[0], 0)), [480, 760], 5) && near(O(s.cards[0], 0), 0), 'scattered and hidden at the start');
       check(near(xy(P(s.cards[0], 1.5)), [480, 760], 0.01) && near(O(s.cards[0], 1.5), 100) && near(S(s.cards[0], 1.5), [100, 100], 0.01), 'assembled in place');

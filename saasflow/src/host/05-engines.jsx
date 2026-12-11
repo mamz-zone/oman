@@ -185,6 +185,11 @@
             if (old) { def.remove(old, ctx); }
             setSpan(D, span[0], span[1]);
             var x = def.extra ? (def.extra(D, p, ctx, targets) || {}) : {};
+            // made over selected layers with the playhead inside them: it starts at the playhead, as a layer rig does
+            if (!old && !mt && targets.length && !def.wholeComp && !def.atPlayhead && !x.hasOwnProperty('start') && p.atPlayhead !== false) {
+                var sc = ctrlSpec(def, 'start'), tc = c.time;
+                if (sc && tc > span[0] && tc < span[1]) { x.start = Math.round((num(p.start, sc[4]) + tc - span[0]) * 1000) / 1000; }
+            }
             makeControls(D, def, p, x);
             build(D, p, ctx, targets);
             if (mt) { matteRig(c, D, def, mt); }

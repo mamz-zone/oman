@@ -302,7 +302,7 @@ html[dir='rtl'] .switch.on::after { transform: translateX(-14px); }
 .cs .tb svg { width: 13px; height: 13px; flex: none; }
 .cs .tb:hover { color: var(--text); border-color: var(--line2); }
 .cs .tb.on { background: var(--grad-btn); color: #fff; border-color: transparent; box-shadow: 0 3px 10px rgba(124, 58, 237, .35); }
-.cs-graph { position: relative; width: 100%; max-width: 420px; margin: 0 auto; height: clamp(140px, 30vh, 230px); border-radius: 10px; background: var(--surface2); border: 1px solid var(--line2); touch-action: none; direction: ltr; outline: none; transition: border-color .15s; }
+.cs-graph { position: relative; width: 100%; max-width: 380px; margin: 0 auto; height: clamp(130px, 24vh, 210px); border-radius: 10px; background: var(--surface2); border: 1px solid var(--line2); touch-action: none; direction: ltr; outline: none; transition: border-color .15s; }
 .cs-graph:focus-visible { border-color: var(--v500); }
 .cs-graph canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
 .cs-graph canvas.grab { cursor: grab; }

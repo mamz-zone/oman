@@ -14,7 +14,7 @@
     if (typeof m !== 'number') { m = EASE_IDX[m] || 1; }
     if (p <= 0) { return 0; }
     if (p >= 1) { return 1; }
-    if (m === 2) { return 1 - Math.pow(2, -10 * p); }
+    if (m === 2) { return (1 - Math.pow(2, -10 * p)) / 0.9990234375; }
     if (m === 3) { var c1 = 1.70158; return 1 + (c1 + 1) * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); }
     if (m === 4) { return Math.pow(2, -10 * p) * Math.sin((p * 10 - 0.75) * (2 * Math.PI / 3)) + 1; }
     if (m === 5) { return p; }

@@ -18,6 +18,24 @@
 
 <div dir="rtl">
 
+## الجديد في 2.0.1
+
+إصلاحات من تجربة حقيقية على طبقات النص:
+
+- **التأثيرات على النصوص والأشكال:** أشعة الضوء واللمعة والتضخيم والدوامة والمرآة وعين السمكة واللف الدائري والتموج صارت في مكانها على النص، بدل ما تنحسب من زاوية الكومب.
+- **الانعكاس والانعكاس على الماء والظل الساقط والظل الطويل والحد الخارجي والزجاج السائل:** النسخة صارت فوق الطبقة بالضبط (كانت تطلع من زاوية الكومب)، والحد الخارجي صار يظهر.
+- **أخطاء «dimension»:** انحلت في التدرج الاحترافي والكروم وخريطة التدرج والتلوين السينمائي وأشعة الضوء. والتدرج صار يبقى داخل شكل الطبقة بدل ما يغطي الكومب كله.
+- **خريطة التدرج:** على نص بلون واحد تمد الألوان على عرضه (خيار «التلوين حسب» و«اتجاه التدرج»).
+- **دوران الألوان:** النص الأبيض أو الرمادي يتلوّن أولًا باللون الأساسي عشان يكون فيه لون يدور.
+- **إبراز لون واحد والبوستر:** تنبيه إذا الطبقة بلون واحد، والمعاينة على صورة.
+- **حبيبات الفيلم وVHS وشاشة CRT:** إذا حددت طبقة، التأثير يبقى عليها بس.
+- **بناء الشبكة:** انحل خطأ التعبير. ومفاتيح الشبكة والكاروسيل اليدوية تلقى الشبكة حتى لو ما حددت الـ Null.
+- **التمرير (Hover):** وضع جديد «تلقائي بالوقت» يدخل ويثبت ويطلع بنفسه بدون مؤشر.
+- **الكتابة:** اللوحة ما تكلم أفتر إفكتس وأنت تكتب في الكومب، وما تكتب فوق اللي تكتبه في حقول اللوحة.
+- **استوديو المنحنيات:** الجراف أصغر ويبان كامل.
+- **الرندر السريع:** يفتح نافذة Render Queue، ومنها توقف الرندر أو توقفه مؤقتًا.
+- **مؤشر الوقت والطبقات المقصوصة:** كل أداة انجربت على طبقات تبدأ في نص التايملاين، مزحوحة أو مقصوصة، ومؤشر الوقت في أماكن مختلفة. وأداة التشتيت صارت تعطي نفس التوزيع لنفس البذرة.
+
 ## الجديد في 2.0
 
 من 35 أداة إلى **195 أداة**، والأقسام صارت مجموعات وأقسام فرعية (60 قسم) مع بحث شامل.
@@ -39,7 +57,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.0.zip`](dist/SaaSFlow-2.0.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.1.zip`](dist/SaaSFlow-2.0.1.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -195,6 +213,24 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.0.1
+
+Fixes from real use on text layers:
+
+- **Effects on text and shape layers:** Light Rays, Shine, Bulge, Twirl, Mirror, Fisheye, Polar Warp and Ripple now sit on the text instead of being measured from the comp's corner.
+- **Reflection, Water Reflection, Cast Shadow, Long Shadow, Outline and Liquid Glass:** the copy now sits exactly over the layer (it showed up at the comp's corner), and Outline shows.
+- **"dimension" errors** are gone from Pro Gradient, Chrome, Gradient Map, Color Grade and Light Rays, and gradients stay inside the layer's shape instead of filling the comp.
+- **Gradient Map:** on one-colour text the colours run across it (Map By and Angle).
+- **Hue Cycle:** white or grey text is first tinted with a base colour, so there is a hue to turn.
+- **Color Pop and Posterize:** a warning on one-colour layers, and a preview on a picture.
+- **Film Grain, VHS and CRT:** with a layer selected, the look stays on that layer.
+- **Grid Builder:** the expression error is fixed; manual grid and carousel keys find the rig even when the Null is not selected.
+- **Hover:** a new Timed mode moves in, holds and moves out by itself, with no cursor.
+- **Typing:** the panel stays quiet while you type in the comp and never writes over what you type in its fields.
+- **Curve Studio:** a smaller graph that fits the panel.
+- **Quick Render:** opens the Render Queue, where Stop and Pause work.
+- **Playhead and trimmed layers:** every tool is tested on layers that start mid-timeline, slid or trimmed, with the playhead in different places. Scatter now gives the same layout for the same seed.
+
 ### What's new in 2.0
 
 From 35 tools to **195**. The categories are now groups with sections (60 of them), plus search across everything.
@@ -216,7 +252,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.0.zip`](dist/SaaSFlow-2.0.0.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.1.zip`](dist/SaaSFlow-2.0.1.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 
