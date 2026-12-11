@@ -351,6 +351,45 @@ export function register(h) {
     after: ({ s, c }) => {
       const D = mirrorOf(c, s.en, 'outline');
       check(D && near(fxOf(D, 'Outline - Grow FX').property('ADBE Minimax-0002')._post(0), 8), 'grown by the width');
+      check(D && fxOf(D, 'Outline - Grow FX').property('ADBE Minimax-0003')._post(0) === 2, 'grows the alpha (Channel: Alpha and Color)');
+    }
+  });
+  // every mirror copy sits exactly over its layer: a moved, scaled, rotated text layer that starts mid-timeline,
+  // with the playhead far from the comp start (a copy parented with compensation landed in the comp's corner)
+  test('mirror copies sit over a moved, scaled, rotated, trimmed text layer', () => {
+    const SAME = { longShadow: 'longShadow', outline: 'outline', liquidGlass: 'liquidGlass' };
+    const FLIP = { reflection: 'reflect', waterReflect: 'waterReflect', castShadow: 'castShadow' };
+    for (const id of Object.keys(SAME).concat(Object.keys(FLIP))) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, L = s.en, tg = L.property('ADBE Transform Group');
+      tg.property('ADBE Position').setValue([700, 520]);
+      tg.property('ADBE Scale').setValue([80, 80]);
+      tg.property('ADBE Rotate Z').setValue(12);
+      L.startTime = 3; L.inPoint = 4; L.outPoint = 8;
+      c.time = 6;
+      c.select([L]);
+      const params = FLIP[id] ? { gap: 0, stretch: 100 } : {};
+      if (id === 'castShadow') { params.angle = 0; params.length = 100; }
+      const r = call('apply', id, asciiJSON(params));
+      if (!check(r.ok, () => id + ' apply ' + JSON.stringify(r))) { continue; }
+      const tag = SAME[id] || FLIP[id];
+      const D = c._layers.find((H) => H.comment === 'saasflow:' + tag && H.parent === L);
+      if (!check(D, id + ': a copy parented to the layer')) { continue; }
+      const R = L.sourceRectAtTime(6), y = R.top + R.height;
+      const pts = SAME[id] ? [[R.left, R.top], [R.left + R.width, y], [R.left + R.width / 2, R.top + R.height / 2]] : [[R.left, y], [R.left + R.width, y]];
+      for (const t of [4.5, 6]) {
+        for (const p of pts) {
+          const a = ae.toComp(L, p, t), b = ae.toComp(D, p, t);
+          check(near(a.slice(0, 2), b.slice(0, 2), 0.6), () => id + ' at ' + t + ' s: ' + r2(p) + ' lands on ' + r2(b) + ', the layer shows it at ' + r2(a));
+        }
+      }
+      if (FLIP[id]) {
+        // the copy is flipped below: the top of the text lands under the bottom edge
+        const a = ae.toComp(L, [R.left, R.top], 6), b = ae.toComp(D, [R.left, R.top], 6), e = ae.toComp(L, [R.left, y], 6);
+        const e1 = ae.toComp(L, [R.left, y + 1], 6), down = [e1[0] - e[0], e1[1] - e[1]];
+        check((b[0] - e[0]) * down[0] + (b[1] - e[1]) * down[1] > 10 && (a[0] - e[0]) * down[0] + (a[1] - e[1]) * down[1] < -10,
+          () => id + ': flipped below the text ' + r2([a, e, b]));
+      }
     }
   });
   toolTest('dashedBorder', {
@@ -545,6 +584,31 @@ export function register(h) {
       check(near(at(s.img, 'Gradient Map - Mix FX', 'CC Composite-0001', 0), 40), 'the layer shows through at 40 %');
     },
     afterUpdate: ({ s }) => { check(!near(tones(s.img, 'Gradient Map - ', 0)[0], tones(s.img, 'Gradient Map - ', 0.4)[0], 0.01), 'the palette cycles'); }
+  });
+  toolTest('gradientMap', {
+    label: 'one-colour text: the colours across it', sel: (s) => [s.en], params: { stops: '3' }, update: { mapBy: 'tone' }, animated: false,
+    after: ({ s, ae }) => {
+      const L = s.en, r = L.sourceRectAtTime(0, false), a = at(L, 'Gradient Map - Across FX', 'ADBE Ramp-0001', 0), b = at(L, 'Gradient Map - Across FX', 'ADBE Ramp-0003', 0);
+      check(near(at(L, 'Gradient Map - Across FX', 'ADBE Ramp-0007', 0), 0), 'the ramp is on for text');
+      // text effects run in comp space: the ramp runs from the left edge to the right edge of the text in the comp
+      const l = ae.toComp(L, [r.left, r.top + r.height / 2], 0), rr = ae.toComp(L, [r.left + r.width, r.top + r.height / 2], 0);
+      check(near(a, l.slice(0, 2), 0.01) && near(b, rr.slice(0, 2), 0.01), () => `left to right ${r2(a)} ${r2(b)} / ${r2(l)} ${r2(rr)}`);
+      const M = fxOf(L, 'Gradient Map - Shape FX');
+      check(M && M.property(1)._ref === L, 'cut back to the text');
+    },
+    afterUpdate: ({ s }) => { check(near(at(s.en, 'Gradient Map - Across FX', 'ADBE Ramp-0007', 0), 100), 'brightness: the ramp is off'); }
+  });
+  test('gradient map on footage maps its brightness; hue cycle tints only one-colour layers', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c;
+    c.select([s.img]);
+    check(call('apply', 'gradientMap', '{}').ok && near(at(s.img, 'Gradient Map - Across FX', 'ADBE Ramp-0007', 0), 100), 'footage: by brightness');
+    c.select([s.img, s.en]);
+    check(call('apply', 'hueCycle', '{}').ok, 'hue cycle');
+    check(near(at(s.img, 'Hue Cycle - Colorize FX', 'ADBE Tint-0003', 0), 0) && near(at(s.en, 'Hue Cycle - Colorize FX', 'ADBE Tint-0003', 0), 100), 'tint on the text only');
+    check(near(at(s.en, 'Hue Cycle - Colorize FX', 'ADBE Tint-0002', 0), rgb('#ef4444'), 0.002), 'white maps to the base colour');
+    c.select([s.img]);
+    check(call('update', 'hueCycle', asciiJSON({ colorize: 'on' })).ok && near(at(s.img, 'Hue Cycle - Colorize FX', 'ADBE Tint-0003', 0), 100), 'on: footage too');
   });
   creatorTest('colorGrade', {
     params: { look: 'tealOrange', strength: 50, temperature: 40, fade: 30 }, update: { look: 'noir' }, animated: false,

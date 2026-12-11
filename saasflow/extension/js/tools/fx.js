@@ -66,10 +66,13 @@
       icon: '<rect x="3" y="4" width="18" height="6" rx="2"/><path d="M5 14h14M5 18h14" opacity=".45"/><path d="M8 10v4M12 10v8M16 10v4" opacity=".7"/>',
       name: ['Gradient Map', 'خريطة التدرج'],
       kw: ['gradient map duotone tritone color mapping tones palette', 'خريطة تدرج دوتون الوان درجات لوحة'],
-      desc: ['Repaints the layer’s darks, mids and lights with 2 to 5 colours: duotones, neon looks, brand colours. The palette can shift and cycle.', 'يعيد تلوين الظلال والدرجات المتوسطة والإضاءات بـ ٢ إلى ٥ ألوان: دوتون ونيون وألوان الهوية. يمكن إزاحة الألوان وتدويرها.'],
+      desc: ['Repaints the layer’s darks, mids and lights with 2 to 5 colours: duotones, neon looks, brand colours. On one-colour text and shapes (Auto) the colours run across the layer at the angle you set. The palette can shift and cycle.',
+        'يعيد تلوين الظلال والدرجات المتوسطة والإضاءات بـ ٢ إلى ٥ ألوان: دوتون ونيون وألوان الهوية. على النصوص والأشكال ذات اللون الواحد (تلقائي) تمتد الألوان عبر الطبقة بالزاوية التي تختارها. يمكن إزاحة الألوان وتدويرها.'],
       c: {
         stops: { ar: 'عدد الألوان', ui: 'chips', items: ['٢', '٣', '٤', '٥'] },
         color1: 'لون الظلال', color2: 'اللون ٢', color3: { ar: 'اللون ٣', vis: stopsVis(3) }, color4: { ar: 'اللون ٤', vis: stopsVis(4) }, color5: { ar: 'اللون ٥', vis: stopsVis(5) },
+        mapBy: { ar: 'التلوين حسب', ui: 'chips', items: ['تلقائي', 'السطوع', 'عبر الطبقة'] },
+        angle: { ar: 'اتجاه التدرج', vis: function (p) { return p.mapBy !== 'tone'; } },
         reverse: 'عكس الألوان', shift: 'إزاحة الألوان', cycle: { ar: 'سرعة الدوران', group: 'anim' },
         contrast: { ar: 'التباين', group: 'look' }, brightness: { ar: 'السطوع', group: 'look' }, mix: { ar: 'قوة التأثير', group: 'look' }
       }
@@ -93,10 +96,13 @@
       icon: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 8 8" stroke-width="3" opacity=".5"/><path d="M17.5 4.5l2.5.6-.6 2.5"/>',
       name: ['Hue Cycle', 'دوران الألوان'],
       kw: ['hue cycle rainbow color shift loop swing steps', 'دوران الالوان قوس قزح تغيير لون'],
-      desc: ['Colours travel round the colour wheel: continuously, swinging back and forth, or in steps.', 'الألوان تدور على عجلة الألوان: بشكل مستمر، أو تتأرجح ذهابًا وإيابًا، أو على خطوات.'],
+      desc: ['Colours travel round the colour wheel: continuously, swinging back and forth, or in steps. White, grey or black text has no hue to turn, so it is first tinted with the base colour (Auto).',
+        'الألوان تدور على عجلة الألوان: بشكل مستمر، أو تتأرجح ذهابًا وإيابًا، أو على خطوات. النص الأبيض أو الرمادي أو الأسود ليس له لون يدور، فيُلوَّن أولًا باللون الأساسي (تلقائي).'],
       c: {
         mode: { ar: 'النوع', ui: 'chips', items: ['مستمر', 'تأرجح', 'خطوات'] }, speed: 'السرعة',
         range: { ar: 'مدى التأرجح', vis: function (p) { return p.mode === 'swing'; } }, steps: { ar: 'عدد الخطوات', vis: function (p) { return p.mode === 'steps'; } },
+        colorize: { ar: 'تلوين الطبقة', ui: 'chips', items: ['تلقائي', 'تشغيل', 'إيقاف'], group: 'look' },
+        base: { ar: 'اللون الأساسي', group: 'look', vis: function (p) { return p.colorize !== 'off'; } },
         offset: { ar: 'إزاحة اللون', group: 'look' }, saturation: { ar: 'التشبع', group: 'look' }, lightness: { ar: 'الإضاءة', group: 'look' }, start: 'وقت البداية'
       }
     },

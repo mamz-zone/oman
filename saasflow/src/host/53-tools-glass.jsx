@@ -187,6 +187,8 @@
         wire(tn, [[TN.tones, TN_PENTONE], [TN.sh, pal + 'sfP[0];'], [TN.dk, pal + 'sfP[1];'], [TN.mid, pal + 'sfP[2];'],
             [TN.br, pal + 'sfP[3];'], [TN.hi, pal + 'sfP[4];']]);
         wirePct(tn, TN.blend, onX(d) + ' ? 0 : 100');
+        // the ramp fills the whole layer buffer (the whole comp for text and shapes): back to the layer's shape
+        selfMatte(L, d, 'Shape FX');
         var bv = rigFx(L, d, 'ADBE Bevel Alpha', 'Bevel FX');
         wire(bv, [[['ADBE Bevel Alpha-0001', 1], onX(d) + ' ? Math.max(' + K('Bevel') + ', 0) : 0;'], [['ADBE Bevel Alpha-0002', 2], K('Light Angle') + ';']]);
         wirePct(bv, ['ADBE Bevel Alpha-0004', 4], onX(d) + ' ? clamp(' + K('Bevel Light') + ', 0, 100) : 0');

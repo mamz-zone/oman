@@ -340,12 +340,39 @@
                 try { rqSolo(me, function () { rq.queueInAME(true); }); } catch (e4) { return fail('ameFailed', String(e4)); }
                 return ok(1, { msgKey: 'export.ame', name: fileName(shown), path: shown.fsName });
             }
+            // render from a task After Effects runs once this call returns: the panel is free, and the Render Queue
+            // panel (shown) has its own Stop and Pause buttons for the whole render
+            var tag = 'saasflow:render ' + (new Date().getTime());
+            try { it.comment = tag; } catch (eC) {}
+            try { rq.showWindow(true); } catch (eW) {}
+            var later = false;
+            try {
+                if (app.scheduleTask) {
+                    app.scheduleTask('SaaSFlow.rqRun(' + q(tag) + ', ' + q(p.reveal !== false ? out.dir.fsName : '') + ');', 30, false);
+                    later = true;
+                }
+            } catch (eS) { later = false; }
+            if (later) { return ok(1, { msgKey: 'export.rendering', name: fileName(shown), path: shown.fsName }); }
+            try { it.comment = ''; } catch (eC2) {}
             try { rqSolo(me, function () { rq.render(); }); } catch (e5) { return fail('renderFailed', String(e5)); }
             if (p.reveal !== false) { reveal(out.dir); }
             return ok(1, { msgKey: 'export.rendered', name: fileName(shown), path: shown.fsName });
         },
         remove: function () {}
     });
+    // the scheduled half of Quick Render: renders the item tagged `tag` alone, then shows the folder if it finished
+    function rqRun(tag, dir) {
+        var rq = app.project.renderQueue, me = 0, i;
+        for (i = 1; i <= rq.numItems; i++) { try { if (rq.item(i).comment === tag) { me = i; break; } } catch (e0) {} }
+        if (!me) { return js({ ok: false, code: 'renderFailed' }); }
+        var it = rq.item(me), err = '';
+        try { rqSolo(me, function () { rq.render(); }); } catch (e1) { err = String(e1); }
+        try { it.comment = ''; } catch (e2) {}
+        var done = false;
+        try { done = (it.status === RQItemStatus.DONE); } catch (e3) { done = false; }
+        if (done && dir) { reveal(new Folder(dir)); }
+        return js({ ok: done, code: done ? 'rendered' : (err ? 'renderFailed' : 'stopped'), msg: err });
+    }
 
     // ---------------- Save Frame: PNG snapshots of the playhead, every marker, or every few seconds ----------------
     function pad5(n) { var s = String(Math.max(0, Math.round(n))); while (s.length < 5) { s = '0' + s; } return s; }

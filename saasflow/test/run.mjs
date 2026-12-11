@@ -570,7 +570,15 @@ toolTest('hover', {
   }
 });
 toolTest('hover', {
-  label: 'manual, no cursor', sel: (s) => [s.cards[1]], params: {}, animated: false, update: { amount: 50 },
+  label: 'no cursor: hovers in and out by itself', sel: (s) => [s.cards[1]], params: {}, t1: 0.1, t2: 1.2,
+  after: ({ s }) => {
+    const sc = (t) => prop(s.cards[1], 'ADBE Scale')._post(t)[0];
+    check(fxOf(s.cards[1], 'Hover - Mode').property(1)._post(0) === 3, 'timed mode without a cursor');
+    check(near(sc(0.2), 100, 0.01) && near(sc(1.2), 140, 0.01) && near(sc(3), 100, 0.01), () => 'in at 0.5 s, held, out ' + r2([sc(0.2), sc(1.2), sc(3)]));
+  }
+});
+toolTest('hover', {
+  label: 'manual, no cursor', sel: (s) => [s.cards[1]], params: { mode: 'manual' }, animated: false, update: { amount: 50 },
   afterUpdate: ({ s }) => { check(near(prop(s.cards[1], 'ADBE Scale')._post(1), [120, 120], 0.5), () => 'manual amount 50 -> scale 120: ' + JSON.stringify(prop(s.cards[1], 'ADBE Scale')._post(1))); }
 });
 toolTest('smartZoom', {
@@ -1325,6 +1333,30 @@ test('effect points land on the layer (text, shape, footage)', () => {
             check(inside, () => `${id} on ${kind}: ${X._name} / ${e._name} / ${p._name} = ${r2(v)} shows at ${r2(q)}, layer box ${r2(box)}`);
           }
         }
+      }
+    }
+  }
+});
+
+// ---------------------------------------------------------------- generators stay inside the layer
+// Gradient Ramp and 4-Color Gradient paint their whole buffer (the whole comp on text and shape layers):
+// a rig that puts one on a layer cuts it back to the layer's own alpha (Set Matte from the layer itself).
+const FILLERS = ['ADBE Ramp', 'ADBE 4ColorGradient', 'ADBE Fractal Noise', 'ADBE Cell Pattern', 'ADBE Checkerboard', 'ADBE Grid'];
+test('generators on a layer are cut back to its shape', () => {
+  for (const id of LAYER_TOOLS) {
+    for (const kind of ['text', 'shape']) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, L = kind === 'text' ? s.en : s.cards[0];
+      c.select([L]);
+      const r = call('apply', id, id === 'wordRotator' ? asciiJSON({ words: 'Fast|Simple|Free' }) : '{}');
+      if (!r.ok) { continue; }
+      for (const X of c._layers.filter((x) => x === L || x._parentLayer === L)) {
+        const fx = X.property('ADBE Effect Parade')._kids;
+        fx.forEach((e, i) => {
+          if (!FILLERS.includes(e.matchName)) { return; }
+          const m = fx.slice(i + 1).find((f) => f.matchName === 'ADBE Set Matte3' && f.property(1)._ref === X);
+          check(!!m, () => `${id} on ${kind}: ${X._name} / ${e._name} paints the whole buffer and nothing cuts it back to the layer`);
+        });
       }
     }
   }

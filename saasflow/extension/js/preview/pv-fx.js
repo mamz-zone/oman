@@ -363,10 +363,20 @@
       var of = num(p.shift, 0) / 100 + env.t * cs, sl = [];
       for (var k = 0; k <= 4; k++) { sl.push(at(cols, (rv ? 1 - k / 4 : k / 4) + of, cs > 0)); }
       var lut = toner(sl), b = num(p.brightness, 0), c = num(p.contrast, 0), mx = clamp(num(p.mix, 100), 0, 100) / 100;
+      // one-colour text: the colours run across it at the angle (Map By: Auto on text)
+      var across = p.mapBy === 'across' || ((p.mapBy || 'auto') === 'auto' && env.target === 'text');
+      var an = num(p.angle, 90) * Math.PI / 180, ux = Math.sin(an), uy = -Math.cos(an);
       put(g, pixels(S, function (d) {
-        for (var i = 0; i < d.length; i += 4) {
+        var x0 = W, x1 = 0, y0 = H, y1 = 0, i, x, y;
+        if (across) {
+          for (i = 0; i < d.length; i += 4) { if (d[i + 3]) { x = (i / 4) % W; y = Math.floor(i / 4 / W); if (x < x0) { x0 = x; } if (x > x1) { x1 = x; } if (y < y0) { y0 = y; } if (y > y1) { y1 = y; } } }
+        }
+        var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hl = Math.max((Math.abs((x1 - x0) * ux) + Math.abs((y1 - y0) * uy)) / 2, 0.5);
+        for (i = 0; i < d.length; i += 4) {
           if (!d[i + 3]) { continue; }
-          var l = Math.round(bc(luma(d, i), b, c)) * 3;
+          var l;
+          if (across) { x = (i / 4) % W; y = Math.floor(i / 4 / W); l = Math.round(clamp(0.5 + ((x - cx) * ux + (y - cy) * uy) / (2 * hl), 0, 1) * 255) * 3; }
+          else { l = Math.round(bc(luma(d, i), b, c)) * 3; }
           d[i] += (lut[l] - d[i]) * mx; d[i + 1] += (lut[l + 1] - d[i + 1]) * mx; d[i + 2] += (lut[l + 2] - d[i + 2]) * mx;
         }
       }));
@@ -412,6 +422,14 @@
       else { h = tt * v; }
       h += num(p.offset, 0);
       var sat = 1 + clamp(num(p.saturation, 0), -100, 100) / 100, li = 1 + clamp(num(p.lightness, 0), -100, 100) / 100 * 0.6;
+      // white or one-colour text has no hue to turn: tinted with the base colour first (Colorize: Auto on text)
+      var cz = p.colorize === 'on' || ((p.colorize || 'auto') === 'auto' && env.target === 'text');
+      if (cz) {
+        var bc0 = V.hex2rgb(p.base || '#ef4444');
+        S = pixels(S, function (d) {
+          for (var i = 0; i < d.length; i += 4) { if (!d[i + 3]) { continue; } var l = luma(d, i) / 255; d[i] = bc0[0] * l; d[i + 1] = bc0[1] * l; d[i + 2] = bc0[2] * l; }
+        });
+      }
       put(g, S, { filter: 'hue-rotate(' + h.toFixed(1) + 'deg) saturate(' + sat.toFixed(2) + ') brightness(' + li.toFixed(2) + ')' });
     }
   };
@@ -427,9 +445,11 @@
     return HS;
   }
   P.colorPop = {
+    hint: ['Previewed on a picture: for images and video', 'المعاينة على صورة: للصور والفيديو'],
     dur: function (p) { return p.animate && p.animate !== 'none' ? Math.max(num(p.duration, 1), 0.05) + 1.5 + Math.min(Math.max(num(p.start, 0), 0), 2) : 3; },
     draw: function (g, env) {
-      var p = env.p, S = colorSource(env), kc = V.hex2rgb(p.keep || '#ef4444'), kh = hueOf(kc[0], kc[1], kc[2]).slice();
+      // a one-colour text has no colours to keep or drain: shown on the picture
+      var p = env.p, S = colorSource(env, { scene: true }), kc = V.hex2rgb(p.keep || '#ef4444'), kh = hueOf(kc[0], kc[1], kc[2]).slice();
       var tol = clamp(num(p.tolerance, 22), 0, 100) / 100, soft = clamp(num(p.softness, 12), 0, 100) / 100, am = clamp(num(p.amount, 100), 0, 100) / 100;
       if (p.animate === 'in' || p.animate === 'out') {
         var u = clamp((env.t - 0.6 - Math.min(Math.max(num(p.start, 0), 0), 2)) / Math.max(num(p.duration, 1), 0.05), 0, 1);
@@ -471,10 +491,11 @@
   };
 
   P.posterize = {
+    hint: ['Previewed on a picture: for images and video', 'المعاينة على صورة: للصور والفيديو'],
     dur: function () { return 3; },
     draw: function (g, env) {
       var p = env.p, rate = Math.max(num(p.rate, 0), 0), tt = rate >= 1 ? Math.floor(env.t * rate) / rate : env.t;
-      var S = colorSource(env, { orb: tt }), n = clamp(Math.round(num(p.levels, 6)), 2, 32) - 1;
+      var S = colorSource(env, { orb: tt, scene: true }), n = clamp(Math.round(num(p.levels, 6)), 2, 32) - 1;
       var sat = 1 + clamp(num(p.saturation, 15), -100, 100) / 100, c = num(p.contrast, 10);
       put(g, pixels(S, function (d) {
         for (var i = 0; i < d.length; i += 4) {

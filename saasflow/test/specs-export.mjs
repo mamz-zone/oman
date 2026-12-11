@@ -84,25 +84,31 @@ export function registerExport(h) {
 
   // ---------------------------------------------------------------- Quick Render
   test('quick render: renders only its own item, with the right file for each format', () => {
-    const { ae, call } = boot();
+    const { ae, call, SF } = boot();
     const s = scene(ae), c = s.c, rq = ae.app.project.renderQueue;
+    // the render runs from a task After Effects starts once the panel's call has returned
+    const runTasks = () => { const out = []; for (const t of ae.log.tasks.splice(0)) { out.push(new Function('SaaSFlow', 'return ' + t.code)(SF)); } return out; };
+    const go = (p) => { const r = call('apply', 'quickRender', p); runTasks(); return r; };
     const other = ae.app.project.items.addComp('Other', 100, 100, 1, 2, 30);
     const mine = rq.items.add(other);
     c.workAreaStart = 2; c.workAreaDuration = 3;
     let r = call('apply', 'quickRender', '{}');
     let run = ae.log.renderRuns;
-    check(r.ok && r.msgKey === 'export.rendered' && run.length === 1, () => 'one render ' + JSON.stringify(run));
+    check(r.ok && r.msgKey === 'export.rendering' && run.length === 0 && ae.log.tasks.length === 1 && ae.log.rqWindow === true,
+      () => 'the panel gets its answer first, the Render Queue (with Stop) is shown ' + JSON.stringify(r));
+    const done = runTasks();
+    check(JSON.parse(done[0]).ok && run.length === 1, () => 'one render ' + JSON.stringify(run) + ' ' + done[0]);
     check(run[0].comp === 'Main' && run[0].path === '/docs/SaaSFlow/Renders/Main.mp4' && /^H\.264/.test(run[0].template) && run[0].rs === 'Best Settings', () => JSON.stringify(run[0]));
     check(run[0].start === 2 && run[0].dur === 3, 'the work area');
     check(mine.status === ae.globals.RQItemStatus.QUEUED, 'the other queued item is queued again');
     check(ae.log.reveal === '/docs/SaaSFlow/Renders', 'folder shown');
-    r = call('apply', 'quickRender', asciiJSON({ range: 'comp', quality: 'draft' }));
+    r = go(asciiJSON({ range: 'comp', quality: 'draft' }));
     run = ae.log.renderRuns;
     check(r.ok && run.length === 2 && run[1].path === '/docs/SaaSFlow/Renders/Main 2.mp4' && run[1].start === 0 && run[1].dur === 10 && run[1].rs === 'Draft Settings', () => 'second file beside the first ' + JSON.stringify(run[1]));
-    r = call('apply', 'quickRender', asciiJSON({ format: 'png' }));
+    r = go(asciiJSON({ format: 'png' }));
     run = ae.log.renderRuns;
     check(r.ok && run[2].path === '/docs/SaaSFlow/Renders/Main/Main_[#####].png' && r.path === '/docs/SaaSFlow/Renders/Main', () => 'a sequence in its own folder ' + JSON.stringify(run[2]));
-    r = call('apply', 'quickRender', asciiJSON({ format: 'audio' }));
+    r = go(asciiJSON({ format: 'audio' }));
     check(r.ok && ae.log.renderRuns[3].path === '/docs/SaaSFlow/Renders/Main.wav', () => 'audio ' + JSON.stringify(ae.log.renderRuns[3]));
     r = call('apply', 'quickRender', asciiJSON({ format: 'alpha', go: 'queue' }));
     const last = rq.item(rq.numItems);
@@ -114,8 +120,18 @@ export function registerExport(h) {
     r = call('apply', 'quickRender', asciiJSON({ go: 'ame' }));
     check(!r.ok && r.code === 'ameFailed', 'no Media Encoder');
     ae.app.project.file = new ae.globals.File('/work/Promo.aep');
-    r = call('apply', 'quickRender', asciiJSON({ reveal: false }));
+    r = go(asciiJSON({ reveal: false }));
     check(r.ok && r.path === '/work/Renders/Main.mp4', () => 'next to the saved project ' + r.path);
+    // stopped in the Render Queue: no folder shown, the panel's answer says so
+    ae.log.reveal = null; ae.prefs.stopRender = true;
+    call('apply', 'quickRender', '{}');
+    const st = JSON.parse(runTasks()[0]);
+    check(!st.ok && st.code === 'stopped' && ae.log.reveal === null, () => 'stopped: ' + JSON.stringify(st));
+    ae.prefs.stopRender = false;
+    // an After Effects without scheduled tasks renders right away
+    ae.app.scheduleTask = undefined;
+    r = call('apply', 'quickRender', '{}');
+    check(r.ok && r.msgKey === 'export.rendered' && ae.log.tasks.length === 0, () => 'renders in the call ' + JSON.stringify(r));
   });
 
   // ---------------------------------------------------------------- Save Frame

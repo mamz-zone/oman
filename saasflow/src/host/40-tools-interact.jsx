@@ -222,6 +222,8 @@
             '}',
             'function sfTip(t) { var q = sfCur.toComp(sfCur.transform.anchorPoint.valueAtTime(t), t); return [q[0], q[1]]; }',
             'var sfW = 0, sfDx = 0, sfDy = -1, sfSide = 1;',
+            'var sfTa = time - (inPoint + ' + fx('Hover - Hover At') + '), sfEt = Math.max(' + fx('Hover - Ease Time') + ', 0.01), sfHo = Math.max(' + fx('Hover - Hold') + ', 0);',
+            'var sfQ = clamp(sfTa / sfEt, 0, 1) - clamp((sfTa - sfEt - sfHo) / sfEt, 0, 1);',
             'if (sfCur != null) {',
             '  var sfAcc = 0, sfS = 6;',
             '  for (var i = 0; i < sfS; i++) {',
@@ -233,6 +235,8 @@
             '  var a0 = sfTip(time), b0 = sfCtr(time), dl = Math.max(length(a0, b0), 0.001);',
             '  sfDx = (a0[0] - b0[0]) / dl; sfDy = (a0[1] - b0[1]) / dl;',
             '  sfSide = clamp((a0[0] - b0[0]) / (sfRad * 0.5), -1, 1);',
+            '} else if (sfMode == 3) {',
+            '  sfW = sfQ * sfQ * (3 - 2 * sfQ);',
             '} else {',
             '  sfW = clamp(' + fx('Hover - Amount') + ' / 100, 0, 1);',
             '}',
@@ -271,7 +275,7 @@
     T({
         id: 'hover', title: 'Hover', prefix: 'Hover - ', motion: true,
         controls: [
-            ['mode', 'dd', 'Mode', { items: ['Cursor', 'Manual'], values: ['cursor', 'manual'] }, 'cursor'],
+            ['mode', 'dd', 'Mode', { items: ['Cursor', 'Manual', 'Timed'], values: ['cursor', 'manual', 'timed'] }, 'cursor'],
             ['animScale', 'cb', 'Animate Scale', null, true],
             ['animRotation', 'cb', 'Animate Rotation', null, false],
             ['animPosition', 'cb', 'Animate Position', null, false],
@@ -282,6 +286,10 @@
             ['distance', 'sl', 'Distance', null, 30],
             ['smooth', 'sl', 'Smooth', null, 0.15],
             ['amount', 'sl', 'Amount', null, 0],
+            // timed: hover in at 'Hover At' (seconds after the layer starts), stay for 'Hold', then out
+            ['at', 'sl', 'Hover At', null, 0.5],
+            ['hold', 'sl', 'Hold', null, 1],
+            ['easeTime', 'sl', 'Ease Time', null, 0.35],
             ['cursorLayer', 'ly', 'Cursor Layer', null, 0]
         ],
         apply: function (ctx, p) {
@@ -294,7 +302,9 @@
             }
             if (!Ls.length) { return fail('noSel'); }
             if (!cur) { cur = findCursor(c); }
-            var mode = cur ? (p.mode || 'cursor') : 'manual';
+            // no cursor in the comp: hover in and out on its own (timed), unless set by hand
+            var mode = p.mode || 'cursor';
+            if (!cur && mode === 'cursor') { mode = 'timed'; }
             for (var k = 0; k < Ls.length; k++) {
                 var L = Ls[k];
                 this.remove(L, ctx);

@@ -322,6 +322,7 @@
         read: apiRead,
         remove: apiRemove,
         query: apiQuery,
+        rqRun: rqRun,
         defs: apiDefs
     };
 })();

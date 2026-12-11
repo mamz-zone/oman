@@ -319,7 +319,7 @@ export function createAE(opts = {}) {
   const log = { exprSet: [], undo: 0, maxUndoDepth: 0, guessedMN: [] };
   const strict = { fx: false };
   // createAtCTI: new layers start at the playhead; noAME: Media Encoder is missing; frameAsync: saveFrameToPng writes nothing
-  const prefs = { createAtCTI: false, noAME: false, frameAsync: false };
+  const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false };
   let nextId = 1;
   const evalStack = [];
 
@@ -1481,7 +1481,7 @@ export function createAE(opts = {}) {
   }
 
   // ---------------------------------------------------------------------------
-  log.commands = []; log.egp = []; log.mogrt = []; log.imports = []; log.renders = []; log.ampRuns = []; log.frames = []; log.renderRuns = []; log.ame = [];
+  log.commands = []; log.egp = []; log.mogrt = []; log.imports = []; log.renders = []; log.ampRuns = []; log.frames = []; log.renderRuns = []; log.ame = []; log.tasks = [];
   // a tiny file system for File / Folder
   const fsys = { files: new Map(), dirs: new Set(['/', '/docs', '/tmp']) };
   function File(p) {
@@ -1595,6 +1595,7 @@ export function createAE(opts = {}) {
             get render() { return status === RQItemStatus.QUEUED; },
             set render(v) { if (status === RQItemStatus.DONE) { throw new Error('render: the item is done'); } status = v ? RQItemStatus.QUEUED : RQItemStatus.UNQUEUED; },
             _done() { status = RQItemStatus.DONE; },
+            _stop() { status = RQItemStatus.USER_STOPPED; },
             remove() { items.splice(items.indexOf(it), 1); } };
           items.push(it);
           log.renders.push(it);
@@ -1607,12 +1608,15 @@ export function createAE(opts = {}) {
         log.rendered = true;
         for (const it of items.slice()) {
           if (it.status !== RQItemStatus.QUEUED) { continue; }
+          // the user pressed Stop in the Render Queue panel
+          if (prefs.stopRender) { it._stop(); continue; }
           const f = it.outputModule(1).file;
           log.renderRuns.push({ comp: it.comp.name, path: f.fsName, start: it.timeSpanStart, dur: it.timeSpanDuration, template: it.outputModule(1).template, rs: it.template, settings: Object.assign({}, it.settings) });
           fsys.files.set(f.fsName.replace('[#####]', '00000'), { size: 1 });
           it._done();
         }
       },
+      showWindow(v) { log.rqWindow = !!v; },
       queueInAME(go) {
         if (prefs.noAME) { throw new Error('Adobe Media Encoder is not installed'); }
         log.ame.push({ go: !!go, comps: items.filter((it) => it.status === RQItemStatus.QUEUED).map((it) => it.comp.name) });
@@ -1629,6 +1633,8 @@ export function createAE(opts = {}) {
       renderQueue: makeRQ() },
     beginUndoGroup() { log.undo++; log.maxUndoDepth = Math.max(log.maxUndoDepth, log.undo); },
     endUndoGroup() { log.undo--; },
+    // runs later, once the calling script has returned (the tests run log.tasks themselves)
+    scheduleTask(code, delay, repeat) { log.tasks.push({ code: String(code), delay, repeat: !!repeat }); return log.tasks.length; },
     findMenuCommandId(name) { return MENU[name] || 0; },
     executeCommand(id) {
       const name = Object.keys(MENU).find((k) => MENU[k] === id);

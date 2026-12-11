@@ -492,7 +492,8 @@
       kw: ['hover proximity magnetic scale tilt mouse over', 'تمرير اقتراب مغناطيسي تكبير ميل'],
       desc: ['Layers grow, tilt or move when the cursor gets close.', 'تكبر الطبقات أو تميل أو تتحرك عند اقتراب المؤشر.'],
       c: {
-        mode: { ar: 'التحكم', items: ['المؤشر', 'يدوي'] },
+        mode: { ar: 'التحكم', items: ['المؤشر', 'يدوي', 'تلقائي بالوقت'],
+          hint: ['With no SaaSFlow cursor in the comp, Timed hovers in and out by itself.', 'إذا لم يوجد مؤشر SaaSFlow في الكومب، فإن «تلقائي بالوقت» يُظهر التمرير ويخفيه تلقائيًا.'] },
         animScale: { ar: 'تحريك الحجم' },
         animRotation: { ar: 'تحريك الدوران' },
         animPosition: { ar: 'تحريك الموضع' },
@@ -502,7 +503,10 @@
         angle: S('زاوية الميل', -45, 45, 0.5, '°', { vis: function (p) { return !!p.animRotation; } }),
         distance: S('المسافة', 0, 200, 1, 'px', { vis: function (p) { return !!p.animPosition; } }),
         smooth: S('النعومة', 0, 1, 0.01, 's'),
-        amount: S('المقدار', 0, 100, 1, '%', { vis: function (p) { return p.mode === 'manual'; } })
+        amount: S('المقدار', 0, 100, 1, '%', { vis: function (p) { return p.mode === 'manual'; } }),
+        at: S('يبدأ بعد', 0, 10, 0.05, 's', { vis: function (p) { return p.mode === 'timed'; } }),
+        hold: S('مدة البقاء', 0, 10, 0.05, 's', { vis: function (p) { return p.mode === 'timed'; } }),
+        easeTime: S('مدة الانتقال', 0.05, 3, 0.05, 's', { vis: function (p) { return p.mode === 'timed'; } })
       }
     },
     smartZoom: {

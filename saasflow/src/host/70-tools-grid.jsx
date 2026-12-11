@@ -172,12 +172,13 @@
             'var sfW = clamp(1 - Math.sqrt(sfDr * sfDr + sfDc * sfDc), 0, 1);',
             // build in / out: staggered by the build order
             'var sfBs = ' + R('Build') + ', sfBo = ' + R('Build Order') + ', sfBa = 1;',
+            // build order rank of this cell (sfRk) and the last rank (sfMr); plain ifs, every var at the top
+            'var sfRk = sfI, sfMr = sfN - 1, sfHc = (sfCu - 1) / 2, sfHr = (sfRo - 1) / 2, sfGu = sfMe[3] - sfHc, sfGv = sfMe[2] - sfHr;',
+            'if (sfBo == 2) { sfRk = sfN - 1 - sfI; }',
+            'if (sfBo == 3) { sfRk = Math.sqrt(sfGu * sfGu + sfGv * sfGv); sfMr = Math.sqrt(sfHc * sfHc + sfHr * sfHr); }',
+            'if (sfBo == 4) { sfRk = sfMe[2] + sfMe[3]; sfMr = sfRo + sfCu - 2; }',
+            'if (sfBo == 5) { sfRk = sfHash(sfI + 7.31) * (sfN - 1); }',
             'if (sfBs > 1) {',
-            '  var sfRk = sfI, sfMr = sfN - 1;',
-            '  if (sfBo == 2) { sfRk = sfN - 1 - sfI; }',
-            '  else if (sfBo == 3) { var sfU = sfMe[3] - (sfCu - 1) / 2, sfV = sfMe[2] - (sfRo - 1) / 2; sfRk = Math.sqrt(sfU * sfU + sfV * sfV); sfMr = Math.sqrt(Math.pow((sfCu - 1) / 2, 2) + Math.pow((sfRo - 1) / 2, 2)); }',
-            '  else if (sfBo == 4) { sfRk = sfMe[2] + sfMe[3]; sfMr = sfRo + sfCu - 2; }',
-            '  else if (sfBo == 5) { sfRk = sfHash(sfI + 7.31) * (sfN - 1); }',
             '  var sfBd = Math.max(' + K('Build Duration') + ', 0.01), sfSg = Math.max(' + K('Stagger') + ', 0), sfBe = ' + R('Build Easing') + ';',
             '  sfBa = sfE(clamp((time - (sfC.inPoint + ' + K('Start') + ' + sfRk * sfSg)) / sfBd, 0, 1), sfBe);',
             '  if (' + K('Build Out') + ' != 0) {',
@@ -305,8 +306,20 @@
             if (hasHeader(S, def)) { N = S; }
             else { var m = memberController(S, def); if (m) { N = m; M = S; } }
         }
+        // nothing in the selection points to a rig: the comp's own one (the topmost when there are several)
+        if (!N) {
+            for (i = 1; i <= c.numLayers && !N; i++) { if (hasHeader(c.layer(i), def)) { N = c.layer(i); } }
+        }
         if (!N) { return fail(code); }
         var e = findFx(N, ctrl);
+        // the control by its last word, if it was renamed
+        if (!e) {
+            var g = fxGroup(N), tail = ctrl.substr(ctrl.lastIndexOf(' - ') + 3);
+            for (i = 1; g && i <= g.numProperties && !e; i++) {
+                var nm = String(g.property(i).name);
+                if (nm.length >= tail.length && nm.substr(nm.length - tail.length) === tail) { e = g.property(i); }
+            }
+        }
         if (!e) { return fail(code); }
         var P = e.property(1), n = membersOf(c, def, N).length, op = p.op || 'go';
         if (op === 'clear') {

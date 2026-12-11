@@ -143,8 +143,13 @@ export function registerGrid(h) {
     check(r.ok && r.value === 3 && F.numKeys === 5 && near(k.c.time, 2.8 + 0), () => 'next with no move: one hold key ' + JSON.stringify(r) + ' ' + k.c.time);
     r = k.call('apply', 'gridKey', asciiJSON({ op: 'clear' }));
     check(r.ok && F.numKeys === 0, 'clear');
+    // a layer outside the grid (or the null not picked up): the comp's grid
     k.c.select([k.s.en]);
-    check(k.call('apply', 'gridKey', '{}').code === 'needGrid', 'needs a grid');
+    r = k.call('apply', 'gridKey', asciiJSON({ op: 'next', move: 0, advance: false }));
+    check(r.ok && F.numKeys === 1, () => 'the comp\'s grid when the selection is not part of it ' + JSON.stringify(r));
+    const z = boot(), zs = scene(z.ae);
+    zs.c.select([zs.en]);
+    check(z.call('apply', 'gridKey', '{}').code === 'needGrid', 'needs a grid');
   });
   test('carousel keys: manual keyframes for the active item', () => {
     const k = rig('carousel', { motion: 'step', style: 'coverflow' }, 5);
@@ -156,8 +161,9 @@ export function registerGrid(h) {
     check(fxVal(k.N, 'Carousel - Motion') === 3, 'carousel switched to static, the keys drive it');
     evalAll(k.c, 'carousel keys');
     check(near(xy(P(k.cards[3], 2.5)), [960, 540], 0.5), () => 'item 4 in front ' + JSON.stringify(r2(P(k.cards[3], 2.5))));
-    k.c.select([k.s.en]);
-    check(k.call('apply', 'carouselKey', '{}').code === 'needCarousel', 'needs a carousel');
+    const z = boot(), zs = scene(z.ae);
+    zs.c.select([zs.en]);
+    check(z.call('apply', 'carouselKey', '{}').code === 'needCarousel', 'needs a carousel');
   });
 
   // ---------------------------------------------------------------- layouts

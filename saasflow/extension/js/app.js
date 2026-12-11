@@ -46,7 +46,7 @@
     tool: null, p: {},
     host: { comp: null, sel: [] }, conn: 'connecting',
     linked: false, link: { layer: '', count: 0, enabled: true },
-    selSig: null, interact: 0, deferRender: false
+    selSig: null, interact: 0, deferRender: false, edits: {}
   };
   function meta() { return TL.meta[S.tool] || {}; }
   function comp() { return S.host.comp || { w: 1920, h: 1080 }; }
@@ -184,7 +184,7 @@
     if (S.p.mbAmount === v) { return; }
     S.p.mbAmount = v;
     pushPreview();
-    if (S.p.mb) { if (Date.now() - S.interact > 1200) { renderControls(); } else { S.deferRender = true; } }
+    if (S.p.mb) { if (Date.now() - S.interact > 1200 && !typing()) { renderControls(); } else { S.deferRender = true; } }
   }
   var idleReads = 0, readSeq = 0;
   function readLink() {
@@ -198,18 +198,26 @@
         S.link = { layer: r.layer || '', count: r.count || 1, enabled: vals.enabled !== false };
         delete vals.enabled; delete vals.count;
         Object.keys(vals).forEach(function (k) {
-          if (!S.p.hasOwnProperty(k)) { return; }
+          if (!S.p.hasOwnProperty(k) || busy(k)) { return; }
           if (!same(S.p[k], vals[k])) { S.p[k] = vals[k]; changed = true; }
         });
         S.linked = true;
         if (!was || changed) {
-          if (Date.now() - S.interact > 1200) { renderControls(); } else { S.deferRender = true; }
+          if (Date.now() - S.interact > 1200 && !typing()) { renderControls(); } else { S.deferRender = true; }
         }
         pushPreview();
         renderFoot();
         renderStatus();
       } else { setLinked(false); }
     });
+  }
+  // a value the user changed in the last few seconds, or that is still on its way to After Effects, is not
+  // replaced by what After Effects reports: that answer can be older than the edit (letters typed meanwhile)
+  function busy(k) { return Date.now() - (S.edits[k] || 0) < 4000 || pend.hasOwnProperty(k) || inflight; }
+  // the cursor is in one of the tool's text or number fields: redrawing the controls would replace it mid-word
+  function typing() {
+    var a = document.activeElement;
+    return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.type !== 'range' && a.closest && a.closest('#controls'));
   }
   function setLinked(on) {
     if (S.linked === on) { return; }
@@ -719,6 +727,7 @@
     o = o || {};
     S.p[id] = v;
     S.interact = Date.now();
+    S.edits[id] = S.interact;
     if (id === 'mbAmount') { S.mbTouched = true; }
     pushPreview();
     var c = ctrlById(id);
@@ -1126,8 +1135,15 @@
     setView('home');
     renderStatus();
     poll();
-    setInterval(function () { if (!document.hidden) { poll(); } }, 700);
-    setInterval(function () { if (S.deferRender && Date.now() - S.interact > 1200) { renderControls(); } }, 400);
+    // talk to After Effects only while the panel is in use (focused, or the pointer on it): a script that runs
+    // while you type in the comp viewer can scramble the letters being typed. Coming back refreshes at once.
+    var lastPointer = 0;
+    function panelActive() { return !SF.host.inAE || document.hasFocus() || Date.now() - lastPointer < 2500; }
+    function wake() { var was = panelActive(); lastPointer = Date.now(); if (!was) { poll(); } }
+    ['mousemove', 'mouseover', 'mousedown', 'wheel'].forEach(function (ev) { document.addEventListener(ev, wake, { passive: true }); });
+    window.addEventListener('focus', function () { poll(); });
+    setInterval(function () { if (!document.hidden && panelActive()) { poll(); } }, 700);
+    setInterval(function () { if (S.deferRender && Date.now() - S.interact > 1200 && !typing()) { renderControls(); } }, 400);
     window.addEventListener('resize', renderMini);
     document.addEventListener('keydown', function (e) {
       var tag = (e.target && e.target.tagName) || '';

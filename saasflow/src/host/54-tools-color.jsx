@@ -98,6 +98,8 @@
             [['ADBE 4ColorGradient-0007', 7], GC + 'sfP(1, 1, 4);'], [['ADBE 4ColorGradient-0008', 8], CC + 'sfAt(0.5 + sfPh, true);']
         ]);
         wirePct(fc, ['ADBE 4ColorGradient-0011', 11], on + ' && ' + R('Shape') + ' == 4 ? 100 : 0');
+        // ramp and corners fill the whole layer buffer (the whole comp for text and shapes): back to the layer's shape
+        selfMatte(L, d, 'Shape FX');
         var hl = rigFx(L, d, 'ADBE Color Balance (HLS)', 'Hue FX');
         wire(hl, [[['ADBE Color Balance (HLS)-0001', 1], on + ' ? ' + K('Hue Shift') + ' + (time - inPoint) * ' + K('Hue Cycle') + ' : 0;'],
             [['ADBE Color Balance (HLS)-0003', 3], on + ' ? clamp(' + K('Saturation') + ', -100, 100) : 0;']]);
@@ -120,10 +122,23 @@
             ['cycle', 'sl', 'Cycle Speed', rg(0, 3, '/s', 0.05), 0],
             ['contrast', 'sl', 'Contrast', rg(-100, 100, ''), 0],
             ['brightness', 'sl', 'Brightness', rg(-100, 100, ''), 0],
-            ['mix', 'sl', 'Mix', rg(0, 100, '%'), 100]
+            ['mix', 'sl', 'Mix', rg(0, 100, '%'), 100],
+            // a one-colour layer (text, shapes) has one tone: Across lays the colours over its width instead
+            ['mapBy', 'dd', 'Map By', dd('Auto|Brightness|Across the Layer', 'auto|tone|across'), 'auto'],
+            ['angle', 'an', 'Angle', null, 90]
         ])
     }, function (L) {
         var d = TOOLS.gradientMap, K = kx(d), R = kr(d), on = onX(d);
+        // Across: a grey ramp over the layer (cut back to its shape) gives the map its tones
+        var ac = '(' + on + ' && (' + R('Map By') + ' == 3 || (' + R('Map By') + ' == 1 && ' + (isVectorLayer(L) ? 'true' : 'false') + ')))';
+        var G = [fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfA = ' + K('Angle') + ' * Math.PI / 180;',
+            'var sfUx = Math.sin(sfA), sfUy = -Math.cos(sfA), sfCx = sfR.left + sfR.width / 2, sfCy = sfR.top + sfR.height / 2;',
+            'var sfHl = Math.max((Math.abs(sfR.width * sfUx) + Math.abs(sfR.height * sfUy)) / 2, 0.5);'].join('\n') + '\n';
+        var rp = rigFx(L, d, 'ADBE Ramp', 'Across FX');
+        wire(rp, [[['ADBE Ramp-0001', 1], G + 'sfFx([sfCx - sfUx * sfHl, sfCy - sfUy * sfHl]);'], [['ADBE Ramp-0002', 2], [0, 0, 0, 1]],
+            [['ADBE Ramp-0003', 3], G + 'sfFx([sfCx + sfUx * sfHl, sfCy + sfUy * sfHl]);'], [['ADBE Ramp-0004', 4], [1, 1, 1, 1]], [['ADBE Ramp-0005', 5], 1]]);
+        wirePct(rp, ['ADBE Ramp-0007', 7], ac + ' ? 0 : 100');
+        selfMatte(L, d, 'Shape FX');
         var pre = rigFx(L, d, 'ADBE Brightness & Contrast 2', 'Tone FX');
         wire(pre, [[['ADBE Brightness & Contrast 2-0001', 1], on + ' ? ' + K('Brightness') + ' : 0;'],
             [['ADBE Brightness & Contrast 2-0002', 2], on + ' ? ' + K('Contrast') + ' : 0;']]);
@@ -213,10 +228,17 @@
             ['offset', 'an', 'Hue Offset', null, 0],
             ['saturation', 'sl', 'Saturation', rg(-100, 100, ''), 0],
             ['lightness', 'sl', 'Lightness', rg(-100, 100, ''), 0],
-            ['start', 'sl', 'Start', rg(0, 60, 's', 0.05), 0]
+            ['start', 'sl', 'Start', rg(0, 60, 's', 0.05), 0],
+            // white or one-colour layers (text, shapes) have no hue to turn: tint them with the base colour first
+            ['colorize', 'dd', 'Colorize', dd('Auto|On|Off', 'auto|on|off'), 'auto'],
+            ['base', 'co', 'Base Color', null, '#ef4444']
         ]
     }, function (L) {
         var d = TOOLS.hueCycle, K = kx(d), R = kr(d), on = onX(d);
+        var cz = '(' + on + ' && (' + R('Colorize') + ' == 2 || (' + R('Colorize') + ' == 1 && ' + (isVectorLayer(L) ? 'true' : 'false') + ')))';
+        var ti = rigFx(L, d, 'ADBE Tint', 'Colorize FX');
+        wire(ti, [[['ADBE Tint-0001', 1], [0, 0, 0, 1]], [['ADBE Tint-0002', 2], K('Base Color') + ';']]);
+        wirePct(ti, ['ADBE Tint-0003', 3], cz + ' ? 100 : 0');
         var h = ['var sfT = Math.max(time - inPoint - ' + K('Start') + ', 0), sfV = ' + K('Speed') + ', sfM = ' + R('Mode') + ', sfH = 0;',
             'if (sfM == 2) { sfH = ' + K('Swing Range') + ' * Math.sin(sfT * sfV / 360 * 2 * Math.PI); }',
             'else if (sfM == 3) { var sfSt = 360 / Math.max(Math.round(' + K('Steps') + '), 1); sfH = Math.floor(sfT * Math.abs(sfV) / sfSt) * sfSt * (sfV < 0 ? -1 : 1); }',
@@ -241,6 +263,7 @@
             ['start', 'sl', 'Start', rg(0, 60, 's', 0.05), 0]
         ]
     }, function (L) {
+        if (isVectorLayer(L)) { lastWarn.push('flatColor'); }
         var d = TOOLS.colorPop, K = kx(d), R = kr(d), on = onX(d);
         var lc = rigFx(L, d, 'ADBE Leave Color', 'Keep FX');
         var amt = [X_EASE, 'var sfU = clamp((time - inPoint - ' + K('Start') + ') / Math.max(' + K('Duration') + ', 0.01), 0, 1), sfAm = ' + R('Animate') + ';',

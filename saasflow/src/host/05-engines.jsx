@@ -22,6 +22,17 @@
     function rigFx(L, def, mn, name) {
         try { return addFx(L, mn, def.prefix + name); } catch (e) { lastWarn.push('fxMissing'); return null; }
     }
+    // a generator that fills its whole buffer (Gradient Ramp, 4-Color Gradient) cut back to the layer's own
+    // alpha: Set Matte taking the layer itself (the 1.x Gradient's way)
+    function selfMatte(L, def, name) {
+        var e = rigFx(L, def, 'ADBE Set Matte3', name);
+        if (!e) { return null; }
+        var ly = fxParam(e, ['ADBE Set Matte3-0001', 1], 'l');
+        try { if (ly) { ly.setValue(L.index); } } catch (e0) {}
+        var ch = fxParam(e, ['ADBE Set Matte3-0002', 2], 'n');
+        try { if (ch) { ch.setValue(4); } } catch (e1) {}
+        return e;
+    }
     // [[keys, value], ...] on effect e: a string is written as an expression, anything else as a value
     function wire(e, pairs) {
         if (!e) { return; }

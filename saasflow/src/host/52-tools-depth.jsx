@@ -207,8 +207,9 @@
         var d = TOOLS.outline, K = kx(d, 'parent.');
         setExpr(tr(D).property('ADBE Opacity'), '(' + liveCode('parent.') + ' && ' + onX(d, 'parent.') + ') ? parent.transform.opacity * clamp(' + K('Opacity') + ', 0, 100) / 100 : 0;');
         var pu = 'var sfP = 1 + ' + K('Pulse') + ' / 100 * Math.sin(2 * Math.PI * ' + K('Pulse Speed') + ' * (time - inPoint));';
+        // Minimax: Operation 2 = Maximum; Channel 2 = Alpha and Color (1 = Color grows no alpha, so no border)
         var m = rigFx(D, d, 'ADBE Minimax', 'Grow FX');
-        wire(m, [[['ADBE Minimax-0001', 1], 2], [['ADBE Minimax-0002', 2], pu + '\nMath.max(' + K('Width') + ' * sfP, 0);'], [['ADBE Minimax-0003', 3], 1],
+        wire(m, [[['ADBE Minimax-0001', 1], 2], [['ADBE Minimax-0002', 2], pu + '\nMath.max(' + K('Width') + ' * sfP, 0);'], [['ADBE Minimax-0003', 3], 2],
             [['ADBE Minimax-0004', 4], 1], [['ADBE Minimax-0005', 5], 1]]);
         var f = rigFx(D, d, 'ADBE Fill', 'Fill FX');
         wire(f, [[['ADBE Fill-0002', 3], K('Color') + ';']]);

@@ -77,6 +77,7 @@
             ['rate', 'sl', 'Stutter', rg(0, 30, 'fps', 1), 0]
         ]
     }, function (L) {
+        if (isVectorLayer(L)) { lastWarn.push('flatColor'); }
         var d = TOOLS.posterize, K = kx(d), on = onX(d);
         var bc = rigFx(L, d, 'ADBE Brightness & Contrast 2', 'Contrast FX');
         wire(bc, [[['ADBE Brightness & Contrast 2-0002', 2], on + ' ? ' + K('Contrast') + ' : 0;']]);
