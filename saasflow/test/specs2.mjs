@@ -22,6 +22,8 @@ export const TIMED2 = {
   polarWarp: { sel: (s) => [s.cards[1]], still: true }
 };
 // rigs that make their own layer; layers = how many layers one apply makes
+// looks that, with layers selected, make one rig per layer cut to it (track matte)
+export const MATTE_LOOKS = ['filmGrain', 'vhs', 'crt'];
 export const CREATORS2 = {
   bloom: 1, lensFlare: 1, camShake: 1, handheld: 1, earthquake: 1, impactShake: 1, shakeFlash: 1, shakeLens: 1, beatShake: 1,
   camRig: 2, orbitCam: 2, dollyZoom: 2, vignette: 1, letterbox: 1,
@@ -415,14 +417,14 @@ export function register(h) {
   toolTest('chrome', {
     sel: (s) => [s.en, s.cards[0]], params: { metal: 'gold', bevel: 8 }, update: { metal: 'custom', colorA: '#ffffff', colorB: '#000000' },
     after: ({ s }) => {
-      const L = s.en, hi = at(L, 'Chrome - Metal FX', 'CC Toner-0002', 1), mid = at(L, 'Chrome - Metal FX', 'CC Toner-0004', 1);
+      const L = s.en, hi = at(L, 'Chrome - Metal FX', 'Highlights', 1), mid = at(L, 'Chrome - Metal FX', 'Midtones', 1);
       check(near(hi, [1, 233 / 255, 163 / 255, 1], 0.01) && near(mid, [122 / 255, 74 / 255, 6 / 255, 1], 0.01), () => 'gold palette ' + r2(hi) + ' ' + r2(mid));
-      check(at(L, 'Chrome - Metal FX', 'CC Toner-0001', 1) === 3, 'five tones');
+      check(at(L, 'Chrome - Metal FX', 'Tones', 1) === 3, 'five tones');
       const a = at(L, 'Chrome - Shine FX', 'CC Light Sweep-0001', 0.5), b = at(L, 'Chrome - Shine FX', 'CC Light Sweep-0001', 1.5);
       check(Math.abs(a[0] - b[0]) > 5, 'the shine sweeps');
     },
     afterUpdate: ({ s }) => {
-      check(near(at(s.en, 'Chrome - Metal FX', 'CC Toner-0004', 1), [0, 0, 0, 1], 0.01) && near(at(s.en, 'Chrome - Metal FX', 'CC Toner-0006', 1), [1, 1, 1, 1], 0.01), 'custom: light and dark');
+      check(near(at(s.en, 'Chrome - Metal FX', 'Midtones', 1), [0, 0, 0, 1], 0.01) && near(at(s.en, 'Chrome - Metal FX', 'Shadows', 1), [1, 1, 1, 1], 0.01), 'custom: light and dark');
     }
   });
 
@@ -487,7 +489,7 @@ export function register(h) {
 
   // ---------------------------------------------------------------- gradients & color
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).concat([1]);
-  const TONES = ['CC Toner-0006', 'CC Toner-0005', 'CC Toner-0004', 'CC Toner-0003', 'CC Toner-0002'];
+  const TONES = ['Shadows', 'Darktones', 'Midtones', 'Brights', 'Highlights'];
   const tones = (L, px, t) => TONES.map((k) => at(L, px + 'Map FX', k, t));
   const rectMid = (L, t = 0) => { const r = L.sourceRectAtTime(t, false); return [r.left + r.width / 2, r.top + r.height / 2]; };
   const tprop = (L, mn, t) => prop(L, mn)._post(t);
@@ -496,7 +498,8 @@ export function register(h) {
     after: ({ s }) => {
       const L = s.cards[0], r = L.sourceRectAtTime(0, false), C = rectMid(L);
       const a = at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0001', 0), b = at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0003', 0);
-      check(near(a, [r.left, C[1]], 0.01) && near(b, [r.left + r.width, C[1]], 0.01), () => `angle 90 runs left to right ${r2(a)} ${r2(b)}`);
+      // a shape layer's effects run in comp space: the card's layer point [x, y] shows at [480 + x, 760 + y]
+      check(near(a, [480 + r.left, 760 + C[1]], 0.01) && near(b, [480 + r.left + r.width, 760 + C[1]], 0.01), () => `angle 90 runs left to right ${r2(a)} ${r2(b)}`);
       const sl = tones(L, 'Pro Gradient - ', 0);
       check(near(sl[0], rgb('#7c3aed'), 0.002) && near(sl[2], rgb('#ec4899'), 0.002) && near(sl[4], rgb('#fbbf24'), 0.002), () => 'three stops over the five tones ' + r2(sl));
       check(at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 0) === 0 && at(L, 'Pro Gradient - Corners FX', 'ADBE 4ColorGradient-0011', 0) === 0, 'ramp on, corners off');
@@ -548,7 +551,7 @@ export function register(h) {
     after: ({ c }) => {
       const A = c.layer(1), px = 'Color Grade - ';
       check(A.adjustmentLayer && A.name === 'SaaSFlow Color Grade', 'an adjustment layer on top');
-      check(near(at(A, px + 'Tone FX', 'CC Toner-0007', 0), 100 - 38 * 0.5), 'teal & orange toning at half strength');
+      check(near(at(A, px + 'Tone FX', 'Blend w. Original', 0), 100 - 38 * 0.5), 'teal & orange toning at half strength');
       check(near(at(A, px + 'Saturation FX', 'ADBE Color Balance (HLS)-0003', 0), 6), 'the look\'s saturation, scaled');
       const rr = at(A, px + 'Balance FX', 'ADBE CHANNEL MIXER-0001', 0), bb = at(A, px + 'Balance FX', 'ADBE CHANNEL MIXER-0011', 0);
       check(rr > 93.4 && bb < rr - 10, () => `warmer: red ${r2(rr)} over blue ${r2(bb)}`);
@@ -771,9 +774,9 @@ export function register(h) {
     for (const id of ids) { c.select([L]); call('update', id, '{"enabled": false}'); }
     evalAll(c, 'off');
     const z = (fx, key, want, t = 0.5) => { const v = at(L, fx, key, t); check(near(v, want, 0.01), () => `${fx}: ${r2(v)} != ${want}`); };
-    z('Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 100); z('Pro Gradient - Map FX', 'CC Toner-0007', 100); z('Pro Gradient - Corners FX', 'ADBE 4ColorGradient-0011', 0);
+    z('Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 100); z('Pro Gradient - Map FX', 'Blend w. Original', 100); z('Pro Gradient - Corners FX', 'ADBE 4ColorGradient-0011', 0);
     z('Pro Gradient - Mix FX', 'CC Composite-0001', 100); z('Pro Gradient - Radiance FX', 'ADBE Glo2-0004', 0);
-    z('Gradient Map - Map FX', 'CC Toner-0007', 100); z('Hue Cycle - Hue FX', 'ADBE Color Balance (HLS)-0001', 0); z('Color Pop - Keep FX', 'ADBE Leave Color-0001', 0);
+    z('Gradient Map - Map FX', 'Blend w. Original', 100); z('Hue Cycle - Hue FX', 'ADBE Color Balance (HLS)-0001', 0); z('Color Pop - Keep FX', 'ADBE Leave Color-0001', 0);
     z('Posterize - Levels FX', 'ADBE Posterize-0001', 255); z('Posterize - Stutter FX', 'ADBE Posterize Time-0001', 30);
     z('Focus Pull - Blur FX', 'ADBE Gaussian Blur 2-0001', 0, 0); z('Ripple - Ripple FX', 'ADBE Ripple-0006', 0); z('Waves - Wave FX', 'ADBE Wave Warp-0002', 0);
     z('Bulge - Bulge FX', 'ADBE Bulge-0004', 0); z('Twirl - Twirl FX', 'ADBE Twirl-0001', 0); z('Heat Haze - Haze FX', 'ADBE Turbulent Displace-0002', 0);
@@ -781,6 +784,41 @@ export function register(h) {
   });
 
   // ---------------------------------------------------------------- creators in a 3D scene
+  test('film grain, VHS and CRT stay on the selected layer (track matte)', () => {
+    for (const id of MATTE_LOOKS) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, T = s.en, n0 = c.numLayers;
+      T.inPoint = 2; T.outPoint = 7;
+      c.select([T]);
+      const r = call('apply', id, '{}');
+      if (!check(r.ok && r.n === 1, () => `${id}: apply ${JSON.stringify(r)}`)) { continue; }
+      check(c.numLayers === n0 + CREATORS2[id], () => `${id}: made ${c.numLayers - n0} layers`);
+      const rig = c._layers.filter((L) => L.index < T.index);
+      const made = rig.filter((L) => L !== s.ar && L._name !== s.ar._name);
+      for (const L of made) {
+        check(L.index < T.index && T.index - L.index <= CREATORS2[id], () => `${id}: ${L._name} sits right above the layer`);
+        check(L.trackMatteLayer === T && L.hasTrackMatte, () => `${id}: ${L._name} is cut to the layer`);
+        check(near([L.inPoint, L.outPoint], [2, 7], 1e-6), () => `${id}: ${L._name} spans the layer ${r2([L.inPoint, L.outPoint])}`);
+      }
+      check(T.enabled, `${id}: the layer still shows`);
+      // the layer stands for its rig: the panel links to it
+      c.select([T]);
+      check((call('state').sel[0].rigs || []).includes(id), () => `${id}: selecting the layer links the rig ` + JSON.stringify(call('state').sel[0]));
+      // applying again, with the layer or with the rig selected, rebuilds that rig and keeps the matte
+      check(call('apply', id, '{}').ok && c.numLayers === n0 + CREATORS2[id], () => `${id}: re-apply on the layer made ${c.numLayers - n0} layers`);
+      const R = c._layers.find((L) => L.trackMatteLayer === T && /^SaaSFlow /.test(L._name));
+      c.select([R]);
+      check(call('apply', id, '{}').ok && c.numLayers === n0 + CREATORS2[id], () => `${id}: re-apply on the rig made ${c.numLayers - n0} layers`);
+      check(c._layers.filter((L) => L.trackMatteLayer === T).length === CREATORS2[id], `${id}: still cut to the layer`);
+      syntaxAll(c, id);
+      evalAll(c, id);
+      // nothing selected: one rig over the whole comp, no matte
+      const { ae: ae2, call: call2 } = boot();
+      const s2 = scene(ae2), c2 = s2.c;
+      c2.select([]);
+      check(call2('apply', id, '{}').ok && !c2.layer(1).hasTrackMatte && c2.layer(1).inPoint === 0, `${id}: whole comp without a selection`);
+    }
+  });
   test('creators: a 3D scene with a camera, a 3D selection, re-apply in place', () => {
     for (const id of Object.keys(CREATORS2)) {
       const { ae, call } = boot();
@@ -795,15 +833,17 @@ export function register(h) {
       const defs = call('defs');
       const r = call('apply', id, asciiJSON(defaultsOf(defs[id])));
       if (!check(r.ok, () => `${id}: apply ${JSON.stringify(r)}`)) { continue; }
-      check(c.numLayers === n0 + CREATORS2[id], () => `${id}: made ${c.numLayers - n0} layers`);
+      // looks cut to the selection make one rig per selected layer (the card and the title)
+      const per = MATTE_LOOKS.includes(id) ? 2 : 1;
+      check(c.numLayers === n0 + CREATORS2[id] * per, () => `${id}: made ${c.numLayers - n0} layers`);
       syntaxAll(c, id);
       evalAll(c, id);
       // applying again with the rig's layer selected rebuilds it in place
       c.select([made()]);
       const r2b = call('apply', id, '{}');
-      check(r2b.ok && c.numLayers === n0 + CREATORS2[id], () => `${id}: re-apply made ${c.numLayers - n0} layers ${JSON.stringify(r2b)}`);
+      check(r2b.ok && c.numLayers === n0 + CREATORS2[id] * per, () => `${id}: re-apply made ${c.numLayers - n0} layers ${JSON.stringify(r2b)}`);
       evalAll(c, id + ' again');
-      c.select([made()]);
+      c.select(c._layers.filter((L) => !old.has(L)));
       check(call('remove', id).ok, `${id}: remove`);
       check(c.numLayers === n0, () => `${id}: ${c.numLayers - n0} layers left`);
       const d = diffStatics(before, statics(c));

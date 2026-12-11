@@ -18,9 +18,21 @@
     // expression: a point of the layer given as an offset from its centre in % of its half size
     // (xCenterPt needs sfR = the layer's rectangle)
     function xCenterPt(K) { return '[sfR.left + sfR.width / 2 * (1 + ' + K('Center X') + ' / 100), sfR.top + sfR.height / 2 * (1 + ' + K('Center Y') + ' / 100)]'; }
-    function xCenter(K) { return 'var sfR = sourceRectAtTime(time, false);\n' + xCenterPt(K) + ';'; }
-    // comp point -> the layer's own space: 3D layers on their surface as the camera sees it
-    function surfFn(L) { var z = false; try { z = L.threeDLayer; } catch (e) {} return z ? 'fromCompToSurface' : 'fromComp'; }
+    // that point in the space L's effects work in (see fxSpace)
+    function xCenter(L, K) { return fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nsfFx(' + xCenterPt(K) + ');'; }
+    // comp point -> the space L's effects work in: text and shape layers use comp points as they are,
+    // 3D layers their surface as the camera sees it, other layers their own space
+    function surfFn(L) {
+        var z = false;
+        try { z = L.threeDLayer; } catch (e) {}
+        if (z) { return 'fromCompToSurface'; }
+        return isVectorLayer(L) ? '(function (p) { return p; })' : 'fromComp';
+    }
+    // a radius given in % of the layer's size, as the % of the effect's area that the effect wants
+    function xPctOfLayer(L, pct) {
+        return fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\n' +
+            'clamp(' + pct + ' * Math.max(sfR.width, sfR.height) * sfFk / Math.max(sfBuf[0], sfBuf[1], 1), 0, 100);';
+    }
     var CENTER_XY = [['centerX', 'sl', 'Center X', rg(-100, 100, '%'), 0], ['centerY', 'sl', 'Center Y', rg(-100, 100, '%'), 0]];
     var START_AT = ['start', 'sl', 'Start', rg(0, 60, 's', 0.05), 0];
 
@@ -31,7 +43,7 @@
         try { G.blendingMode = BlendingMode[GRAIN_BLEND[i < 0 ? 0 : i]]; } catch (e) {}
     }
     creatorTool({
-        id: 'filmGrain', title: 'Film Grain', prefix: 'Film Grain - ', top: true, wholeComp: true,
+        id: 'filmGrain', title: 'Film Grain', prefix: 'Film Grain - ', top: true, wholeComp: true, matte: true,
         controls: [
             ['amount', 'sl', 'Amount', rg(0, 100, '%'), 35],
             ['size', 'sl', 'Grain Size', rg(100, 400, '%'), 120],
@@ -100,7 +112,7 @@
 
     // ---------------- VHS: tape wobble, colour bleed, noise, tracking glitches, scanlines ----------------
     creatorTool({
-        id: 'vhs', title: 'VHS', prefix: 'VHS - ', top: true, wholeComp: true, helpers: ['vhsLines'],
+        id: 'vhs', title: 'VHS', prefix: 'VHS - ', top: true, wholeComp: true, matte: true, helpers: ['vhsLines'],
         controls: [
             ['amount', 'sl', 'Amount', rg(0, 100, '%'), 100],
             ['wobble', 'sl', 'Wobble', rg(0, 30, 'px', 0.5), 4],
@@ -137,7 +149,7 @@
 
     // ---------------- CRT Screen: curved glass, phosphor glow, flicker and scanlines ----------------
     creatorTool({
-        id: 'crt', title: 'CRT Screen', prefix: 'CRT - ', top: true, wholeComp: true, helpers: ['crtLines'],
+        id: 'crt', title: 'CRT Screen', prefix: 'CRT - ', top: true, wholeComp: true, matte: true, helpers: ['crtLines'],
         controls: [
             ['amount', 'sl', 'Amount', rg(0, 100, '%'), 100],
             ['curvature', 'sl', 'Curvature', rg(0, 100, '%'), 35],
@@ -288,9 +300,10 @@
         var d = TOOLS.ripple, K = kx(d), on = onX(d);
         var rp = rigFx(L, d, 'ADBE Ripple', 'Ripple FX');
         wire(rp, [
-            [['ADBE Ripple-0001', 1], 'var sfG = ' + K('Grow Time') + ', sfU = sfG > 0 ? clamp((time - inPoint - ' + K('Start') + ') / sfG, 0, 1) : 1;\n' +
-                on + ' ? clamp(' + K('Radius') + ', 0, 100) * (1 - Math.pow(1 - sfU, 3)) : 0;'],
-            [['ADBE Ripple-0002', 2], xCenter(K)],
+            [['ADBE Ripple-0001', 1], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfG = ' + K('Grow Time') + ', sfU = sfG > 0 ? clamp((time - inPoint - ' + K('Start') + ') / sfG, 0, 1) : 1;\n' +
+                'var sfPc = clamp(' + K('Radius') + ', 0, 100) * Math.max(sfR.width, sfR.height) * sfFk / Math.max(sfBuf[0], sfBuf[1], 1);\n' +
+                on + ' ? clamp(sfPc, 0, 100) * (1 - Math.pow(1 - sfU, 3)) : 0;'],
+            [['ADBE Ripple-0002', 2], xCenter(L, K)],
             [['ADBE Ripple-0004', 4], K('Wave Speed') + ';'],
             [['ADBE Ripple-0005', 5], 'Math.max(' + K('Wave Width') + ', 2);'],
             [['ADBE Ripple-0006', 6], on + ' ? Math.max(' + K('Wave Height') + ', 0) : 0;']
@@ -337,13 +350,13 @@
         ])
     }, function (L) {
         var d = TOOLS.bulge, K = kx(d), on = onX(d), sf = surfFn(L);
-        var rad = 'var sfR = sourceRectAtTime(time, false), sfRr = Math.max(Math.max(sfR.width, sfR.height) / 2 * ' + K('Radius') + ' / 100, 1);\n';
+        var rad = fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfRr = Math.max(Math.max(sfR.width, sfR.height) / 2 * ' + K('Radius') + ' / 100 * sfFk, 1);\n';
         var bu = rigFx(L, d, 'ADBE Bulge', 'Bulge FX');
         wire(bu, [
             [['ADBE Bulge-0001', 1], rad + 'sfRr;'], [['ADBE Bulge-0002', 2], rad + 'sfRr;'],
             [['ADBE Bulge-0003', 3], ['var sfF = null; try { sfF = effect(' + q(d.prefix + 'Follow Layer') + ')(1); } catch (er) { sfF = null; }',
                 'if (sfF != null && sfF.index != index) { var sfQ = sfF.sourceRectAtTime(time, false), sfP = sfF.toComp([sfQ.left + sfQ.width / 2, sfQ.top + sfQ.height / 2]), sfS = ' + sf + '([sfP[0], sfP[1]]); [sfS[0], sfS[1]]; }',
-                'else { ' + xCenter(K) + ' }'].join('\n')],
+                'else { ' + xCenter(L, K) + ' }'].join('\n')],
             [['ADBE Bulge-0004', 4], on + ' ? clamp(' + K('Strength') + ' * (1 + ' + K('Pulse') + ' / 100 * Math.sin((time - inPoint) * ' + K('Pulse Speed') + ' * 2 * Math.PI)), -4, 4) : 0;'],
             [['ADBE Bulge-0006', 6], 2]
         ]);
@@ -372,8 +385,8 @@
                 'else if (sfM == 3) { sfV = sfA * (1 - sfE(clamp((time - inPoint - ' + K('Start') + ') / sfD, 0, 1), sfZ)); }',
                 'else if (sfM == 4) { sfV = sfA * sfE(clamp((time - (outPoint - sfD)) / sfD, 0, 1), sfZ); }',
                 on + ' ? sfV : 0;'].join('\n')],
-            [['ADBE Twirl-0002', 2], 'clamp(' + K('Radius') + ', 0, 100);'],
-            [['ADBE Twirl-0003', 3], xCenter(K)]
+            [['ADBE Twirl-0002', 2], xPctOfLayer(L, K('Radius'))],
+            [['ADBE Twirl-0003', 3], xCenter(L, K)]
         ]);
     });
 
@@ -394,7 +407,7 @@
         wire(td, [
             [['ADBE Turbulent Displace-0002', 2], on + ' ? Math.max(' + K('Amount') + ', 0) : 0;'],
             [['ADBE Turbulent Displace-0003', 3], 'Math.max(' + K('Size') + ', 2);'],
-            [['ADBE Turbulent Displace-0004', 4], 'var sfR = sourceRectAtTime(time, false);\n[sfR.left + sfR.width / 2, sfR.top + sfR.height / 2 + (time - inPoint) * ' + K('Rise') + '];'],
+            [['ADBE Turbulent Displace-0004', 4], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfC = sfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);\n[sfC[0], sfC[1] + (time - inPoint) * ' + K('Rise') + '];'],
             [['ADBE Turbulent Displace-0005', 5], 'clamp(' + K('Detail') + ', 1, 10);'],
             [['ADBE Turbulent Displace-0006', 6], '(time - inPoint) * ' + K('Speed') + ' * 120;']
         ]);
@@ -418,8 +431,8 @@
         var d = TOOLS.kaleido, K = kx(d);
         var kd = rigFx(L, d, 'CC Kaleida', 'Kaleida FX');
         wire(kd, [
-            [['CC Kaleida-0001', 1], 'var sfR = sourceRectAtTime(time, false), sfT = time - inPoint, sfDr = ' + K('Center Drift') + ' / 100, sfC = ' + xCenterPt(K) + ';\n' +
-                '[sfC[0] + noise(sfT * 0.3 + 1.7) * sfR.width * 0.25 * sfDr, sfC[1] + noise(sfT * 0.3 + 8.9) * sfR.height * 0.25 * sfDr];'],
+            [['CC Kaleida-0001', 1], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfT = time - inPoint, sfDr = ' + K('Center Drift') + ' / 100, sfC = ' + xCenterPt(K) + ';\n' +
+                'sfFx([sfC[0] + noise(sfT * 0.3 + 1.7) * sfR.width * 0.25 * sfDr, sfC[1] + noise(sfT * 0.3 + 8.9) * sfR.height * 0.25 * sfDr]);'],
             [['CC Kaleida-0002', 2], 'Math.max(' + K('Size') + ', 0.1);'],
             [['CC Kaleida-0004', 4], K('Rotation') + ' + (time - inPoint) * ' + K('Spin') + ';'],
             [['CC Kaleida-0005', 5], K('Floating Center') + ' != 0 ? 1 : 0;']
@@ -448,10 +461,10 @@
         var d = TOOLS.mirror, K = kx(d), R = kr(d);
         var ang = 'var sfM = ' + R('Mirror') + ', sfF = ' + K('Flip Side') + ' != 0 ? 180 : 0;\n';
         var m1 = rigFx(L, d, 'ADBE Mirror', 'Mirror FX');
-        wire(m1, [[['ADBE Mirror-0001', 1], xCenter(K)],
+        wire(m1, [[['ADBE Mirror-0001', 1], xCenter(L, K)],
             [['ADBE Mirror-0002', 2], ang + '(sfM == 4 ? ' + K('Angle') + ' : (sfM == 2 ? 90 : 0)) + sfF;']]);
         var m2 = rigFx(L, d, 'ADBE Mirror', 'Quarter FX');
-        wire(m2, [[['ADBE Mirror-0001', 1], xCenter(K)], [['ADBE Mirror-0002', 2], 'var sfF = ' + K('Flip Side') + ' != 0 ? 180 : 0;\n90 + sfF;']]);
+        wire(m2, [[['ADBE Mirror-0001', 1], xCenter(L, K)], [['ADBE Mirror-0002', 2], 'var sfF = ' + K('Flip Side') + ' != 0 ? 180 : 0;\n90 + sfF;']]);
         mirrorSwitch(L, d);
     });
 
@@ -470,7 +483,7 @@
         wire(oc, [
             [['ADBE Optics Compensation-0001', 1], on + ' ? clamp(' + K('Amount') + ' * 1.2 * (1 + ' + K('Pulse') + ' / 100 * Math.sin((time - inPoint) * ' + K('Pulse Speed') + ' * 2 * Math.PI)), 0, 179) : 0;'],
             [['ADBE Optics Compensation-0002', 2], R('Lens') + ' == 1 ? 1 : 0;'],
-            [['ADBE Optics Compensation-0004', 4], 'var sfR = sourceRectAtTime(time, false);\n[sfR.left + sfR.width / 2, sfR.top + sfR.height / 2];']
+            [['ADBE Optics Compensation-0004', 4], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nsfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);']
         ]);
     });
 
@@ -494,4 +507,23 @@
             'else if (sfM == 3) { sfK = 1 - sfE(clamp((time - (outPoint - sfD)) / sfD, 0, 1), sfZ); }'].join('\n');
         wirePct(pc, ['ADBE Polar Coordinates-0001', 1], on + ' ? clamp(' + K('Amount') + ', 0, 100) * sfK : 0', amt);
         wire(pc, [[['ADBE Polar Coordinates-0002', 2], 'clamp(' + R('Type') + ', 1, 2);']]);
+        if (!isVectorLayer(L)) { return; }
+        // a text or shape layer is warped on a comp-sized area: it is first moved to the middle of that area
+        // and fitted to it (wrap: across its width, low down, so it makes a ring), then the result is put
+        // back where the layer is, at its size. Both follow Amount, so at 0 nothing moves.
+        var geo = [fxSpace(L), amt, 'var sfA = ' + on + ' ? clamp(' + K('Amount') + ', 0, 100) / 100 * sfK : 0, sfTy = clamp(' + R('Type') + ', 1, 2);',
+            'var sfR = sourceRectAtTime(time, false), sfC = sfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);',
+            'var sfW = Math.max(sfR.width * sfFk, 1), sfH = Math.max(sfR.height * sfFk, 1), sfM = Math.min(sfBuf[0], sfBuf[1]);',
+            'var sfTo = [sfBuf[0] / 2, sfBuf[1] * (sfTy == 1 ? 0.72 : 0.5)];',
+            'var sfIn = sfTy == 1 ? sfBuf[0] * 0.96 / sfW : sfM / Math.max(sfW, sfH);',
+            'var sfOut = sfTy == 1 ? Math.max(sfW, sfH) / sfM : sfW / sfBuf[0];',
+            'function sfMix(a, b) { return a + (b - a) * sfA; }'].join('\n') + '\n';
+        wire(rigFx(L, d, 'ADBE Geometry2', 'Fit FX'), [[['ADBE Geometry2-0011', 3], 1], [['ADBE Geometry2-0001', 1], geo + 'sfC;'],
+            [['ADBE Geometry2-0002', 2], geo + '[sfMix(sfC[0], sfTo[0]), sfMix(sfC[1], sfTo[1])];'],
+            [['ADBE Geometry2-0003', 4], geo + 'sfMix(100, 100 * sfIn);']]);
+        wire(rigFx(L, d, 'ADBE Geometry2', 'Place FX'), [[['ADBE Geometry2-0011', 3], 1], [['ADBE Geometry2-0001', 1], geo + '[sfMix(sfC[0], sfBuf[0] / 2), sfMix(sfC[1], sfBuf[1] / 2)];'],
+            [['ADBE Geometry2-0002', 2], geo + 'sfC;'],
+            [['ADBE Geometry2-0003', 4], geo + 'sfMix(100, 100 * sfOut);']]);
+        // the fit goes before the warp (effect objects are found again: adding effects invalidates them)
+        try { var fFit = findFx(L, d.prefix + 'Fit FX'), fPol = findFx(L, d.prefix + 'Polar FX'); fFit.moveTo(fPol.propertyIndex); } catch (eM) {}
     });

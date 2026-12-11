@@ -50,7 +50,11 @@ function boot(opts) {
   const names = Object.keys(ae.globals);
   const SF = new Function(...names, HOST + '\nreturn SaaSFlow;')(...names.map((n) => ae.globals[n]));
   const call = (fn, ...args) => {
-    const out = SF[fn](...args);
+    ae.strict.fx = true;
+    let out;
+    try { out = SF[fn](...args); } finally { ae.strict.fx = false; }
+    // the host fell back to a guessed match name: its English name for that parameter did not match
+    if (ae.log.guessedMN.length) { cur.fails.push(fn + ': looked up guessed match names ' + [...new Set(ae.log.guessedMN)].slice(0, 6).join(', ')); ae.log.guessedMN.length = 0; }
     if (typeof out !== 'string') { throw new Error(fn + ' did not return a string'); }
     if (/[^\x00-\x7e]/.test(out)) { cur.fails.push(fn + ': returned JSON is not plain ASCII'); }
     return JSON.parse(out);
@@ -609,7 +613,8 @@ toolTest('gradient', {
   sel: (s) => [s.en, s.cards[0]], animated: false, update: { angle: 45 }, readSel: (s) => [s.cards[0]],
   after: ({ s }) => {
     const R = fxOf(s.cards[0], 'Gradient - Ramp FX');
-    check(near(R.property('ADBE Ramp-0001')._post(0), [-180, 0]) && near(R.property('ADBE Ramp-0003')._post(0), [180, 0]), 'ramp spans the card left to right');
+    // a shape layer's effects run in comp space: the card (at 480, 760) spans x 300..660
+    check(near(R.property('ADBE Ramp-0001')._post(0), [300, 760]) && near(R.property('ADBE Ramp-0003')._post(0), [660, 760]), 'ramp spans the card left to right');
     check(near(R.property('ADBE Ramp-0007')._post(0), 0), 'no blend with original');
     check(fxOf(s.cards[0], 'Gradient - Matte FX').property(1)._ref === s.cards[0], 'matte keeps the layer alpha');
   }
@@ -921,7 +926,8 @@ toolTest('shine', {
   sel: (s) => [s.cards[0]], params: { duration: 1, repeat: 3, easing: 'linear' }, update: { angle: 40, width: 120 }, t1: 0.2, t2: 0.6,
   after: ({ s }) => {
     const e = fxOf(s.cards[0], 'Shine - Sweep FX'), C = (t) => e.property('CC Light Sweep-0001')._post(t), I = (t) => e.property('CC Light Sweep-0005')._post(t);
-    check(C(0.01)[0] < -180 && C(0.99)[0] > 180 && near(C(0.5)[0], 0, 1), () => 'sweeps across the card ' + r2([C(0.01)[0], C(0.5)[0], C(0.99)[0]]));
+    // comp space (the card spans x 300..660)
+    check(C(0.01)[0] < 300 && C(0.99)[0] > 660 && near(C(0.5)[0], 480, 1), () => 'sweeps across the card ' + r2([C(0.01)[0], C(0.5)[0], C(0.99)[0]]));
     check(I(0.5) > 0 && I(2) === 0, 'lit only while sweeping');
     check(near(C(3.5), C(0.5), 0.01), 'again every 3s');
     check(e.property('CC Light Sweep-0003')._post(0) === 2, 'smooth sweep shape');
@@ -1253,6 +1259,73 @@ test('every tool applies to a lone text layer and a lone shape layer', () => {
       if (id !== 'counter' && id !== 'cursor') { check(r.n === 1, () => `${id} on a ${kind} layer: n = ${r.n}`); }
       syntaxAll(c, id + ' on ' + kind);
       evalAll(c, id + ' on ' + kind);
+    }
+  }
+});
+
+// ---------------------------------------------------------------- effect points land on the layer
+// Text and shape layers run their effects after the layer is moved (their effect points are comp points);
+// footage, solids and precomps run them on the layer's own pixels. Every point an effect of a layer rig takes
+// (a centre, a ramp end, a pivot) must sit on or near the layer in the comp, whatever the layer type.
+function fxPointToComp(ae, L, p, t) {
+  const g = ae.globals, vec = (L instanceof g.TextLayer) || (L instanceof g.ShapeLayer);
+  return vec && !L.threeDLayer ? p.slice(0, 2) : ae.toComp(L, p, t).slice(0, 2);
+}
+function layerBoxComp(ae, L, t) {
+  const r = L.sourceRectAtTime(t);
+  const pts = [[r.left, r.top], [r.left + r.width, r.top], [r.left, r.top + r.height], [r.left + r.width, r.top + r.height]].map((p) => ae.toComp(L, p, t));
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+// effect points that may sit away from the layer by design: [tool, effect name suffix, param name]
+const FX_POINT_FREE = [['lensFlare', 'Flare FX', 'Flare Center'], ['shine', '', 'Center'], ['chrome', 'Shine FX', 'Center'],
+  // Polar Warp fits the layer into the effect buffer and back: those two points are buffer points
+  ['polarWarp', 'Fit FX', 'Position'], ['polarWarp', 'Place FX', 'Anchor Point']];
+test('effect points land on the layer (text, shape, footage)', () => {
+  for (const id of LAYER_TOOLS) {
+    for (const kind of ['text', 'shape', 'footage']) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, L = kind === 'text' ? s.en : (kind === 'shape' ? s.cards[0] : s.img);
+      c.select([L]);
+      const r = call('apply', id, id === 'wordRotator' ? asciiJSON({ words: 'Fast|Simple|Free' }) : '{}');
+      if (!r.ok) { continue; }
+      const t = 1.5, box = layerBoxComp(ae, L, t), m = Math.min(box[2] - box[0], box[3] - box[1]) * 0.5 + 40;
+      // the layer and the copies a rig keeps right under it (reflections, shadows)
+      const Ls = c._layers.filter((X) => X === L || X._parentLayer === L);
+      for (const X of Ls) {
+        const fx = X.property('ADBE Effect Parade');
+        for (const e of fx._kids) {
+          // expression controls hold values for expressions, not points an effect draws at
+          if (/^SaaSFlow \| /.test(e._name) || !e._def.effect || / Control$/.test(e.matchName)) { continue; }
+          // a Transform effect that only fades (anchor on position, no scale, turn or skew) draws at no point
+          if (e.matchName === 'ADBE Geometry2') {
+            const g = (k) => { try { return e.property('ADBE Geometry2-' + k)._post(t); } catch (err) { return null; } };
+            const a = g('0001'), ps = g('0002');
+            if (a && ps && Math.abs(a[0] - ps[0]) < 1e-3 && Math.abs(a[1] - ps[1]) < 1e-3 && g('0003') === 100 && g('0004') === 100 &&
+              g('0005') === 0 && g('0007') === 0) { continue; }
+          }
+          // a ramp's ends follow its angle out past the layer: its middle must sit on the layer
+          if (e.matchName === 'ADBE Ramp') {
+            let a, b;
+            try { a = e.property('ADBE Ramp-0001')._post(t); b = e.property('ADBE Ramp-0003')._post(t); } catch (err) { continue; }
+            const v = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], q = fxPointToComp(ae, X, v, t);
+            const inside = q[0] >= box[0] - m && q[0] <= box[2] + m && q[1] >= box[1] - m && q[1] <= box[3] + m;
+            check(inside, () => `${id} on ${kind}: ${X._name} / ${e._name} ramp middle = ${r2(v)} shows at ${r2(q)}, layer box ${r2(box)}`);
+            continue;
+          }
+          for (const p of e._kids) {
+            if (p._def.dims !== 2 || !p._def.spatial) { continue; }
+            // a noise texture offset moves the texture, not a point on screen
+            if (/^Offset \(Turbulence\)$/.test(p._name)) { continue; }
+            if (FX_POINT_FREE.some(([tid, en, pn]) => tid === id && e._name.endsWith(en) && p._name === pn)) { continue; }
+            let v;
+            try { v = p._post(t); } catch (err) { continue; }
+            const q = fxPointToComp(ae, X, v, t);
+            const inside = q[0] >= box[0] - m && q[0] <= box[2] + m && q[1] >= box[1] - m && q[1] <= box[3] + m;
+            check(inside, () => `${id} on ${kind}: ${X._name} / ${e._name} / ${p._name} = ${r2(v)} shows at ${r2(q)}, layer box ${r2(box)}`);
+          }
+        }
+      }
     }
   }
 });

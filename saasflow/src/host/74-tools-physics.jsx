@@ -373,7 +373,7 @@
         wire(db, [[['ADBE Motion Blur-0001', 1], K('Angle') + ' + 90;'], [['ADBE Motion Blur-0002', 2], k + '(sfTy == 2) ? sfAm * 1.5 : 0;']]);
         var rb = rigFx(L, d, 'ADBE Radial Blur', 'Zoom FX');
         wire(rb, [[['ADBE Radial Blur-0001', 1], k + '(sfTy >= 3) ? sfAm / ((sfTy == 4) ? 4 : 2) : 0;'],
-            [['ADBE Radial Blur-0002', 2], 'var sfR = sourceRectAtTime(time, false);\n[sfR.left + sfR.width / 2, sfR.top + sfR.height / 2];'],
+            [['ADBE Radial Blur-0002', 2], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nsfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);'],
             [['ADBE Radial Blur-0003', 3], R('Blur') + ' == 4 ? 1 : 2;']]);
         var gw = rigFx(L, d, 'ADBE Glo2', 'Glow FX');
         wire(gw, [[['ADBE Glo2-0003', 3], k + 'Math.max(' + K('Blur Amount') + ', 0) * 1.5 * sfK + 0.001;'],
@@ -489,12 +489,12 @@
         var e = rigFx(L, d, 'CC Page Turn', 'Curl FX');
         wire(e, [
             [['CC Page Turn-0001', 1], 'var sfCo = ' + R('Corner') + ';\n(sfCo == 1) ? 5 : ((sfCo == 2) ? 4 : ((sfCo == 3) ? 3 : 2));'],
-            [['CC Page Turn-0002', 2], k + ['var sfR = sourceRectAtTime(time, false), sfCo = ' + R('Corner') + ';',
+            [['CC Page Turn-0002', 2], fxSpace(L) + k + ['var sfR = sourceRectAtTime(time, false), sfCo = ' + R('Corner') + ';',
                 'var sfX0 = sfR.left, sfX1 = sfR.left + sfR.width, sfY0 = sfR.top, sfY1 = sfR.top + sfR.height;',
                 'var sfCx = (sfCo == 1 || sfCo == 3) ? sfX1 : sfX0, sfCy = (sfCo <= 2) ? sfY1 : sfY0;',
                 'var sfVx = (sfX0 + sfX1 - sfCx) - sfCx, sfVy = (sfY0 + sfY1 - sfCy) - sfCy, sfLf = ' + K('Arc') + ' / 100 * Math.sin(Math.PI * sfK);',
-                '[sfCx + sfVx * 2 * sfK - sfVy * sfLf, sfCy + sfVy * 2 * sfK + sfVx * sfLf];'].join('\n')],
-            [['CC Page Turn-0004', 4], 'Math.max(' + K('Curl Radius') + ', 1);'],
+                'sfFx([sfCx + sfVx * 2 * sfK - sfVy * sfLf, sfCy + sfVy * 2 * sfK + sfVx * sfLf]);'].join('\n')],
+            [['CC Page Turn-0004', 4], fxSpace(L) + 'Math.max(' + K('Curl Radius') + ', 1) * sfFk;'],
             [['CC Page Turn-0005', 5], K('Light Direction') + ';'],
             [['CC Page Turn-0006', 6], 1],
             [['CC Page Turn-0009', 9], K('Paper Color') + ';']

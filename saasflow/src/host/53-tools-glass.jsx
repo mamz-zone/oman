@@ -176,23 +176,23 @@
         ]
     }, function (L) {
         var d = TOOLS.chrome, K = kx(d), R = kr(d);
-        var rect = 'var sfR = sourceRectAtTime(time, false), sfMid = sfR.top + sfR.height * ' + K('Horizon') + ' / 100, sfSp = sfR.height * Math.max(' + K('Band Size') + ', 5) / 200;\n';
+        var rect = fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfMid = sfR.top + sfR.height * ' + K('Horizon') + ' / 100, sfSp = sfR.height * Math.max(' + K('Band Size') + ', 5) / 200;\n';
         var ramp = rigFx(L, d, 'ADBE Ramp', 'Ramp FX');
-        wire(ramp, [[['ADBE Ramp-0001', 1], rect + '[sfR.left + sfR.width / 2, sfMid - sfSp];'], [['ADBE Ramp-0002', 2], [0, 0, 0, 1]],
-            [['ADBE Ramp-0003', 3], rect + '[sfR.left + sfR.width / 2, sfMid + sfSp];'], [['ADBE Ramp-0004', 4], [1, 1, 1, 1]], [['ADBE Ramp-0005', 5], 1]]);
+        wire(ramp, [[['ADBE Ramp-0001', 1], rect + 'sfFx([sfR.left + sfR.width / 2, sfMid - sfSp]);'], [['ADBE Ramp-0002', 2], [0, 0, 0, 1]],
+            [['ADBE Ramp-0003', 3], rect + 'sfFx([sfR.left + sfR.width / 2, sfMid + sfSp]);'], [['ADBE Ramp-0004', 4], [1, 1, 1, 1]], [['ADBE Ramp-0005', 5], 1]]);
         wirePct(ramp, ['ADBE Ramp-0007', 7], onX(d) + ' ? 0 : 100');
         var tn = rigFx(L, d, 'CC Toner', 'Metal FX');
         var pal = metalPalette(K, R) + '\n';
         // CC Toner (Pentone) maps dark to light: shadows, darktones, midtones, brights, highlights
-        wire(tn, [[['CC Toner-0001', 1], 3], [['CC Toner-0006', 6], pal + 'sfP[0];'], [['CC Toner-0005', 5], pal + 'sfP[1];'], [['CC Toner-0004', 4], pal + 'sfP[2];'],
-            [['CC Toner-0003', 3], pal + 'sfP[3];'], [['CC Toner-0002', 2], pal + 'sfP[4];']]);
-        wirePct(tn, ['CC Toner-0007', 7], onX(d) + ' ? 0 : 100');
+        wire(tn, [[TN.tones, TN_PENTONE], [TN.sh, pal + 'sfP[0];'], [TN.dk, pal + 'sfP[1];'], [TN.mid, pal + 'sfP[2];'],
+            [TN.br, pal + 'sfP[3];'], [TN.hi, pal + 'sfP[4];']]);
+        wirePct(tn, TN.blend, onX(d) + ' ? 0 : 100');
         var bv = rigFx(L, d, 'ADBE Bevel Alpha', 'Bevel FX');
         wire(bv, [[['ADBE Bevel Alpha-0001', 1], onX(d) + ' ? Math.max(' + K('Bevel') + ', 0) : 0;'], [['ADBE Bevel Alpha-0002', 2], K('Light Angle') + ';']]);
         wirePct(bv, ['ADBE Bevel Alpha-0004', 4], onX(d) + ' ? clamp(' + K('Bevel Light') + ', 0, 100) : 0');
         var sw = rigFx(L, d, 'CC Light Sweep', 'Shine FX');
         wire(sw, [
-            [['CC Light Sweep-0001', 1], 'var sfR = sourceRectAtTime(time, false), sfS = ' + K('Shine Speed') + ';\nvar sfU = sfS > 0 ? ((time - inPoint) * sfS % 1) * 1.6 - 0.3 : 0.3;\n[sfR.left + sfR.width * sfU, sfR.top + sfR.height / 2];'],
+            [['CC Light Sweep-0001', 1], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfS = ' + K('Shine Speed') + ';\nvar sfU = sfS > 0 ? ((time - inPoint) * sfS % 1) * 1.6 - 0.3 : 0.3;\nsfFx([sfR.left + sfR.width * sfU, sfR.top + sfR.height / 2]);'],
             [['CC Light Sweep-0002', 2], K('Light Angle') + ' + 90;'], [['CC Light Sweep-0003', 3], 2],
             [['CC Light Sweep-0004', 4], 'Math.max(' + K('Shine Width') + ', 1);'],
             [['CC Light Sweep-0005', 5], onX(d) + ' ? clamp(' + K('Shine') + ', 0, 100) : 0;'],

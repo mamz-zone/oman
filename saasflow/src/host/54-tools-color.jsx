@@ -21,9 +21,9 @@
         return out;
     }
     // CC Toner in Pentone mode maps dark to light onto shadows, darktones, midtones, brights, highlights
-    var TONER5 = [['CC Toner-0006', 6], ['CC Toner-0005', 5], ['CC Toner-0004', 4], ['CC Toner-0003', 3], ['CC Toner-0002', 2]];
+    var TONER5 = [TN.sh, TN.dk, TN.mid, TN.br, TN.hi];
     function wireToner(e, pre, slot) {
-        var pairs = [[['CC Toner-0001', 1], 3]];
+        var pairs = [[TN.tones, TN_PENTONE]];
         for (var k = 0; k < 5; k++) { pairs.push([TONER5[k], pre + slot(k) + ';']); }
         wire(e, pairs);
     }
@@ -60,7 +60,7 @@
     }, function (L) {
         var d = TOOLS.proGradient, K = kx(d), R = kr(d), on = onX(d);
         // the gradient's frame: centre, direction, half length (linear) and radius (radial), animated
-        var G = ['var sfR = sourceRectAtTime(time, false), sfW = Math.max(sfR.width, 1), sfH = Math.max(sfR.height, 1);',
+        var G = [fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfW = Math.max(sfR.width, 1), sfH = Math.max(sfR.height, 1);',
             'var sfSh = ' + R('Shape') + ', sfAn = ' + R('Animation') + ', sfT = (time - inPoint) * ' + K('Speed') + ';',
             'var sfA = (' + K('Angle') + ' + (sfAn == 2 ? sfT * 45 : 0) + (sfAn == 5 ? noise(sfT * 0.35 + 7.1) * 40 : 0)) * Math.PI / 180;',
             'var sfD = [Math.sin(sfA), -Math.cos(sfA)];',
@@ -71,9 +71,9 @@
             'var sfHl = Math.max((Math.abs(sfD[0]) * sfW + Math.abs(sfD[1]) * sfH) / 2 * sfSc, 0.5), sfRr = Math.max(Math.sqrt(sfW * sfW + sfH * sfH) / 2 * sfSc, 1);'].join('\n') + '\n';
         var ramp = rigFx(L, d, 'ADBE Ramp', 'Ramp FX');
         wire(ramp, [
-            [['ADBE Ramp-0001', 1], G + 'sfSh == 2 ? [sfCx, sfCy] : [sfCx - sfD[0] * sfHl, sfCy - sfD[1] * sfHl];'],
+            [['ADBE Ramp-0001', 1], G + 'sfFx(sfSh == 2 ? [sfCx, sfCy] : [sfCx - sfD[0] * sfHl, sfCy - sfD[1] * sfHl]);'],
             [['ADBE Ramp-0002', 2], [0, 0, 0, 1]],
-            [['ADBE Ramp-0003', 3], G + 'sfSh == 2 ? [sfCx + sfRr, sfCy] : [sfCx + sfD[0] * sfHl, sfCy + sfD[1] * sfHl];'],
+            [['ADBE Ramp-0003', 3], G + 'sfFx(sfSh == 2 ? [sfCx + sfRr, sfCy] : [sfCx + sfD[0] * sfHl, sfCy + sfD[1] * sfHl]);'],
             [['ADBE Ramp-0004', 4], [1, 1, 1, 1]],
             [['ADBE Ramp-0005', 5], R('Shape') + ' == 2 ? 2 : 1;']
         ]);
@@ -83,12 +83,12 @@
             'function sfSlot(k) { var u = sfSh == 3 ? Math.abs(k / 2 - 1) : k / 4; return sfAn == 3 ? sfAt(u + sfPh, true) : sfAt(u, false); }\n';
         var tn = rigFx(L, d, 'CC Toner', 'Map FX');
         wireToner(tn, st, function (k) { return 'sfSlot(' + k + ')'; });
-        wirePct(tn, ['CC Toner-0007', 7], on + ' && ' + R('Shape') + ' != 4 ? 0 : 100');
+        wirePct(tn, TN.blend, on + ' && ' + R('Shape') + ' != 4 ? 0 : 100');
         // four corners: colours go round clockwise from the top left; Color Flow turns them round
         var GC = G + 'var sfRo = sfA - Math.PI * 0.75, sfCo = Math.cos(sfRo), sfSi = Math.sin(sfRo);\n' +
             'function sfP(ux, uy, s) { var x = ux * sfW / 2 * sfSc, y = uy * sfH / 2 * sfSc;\n' +
             '  if (sfAn == 5) { x += noise(sfT * 0.5 + s * 5.3) * sfW * 0.2; y += noise(sfT * 0.5 + s * 9.1 + 4) * sfH * 0.2; }\n' +
-            '  return [sfCx + x * sfCo - y * sfSi, sfCy + x * sfSi + y * sfCo]; }\n';
+            '  return sfFx([sfCx + x * sfCo - y * sfSi, sfCy + x * sfSi + y * sfCo]); }\n';
         var CC = xStops(K, R) + '\nvar sfPh = ' + R('Animation') + ' == 3 ? (time - inPoint) * ' + K('Speed') + ' * 0.5 : 0;\n';
         var fc = rigFx(L, d, 'ADBE 4ColorGradient', 'Corners FX');
         wire(fc, [
@@ -131,7 +131,7 @@
             'function sfSlot(k) { var u = sfRv ? 1 - k / 4 : k / 4; return sfAt(u + sfOf, sfCs > 0); }\n';
         var tn = rigFx(L, d, 'CC Toner', 'Map FX');
         wireToner(tn, st, function (k) { return 'sfSlot(' + k + ')'; });
-        wirePct(tn, ['CC Toner-0007', 7], on + ' ? 0 : 100');
+        wirePct(tn, TN.blend, on + ' ? 0 : 100');
         mixFx(L, d, on + ' ? 100 - clamp(' + K('Mix') + ', 0, 100) : 100');
     });
 
@@ -193,8 +193,8 @@
         ]);
         // split toning: the look's three tones laid over at its toning strength
         var tn = rigFx(A, d, 'CC Toner', 'Tone FX');
-        wire(tn, [[['CC Toner-0001', 1], 2], [['CC Toner-0002', 2], G + 'sfG[2];'], [['CC Toner-0004', 4], G + 'sfG[1];'], [['CC Toner-0006', 6], G + 'sfG[0];']]);
-        wirePct(tn, ['CC Toner-0007', 7], 'sfOn ? 100 - clamp(sfG[3] * sfS, 0, 100) : 100', G);
+        wire(tn, [[TN.tones, 2], [TN.hi, G + 'sfG[2];'], [TN.mid, G + 'sfG[1];'], [TN.sh, G + 'sfG[0];']]);
+        wirePct(tn, TN.blend, 'sfOn ? 100 - clamp(sfG[3] * sfS, 0, 100) : 100', G);
         var bc = rigFx(A, d, 'ADBE Brightness & Contrast 2', 'Light FX');
         wire(bc, [[['ADBE Brightness & Contrast 2-0001', 1], G + 'sfOn ? (' + K('Exposure') + ' + sfG[8] * sfS) * 0.75 : 0;'],
             [['ADBE Brightness & Contrast 2-0002', 2], G + 'sfOn ? clamp(' + K('Contrast') + ' + sfG[5] * sfS, -100, 100) : 0;']]);

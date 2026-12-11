@@ -108,8 +108,8 @@
     });
 
     // ---------------- Gradient ----------------
-    function gradPoints(which) {
-        return ['var r = sourceRectAtTime(time, false);',
+    function gradPoints(which, L) {
+        return [fxSpace(L) + 'var r = sourceRectAtTime(time, false);',
             'var cx = r.left + r.width / 2, cy = r.top + r.height / 2;',
             'var a = (' + fx('Gradient - Angle') + ' + ' + fx('Gradient - Speed') + ' * (time - inPoint)) * Math.PI / 180;',
             'var ux = Math.sin(a), uy = -Math.cos(a);',
@@ -122,7 +122,7 @@
             '} else {',
             '  res = ' + (which === 'start' ? '[cx - ux * h, cy - uy * h]' : '[cx + ux * h, cy + uy * h]') + ';',
             '}',
-            'res;'].join('\n');
+            'sfFx(res);'].join('\n');
     }
 
     T({
@@ -144,9 +144,9 @@
                 this.remove(L, ctx);
                 makeControls(L, this, p, null);
                 var g = addFx(L, 'ADBE Ramp', 'Gradient - Ramp FX');
-                setExpr(fxParam(g, ['ADBE Ramp-0001', 1]), gradPoints('start'));
+                setExpr(fxParam(g, ['ADBE Ramp-0001', 1]), gradPoints('start', L));
                 setExpr(fxParam(g, ['ADBE Ramp-0002', 2]), fx('Gradient - Color 1') + ';');
-                setExpr(fxParam(g, ['ADBE Ramp-0003', 3]), gradPoints('end'));
+                setExpr(fxParam(g, ['ADBE Ramp-0003', 3]), gradPoints('end', L));
                 setExpr(fxParam(g, ['ADBE Ramp-0004', 4]), fx('Gradient - Color 2') + ';');
                 setExpr(fxParam(g, ['ADBE Ramp-0005', 5]), 'clamp(Math.round(' + fx('Gradient - Shape') + '), 1, 2);');
                 var bl = fxParam(g, ['ADBE Ramp-0007', 7]), sc = pctScale(bl);

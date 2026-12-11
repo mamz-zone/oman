@@ -107,9 +107,9 @@
         var e = rigFx(L, d, 'CC Light Rays', 'Rays FX');
         wire(e, [
             [['CC Light Rays-0001', 1], onOr(d, '', 'Math.max(' + K('Intensity') + ', 0) * (1 - ' + K('Flicker') + ' / 100 * Math.max(0, noise((time - inPoint) * 7.1)))', '0')],
-            [['CC Light Rays-0002', 2], ['var r = sourceRectAtTime(time, false);',
+            [['CC Light Rays-0002', 2], [fxSpace(L) + 'var r = sourceRectAtTime(time, false);',
                 'var u = ' + K('Origin X') + ' / 100 + ' + K('Sweep') + ' / 100 * Math.sin(2 * Math.PI * ' + K('Sweep Speed') + ' * (time - inPoint));',
-                '[r.left + r.width * u, r.top + r.height * ' + K('Origin Y') + ' / 100];'].join('\n')],
+                'sfFx([r.left + r.width * u, r.top + r.height * ' + K('Origin Y') + ' / 100]);'].join('\n')],
             [['CC Light Rays-0003', 3], 'Math.max(' + K('Source Size') + ', 0);'],
             [['CC Light Rays-0004', 4], 'clamp(' + K('Softness') + ', 0, 100);'],
             [['CC Light Rays-0005', 5], 'clamp(' + R('Shape') + ', 1, 2);'],

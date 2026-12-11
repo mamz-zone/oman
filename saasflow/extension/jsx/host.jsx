@@ -106,17 +106,9 @@ var SaaSFlow = (function () {
         var e = findFx(L, name);
         while (e) { e.remove(); e = findFx(L, name); }
     }
-    // effect parameter by match name / index / display name
-    function fxParam(e, keys) {
-        for (var k = 0; k < keys.length; k++) {
-            var key = keys[k], p = null;
-            try { p = e.property(key); } catch (err) { p = null; }
-            if (p) { return p; }
-        }
-        return null;
-    }
+    // (fxParam: see 01-fx-names.jsx)
     function setParam(e, keys, value) {
-        var p = fxParam(e, keys);
+        var p = fxParam(e, keys, kindOf(value));
         if (p) { try { p.setValue(value); } catch (err) {} }
         return p;
     }
@@ -783,6 +775,135 @@ var SaaSFlow = (function () {
         return out;
     }
 
+
+    // ------------------------------------------------------------------
+    // EFFECT PARAMETERS
+    // After Effects does not number an effect's parameter match names in panel order (CC Toner lists
+    // -0005 first, Fill -0001 then -0007...), and the numbers are not documented. Tools name a
+    // parameter by a key 'Effect-000N'. For the effects in FXV that key is the real match name (read
+    // from files After Effects exported). For every other effect the key is only our own label for the
+    // Nth parameter of the panel, so the parameter is found by its English name first, and every lookup
+    // checks the kind of value (number, point, color, layer) before anything is written into it.
+    // ------------------------------------------------------------------
+    var FXV = {};
+    (function () {
+        var v = ['ADBE Gaussian Blur 2', 'ADBE Drop Shadow', 'ADBE Fill', 'ADBE Ramp', 'ADBE Set Matte3', 'ADBE Geometry2',
+            'ADBE Motion Blur', 'ADBE Bulge', 'ADBE Tile', 'ADBE Corner Pin', 'ADBE Brightness & Contrast 2', 'CC Toner', 'ADBE Tint',
+            'ADBE Tritone', 'ADBE Venetian Blinds', 'ADBE Linear Wipe', 'ADBE Radial Wipe', 'ADBE Echo', 'ADBE Fractal Noise',
+            'ADBE Slider Control', 'ADBE Checkbox Control', 'ADBE Color Control', 'ADBE Angle Control', 'ADBE Point Control',
+            'ADBE Layer Control', 'ADBE Dropdown Control', 'ADBE Invert', 'ADBE Fast Blur', 'ADBE HUE SATURATION', 'ADBE Stroke'];
+        for (var i = 0; i < v.length; i++) { FXV[v[i]] = 1; }
+    })();
+    // key -> [English name, kind]; kind: n number (sliders, angles, menus, checkboxes), p point, c color, l layer
+    var FXN = {};
+    function fxNames(mn, list) {
+        for (var i = 0; i < list.length; i++) {
+            var s = list[i], k = 'n', c = s.indexOf(':');
+            if (c === 1) { k = s.charAt(0); s = s.substr(2); }
+            var n = String(i + 1);
+            while (n.length < 4) { n = '0' + n; }
+            FXN[mn + '-' + n] = [s, k];
+        }
+    }
+    fxNames('ADBE Glo2', ['Glow Based On', 'Glow Threshold', 'Glow Radius', 'Glow Intensity', 'Composite Original', 'Glow Operation',
+        'Glow Colors', 'Color Looping', 'Color Loops', 'Color Phase', 'A & B Midpoint', 'c:Color A', 'c:Color B', 'Glow Dimensions']);
+    fxNames('ADBE Mosaic', ['Horizontal Blocks', 'Vertical Blocks', 'Sharp Colors']);
+    fxNames('ADBE Wave Warp', ['Wave Type', 'Wave Height', 'Wave Width', 'Direction', 'Wave Speed', 'Pinning', 'Phase', 'Antialiasing (Best Quality)']);
+    fxNames('CC Light Sweep', ['p:Center', 'Direction', 'Shape', 'Width', 'Sweep Intensity', 'Edge Intensity', 'Edge Thickness', 'c:Light Color', 'Light Reception']);
+    fxNames('ADBE Radial Blur', ['Amount', 'p:Center', 'Type', 'Antialiasing (Best Quality)']);
+    fxNames('CC Radial Fast Blur', ['p:Center', 'Amount', 'Zoom']);
+    fxNames('ADBE Channel Blur', ['Red Blurriness', 'Green Blurriness', 'Blue Blurriness', 'Alpha Blurriness', 'Edge Behavior', 'Blur Dimensions']);
+    fxNames('ADBE Optics Compensation', ['Field Of View (FOV)', 'Reverse Lens Distortion', 'FOV Orientation', 'p:View Center',
+        'Optimal Pixels (Invalidates Reversal)', 'Resize']);
+    fxNames('ADBE Lens Flare', ['p:Flare Center', 'Flare Brightness', 'Lens Type', 'Blend With Original']);
+    fxNames('CC Light Rays', ['Intensity', 'p:Center', 'Radius', 'Warp Softness', 'Shape', 'Direction', 'Color from Source', 'Allow Brightening',
+        'c:Color', 'Transfer Mode']);
+    fxNames('CC Composite', ['Opacity', 'Composite Original', 'RGB Only']);
+    fxNames('ADBE Noise', ['Amount of Noise', 'Noise Type', 'Clipping']);
+    fxNames('ADBE Posterize', ['Level']);
+    fxNames('ADBE Color Balance (HLS)', ['Hue', 'Lightness', 'Saturation']);
+    fxNames('ADBE Leave Color', ['Amount to Decolor', 'c:Color To Leave', 'Tolerance', 'Edge Softness', 'Match colors']);
+    fxNames('ADBE 4ColorGradient', ['p:Point 1', 'c:Color 1', 'p:Point 2', 'c:Color 2', 'p:Point 3', 'c:Color 3', 'p:Point 4', 'c:Color 4',
+        'Blend', 'Jitter', 'Opacity', 'Blending Mode']);
+    fxNames('ADBE Bevel Alpha', ['Edge Thickness', 'Light Angle', 'c:Light Color', 'Light Intensity']);
+    fxNames('ADBE Twirl', ['Angle', 'Twirl Radius', 'p:Twirl Center']);
+    fxNames('ADBE Ripple', ['Radius', 'p:Center of Ripple', 'Type of Conversion', 'Wave Speed', 'Wave Width', 'Wave Height', 'Ripple Phase']);
+    fxNames('CC Lens', ['p:Center', 'Size', 'Convergence']);
+    fxNames('CC Kaleida', ['p:Center', 'Size', 'Mirroring', 'Rotation', 'Floating Center']);
+    fxNames('ADBE Polar Coordinates', ['Interpolation', 'Type of Conversion']);
+    fxNames('ADBE Turbulent Displace', ['Displacement', 'Amount', 'Size', 'p:Offset (Turbulence)', 'Complexity', 'Evolution']);
+    fxNames('ADBE Mirror', ['p:Reflection Center', 'Reflection Angle']);
+    fxNames('ADBE Posterize Time', ['Frame Rate']);
+    fxNames('ADBE Block Dissolve', ['Transition Completion', 'Block Width', 'Block Height', 'Feather', 'Soft Edges (Best Quality)']);
+    fxNames('CC Page Turn', ['Controls', 'p:Fold Position', 'Fold Direction', 'Fold Radius', 'Light Direction', 'Render', 'l:Back Page',
+        'Back Opacity', 'c:Paper Color']);
+    fxNames('ADBE Offset', ['p:Shift Center To', 'Blend With Original']);
+    fxNames('ADBE Minimax', ['Operation', 'Radius', 'Channel', 'Direction', "Don't Shrink Edges"]);
+    fxNames('ADBE CHANNEL MIXER', ['Red-Red', 'Red-Green', 'Red-Blue', 'Red-Const', 'Green-Red', 'Green-Green', 'Green-Blue', 'Green-Const',
+        'Blue-Red', 'Blue-Green', 'Blue-Blue', 'Blue-Const', 'Monochrome']);
+
+    function isMN(k) { return /-\d{4}$/.test(k); }
+    // the kind of value v needs: a number, a 2D point or a color
+    function kindOf(v) {
+        if (typeof v === 'number' || typeof v === 'boolean') { return 'n'; }
+        if (v instanceof Array) { return v.length === 2 ? 'p' : (v.length >= 3 ? 'c' : ''); }
+        return '';
+    }
+    function kindOK(p, kind) {
+        if (!kind) { return true; }
+        var t;
+        try { t = p.propertyValueType; } catch (e) { return false; }
+        var V = PropertyValueType;
+        if (kind === 'n') { return t === V.OneD; }
+        if (kind === 'c') { return t === V.COLOR; }
+        if (kind === 'p') { return t === V.TwoD_SPATIAL || t === V.TwoD || t === V.ThreeD_SPATIAL || t === V.ThreeD; }
+        if (kind === 'l') { return t === V.LAYER_INDEX; }
+        if (kind === 'm') { return t === V.MASK_INDEX; }
+        return true;
+    }
+    function fxTry(e, key) {
+        try { return e.property(key); } catch (err) { return null; }
+    }
+    // effect parameter from keys: match names ('Effect-000N'), English names and panel indices.
+    // want: the kind of value about to be written ('' = take it from the key's entry in FXN).
+    function fxParam(e, keys, want) {
+        if (!e) { return null; }
+        var mnE = '';
+        try { mnE = e.matchName; } catch (e0) {}
+        var names = [], mns = [], idx = [], kind = want || '', i, k, info;
+        for (i = 0; i < keys.length; i++) {
+            k = keys[i];
+            if (typeof k === 'number') { idx.push(k); continue; }
+            if (!isMN(k)) { names.push(k); continue; }
+            mns.push(k);
+            info = FXN[k];
+            if (info) { if (!kind) { kind = info[1]; } if (!FXV[mnE]) { names.unshift(info[0]); } }
+        }
+        var order = FXV[mnE] ? [mns, names, idx] : [names, mns, idx];
+        for (var g = 0; g < order.length; g++) {
+            for (i = 0; i < order[g].length; i++) {
+                var p = fxTry(e, order[g][i]);
+                if (p && kindOK(p, kind)) { return p; }
+            }
+        }
+        // a point, color or layer parameter that is the only one of its kind on the effect
+        if (kind === 'c' || kind === 'p' || kind === 'l') {
+            var one = null, n = 0;
+            try { n = e.numProperties; } catch (e1) {}
+            for (i = 1; i <= n; i++) {
+                var q2 = fxTry(e, i);
+                if (q2 && kindOK(q2, kind)) { if (one) { return null; } one = q2; }
+            }
+            return one;
+        }
+        return null;
+    }
+
+    // CC Toner, by its real match names (After Effects added Tones, Brights and Darktones later, as -0005..-0007)
+    var TN = { tones: ['CC Toner-0005', 'Tones'], hi: ['CC Toner-0001', 'Highlights'], br: ['CC Toner-0006', 'Brights'],
+        mid: ['CC Toner-0002', 'Midtones'], dk: ['CC Toner-0007', 'Darktones'], sh: ['CC Toner-0003', 'Shadows'], blend: ['CC Toner-0004', 'Blend w. Original'] };
+    var TN_PENTONE = 3;
+
     // ==================================================================
     // ENGINES: building blocks the 2.0 tools share
     // ==================================================================
@@ -811,7 +932,7 @@ var SaaSFlow = (function () {
     function wire(e, pairs) {
         if (!e) { return; }
         for (var i = 0; i < pairs.length; i++) {
-            var pr = fxParam(e, pairs[i][0]), v = pairs[i][1];
+            var v = pairs[i][1], pr = fxParam(e, pairs[i][0], kindOf(v));
             if (!pr) { continue; }
             if (typeof v === 'string') { setExpr(pr, v); } else { try { pr.setValue(v); } catch (err) {} }
         }
@@ -819,8 +940,24 @@ var SaaSFlow = (function () {
     // a 0..100 expression written into a percentage parameter, whatever range it keeps (0-100, 0-1 or 0-255)
     // (pre: statements that run first)
     function wirePct(e, keys, code, pre) {
-        var pr = e ? fxParam(e, keys) : null;
+        var pr = e ? fxParam(e, keys, 'n') : null;
         if (pr) { setExpr(pr, (pre ? pre + '\n' : '') + '(' + code + ') * ' + pctScale(pr) + ';'); }
+    }
+    // Where an effect's points live. Text and shape layers are moved, scaled and rotated before their
+    // effects run (masks still come first, in the layer's own space), so a point an effect takes (a centre,
+    // a ramp end) is a comp point there and the effect works on a comp-sized area. On footage, solids and
+    // precomps effects run first, in the layer's own pixels. fxSpace(L) is expression code that defines
+    // sfFx(p): a point of L's own space -> the effect's space; sfFk: effect pixels per layer pixel;
+    // sfBuf: the size of the area the effect works on (what a % radius is a share of).
+    function isVectorLayer(L) { return isText(L) || isShape(L); }
+    function fxSpace(L) {
+        var z = false;
+        try { z = L.threeDLayer; } catch (e) {}
+        if (!isVectorLayer(L)) { return 'function sfFx(p) { return [p[0], p[1]]; }\nvar sfFk = 1, sfBuf = [width, height];\n'; }
+        if (z) { return 'function sfFx(p) { var q = fromCompToSurface(toComp(p)); return [q[0], q[1]]; }\nvar sfFk = 1, sfBuf = [width, height];\n'; }
+        return ['function sfFx(p) { var q = toComp(p); return [q[0], q[1]]; }',
+            'var sfFk0 = toComp([0, 0]), sfFk1 = toComp([100, 0]), sfFk = Math.max(Math.sqrt((sfFk1[0] - sfFk0[0]) * (sfFk1[0] - sfFk0[0]) + (sfFk1[1] - sfFk0[1]) * (sfFk1[1] - sfFk0[1])) / 100, 0.001);',
+            'var sfBuf = [thisComp.width, thisComp.height];', ''].join('\n');
     }
     // expression body that is `code` while the rig is on and `off` otherwise
     function onOr(def, px, code, off) { return onX(def, px) + ' ? (' + code + ') : (' + off + ');'; }
@@ -891,10 +1028,65 @@ var SaaSFlow = (function () {
     // def.len(p): length when nothing is selected (from the playhead); default: to the end of the comp.
     // def.atPlayhead: start at the playhead for def.len(p) even when layers are selected (it goes above them).
     // ------------------------------------------------------------------
+    // def.matte: with layers selected, one rig per layer, right above it and cut to its alpha (track matte),
+    // so the look stays on that layer; with nothing selected, one rig over the whole comp. Re-applying, with
+    // the rig or its layer selected, rebuilds that rig and keeps its matte.
+    function matteOf(L) {
+        try { if (L.hasTrackMatte && L.trackMatteLayer) { return L.trackMatteLayer; } } catch (e) {}
+        return null;
+    }
+    function matteRigFor(def, c, T) {
+        for (var i = 1; i <= c.numLayers; i++) {
+            var X = c.layer(i);
+            if (X.index === T.index || !hasHeader(X, def)) { continue; }
+            var M = matteOf(X);
+            if (M && M.index === T.index) { return X; }
+        }
+        return null;
+    }
+    function matteRig(c, D, def, T) {
+        var Ls = [D], hs = def.helpers || [], all = true, i;
+        for (i = 0; i < hs.length; i++) { Ls = Ls.concat(linkedHelpers(c, D, hs[i])); }
+        for (i = 0; i < Ls.length; i++) {
+            var done = false;
+            try { Ls[i].setTrackMatte(T, TrackMatteType.ALPHA); done = true; } catch (e0) {}
+            if (!done) { all = false; }
+        }
+        // the layer is the matte and still shows itself
+        try { T.enabled = true; } catch (e1) {}
+        if (!all) { lastWarn.push('noMatte'); }
+    }
     function creatorTool(def, make, build) {
         def.creates = true;
+        function one(ctx, p, old, targets, mt) {
+            var c = ctx.comp, span;
+            if (old) { span = [old.inPoint, old.outPoint]; }
+            else if (mt) { span = [mt.inPoint, mt.outPoint]; }
+            else if (targets.length && !def.wholeComp && !def.atPlayhead) { span = spanOf(targets); }
+            else if (def.wholeComp) { span = [0, c.duration]; }
+            else {
+                var t0 = (c.time > 0 && c.time < c.duration - c.frameDuration) ? c.time : 0;
+                var len = def.len ? num(def.len(p), c.duration) : c.duration;
+                span = [t0, Math.min(c.duration, t0 + Math.max(len, c.frameDuration * 2))];
+            }
+            var D = make(c, p, ctx, targets);
+            if (!D) { return null; }
+            try {
+                if (old) { D.moveBefore(old); }
+                else if (mt) { D.moveBefore(mt); }
+                else if (def.top || !targets.length) { D.moveToBeginning(); }
+                else { D.moveBefore(topMost(targets)); }
+            } catch (e0) {}
+            if (old) { def.remove(old, ctx); }
+            setSpan(D, span[0], span[1]);
+            var x = def.extra ? (def.extra(D, p, ctx, targets) || {}) : {};
+            makeControls(D, def, p, x);
+            build(D, p, ctx, targets);
+            if (mt) { matteRig(c, D, def, mt); }
+            return D;
+        }
         def.apply = function (ctx, p) {
-            var c = ctx.comp, old = null, targets = [], i;
+            var c = ctx.comp, old = null, targets = [], made = [], i, D;
             for (i = 0; i < ctx.sel.length; i++) {
                 var S = ctx.sel[i];
                 if (hasHeader(S, this)) { if (!old) { old = S; } continue; }
@@ -904,30 +1096,19 @@ var SaaSFlow = (function () {
             }
             if (def.needTargets && !targets.length && !old) { return fail(def.needCode || 'noSel'); }
             if (old && def.needTargets && !targets.length && def.targetsOf) { targets = def.targetsOf(old); }
-            var span = null;
-            if (old) { span = [old.inPoint, old.outPoint]; }
-            else if (targets.length && !def.wholeComp && !def.atPlayhead) { span = spanOf(targets); }
-            else if (def.wholeComp) { span = [0, c.duration]; }
-            else {
-                var t0 = (c.time > 0 && c.time < c.duration - c.frameDuration) ? c.time : 0;
-                var len = def.len ? num(def.len(p), c.duration) : c.duration;
-                span = [t0, Math.min(c.duration, t0 + Math.max(len, c.frameDuration * 2))];
+            if (def.matte && !old && targets.length) {
+                for (i = 0; i < targets.length; i++) {
+                    D = one(ctx, p, matteRigFor(def, c, targets[i]), [targets[i]], targets[i]);
+                    if (!D) { return fail(def.needCode || 'noSel'); }
+                    made.push(D);
+                }
+            } else {
+                D = one(ctx, p, old, targets, (def.matte && old) ? matteOf(old) : null);
+                if (!D) { return fail(def.needCode || 'noSel'); }
+                made.push(D);
             }
-            var below = old;
-            var D = make(c, p, ctx, targets);
-            if (!D) { return fail(def.needCode || 'noSel'); }
-            try {
-                if (below) { D.moveBefore(below); }
-                else if (def.top || !targets.length) { D.moveToBeginning(); }
-                else { D.moveBefore(topMost(targets)); }
-            } catch (e0) {}
-            if (old) { this.remove(old, ctx); }
-            setSpan(D, span[0], span[1]);
-            var x = def.extra ? (def.extra(D, p, ctx, targets) || {}) : {};
-            makeControls(D, this, p, x);
-            build(D, p, ctx, targets);
-            selectOnly(c, [D]);
-            return ok(1, { created: D.name });
+            selectOnly(c, made);
+            return ok(made.length, { created: made[0].name });
         };
         def.remove = function (L) {
             if (!hasHeader(L, this)) { return; }
@@ -1032,9 +1213,9 @@ var SaaSFlow = (function () {
         forEachProp(fxGroup(D), function (pr) {
             try { if (pr.propertyValueType === PropertyValueType.LAYER_INDEX && pr.value === me) { pr.setValue(D.index); } } catch (eL) {}
         });
-        try { D.parent = null; } catch (e3) {}
+        // parented with a jump: the copy's identity transform then puts it exactly over L
+        try { D.setParentWithJump(L); } catch (e3) { try { D.parent = L; } catch (e4) {} }
         identityTransform(D);
-        try { D.parent = L; } catch (e4) {}
         try { D.shy = false; } catch (e5) {}
         // the copy keeps L's clock (same start time, so video shows the same frame); it is only stretched
         // over the comp where its source allows, and its expressions hide it outside L's in and out points
@@ -3003,7 +3184,7 @@ var SaaSFlow = (function () {
         var C = c.layers.addCamera('SaaSFlow Camera', [c.width / 2, c.height / 2]);
         try { C.autoOrient = AutoOrientType.NO_AUTO_ORIENT; } catch (e0) {}
         mark(C, tag);
-        try { C.parent = N; } catch (e1) {}
+        try { C.setParentWithJump(N); } catch (e1) { try { C.parent = N; } catch (e1b) {} }
         try { tr(C).property('ADBE Position').setValue([0, 0, -dist]); } catch (e2) {}
         try { tr(C).property('ADBE Orientation').setValue([0, 0, 0]); } catch (e3) {}
         coverSpan(c, C, [N]);
@@ -3791,8 +3972,8 @@ var SaaSFlow = (function () {
     });
 
     // ---------------- Gradient ----------------
-    function gradPoints(which) {
-        return ['var r = sourceRectAtTime(time, false);',
+    function gradPoints(which, L) {
+        return [fxSpace(L) + 'var r = sourceRectAtTime(time, false);',
             'var cx = r.left + r.width / 2, cy = r.top + r.height / 2;',
             'var a = (' + fx('Gradient - Angle') + ' + ' + fx('Gradient - Speed') + ' * (time - inPoint)) * Math.PI / 180;',
             'var ux = Math.sin(a), uy = -Math.cos(a);',
@@ -3805,7 +3986,7 @@ var SaaSFlow = (function () {
             '} else {',
             '  res = ' + (which === 'start' ? '[cx - ux * h, cy - uy * h]' : '[cx + ux * h, cy + uy * h]') + ';',
             '}',
-            'res;'].join('\n');
+            'sfFx(res);'].join('\n');
     }
 
     T({
@@ -3827,9 +4008,9 @@ var SaaSFlow = (function () {
                 this.remove(L, ctx);
                 makeControls(L, this, p, null);
                 var g = addFx(L, 'ADBE Ramp', 'Gradient - Ramp FX');
-                setExpr(fxParam(g, ['ADBE Ramp-0001', 1]), gradPoints('start'));
+                setExpr(fxParam(g, ['ADBE Ramp-0001', 1]), gradPoints('start', L));
                 setExpr(fxParam(g, ['ADBE Ramp-0002', 2]), fx('Gradient - Color 1') + ';');
-                setExpr(fxParam(g, ['ADBE Ramp-0003', 3]), gradPoints('end'));
+                setExpr(fxParam(g, ['ADBE Ramp-0003', 3]), gradPoints('end', L));
                 setExpr(fxParam(g, ['ADBE Ramp-0004', 4]), fx('Gradient - Color 2') + ';');
                 setExpr(fxParam(g, ['ADBE Ramp-0005', 5]), 'clamp(Math.round(' + fx('Gradient - Shape') + '), 1, 2);');
                 var bl = fxParam(g, ['ADBE Ramp-0007', 7]), sc = pctScale(bl);
@@ -3989,9 +4170,9 @@ var SaaSFlow = (function () {
         var e = rigFx(L, d, 'CC Light Rays', 'Rays FX');
         wire(e, [
             [['CC Light Rays-0001', 1], onOr(d, '', 'Math.max(' + K('Intensity') + ', 0) * (1 - ' + K('Flicker') + ' / 100 * Math.max(0, noise((time - inPoint) * 7.1)))', '0')],
-            [['CC Light Rays-0002', 2], ['var r = sourceRectAtTime(time, false);',
+            [['CC Light Rays-0002', 2], [fxSpace(L) + 'var r = sourceRectAtTime(time, false);',
                 'var u = ' + K('Origin X') + ' / 100 + ' + K('Sweep') + ' / 100 * Math.sin(2 * Math.PI * ' + K('Sweep Speed') + ' * (time - inPoint));',
-                '[r.left + r.width * u, r.top + r.height * ' + K('Origin Y') + ' / 100];'].join('\n')],
+                'sfFx([r.left + r.width * u, r.top + r.height * ' + K('Origin Y') + ' / 100]);'].join('\n')],
             [['CC Light Rays-0003', 3], 'Math.max(' + K('Source Size') + ', 0);'],
             [['CC Light Rays-0004', 4], 'clamp(' + K('Softness') + ', 0, 100);'],
             [['CC Light Rays-0005', 5], 'clamp(' + R('Shape') + ', 1, 2);'],
@@ -4075,7 +4256,7 @@ var SaaSFlow = (function () {
         // lean: a skew about the flip edge
         if (cfg.skew) {
             var e = rigFx(D, def, 'ADBE Geometry2', 'Skew FX');
-            var piv = axis + '\nsfV ? [sfR.left + sfR.width / 2, sfAx] : [sfAx, sfR.top + sfR.height / 2];';
+            var piv = fxSpace(D) + axis + '\nsfFx(sfV ? [sfR.left + sfR.width / 2, sfAx] : [sfAx, sfR.top + sfR.height / 2]);';
             wire(e, [[['ADBE Geometry2-0001', 1], piv], [['ADBE Geometry2-0002', 2], piv],
                 [['ADBE Geometry2-0005', 6], 'clamp(' + cfg.skew + ', -85, 85);'],
                 [['ADBE Geometry2-0006', 7], axis + '\nsfV ? 0 : 90;']]);
@@ -4488,23 +4669,23 @@ var SaaSFlow = (function () {
         ]
     }, function (L) {
         var d = TOOLS.chrome, K = kx(d), R = kr(d);
-        var rect = 'var sfR = sourceRectAtTime(time, false), sfMid = sfR.top + sfR.height * ' + K('Horizon') + ' / 100, sfSp = sfR.height * Math.max(' + K('Band Size') + ', 5) / 200;\n';
+        var rect = fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfMid = sfR.top + sfR.height * ' + K('Horizon') + ' / 100, sfSp = sfR.height * Math.max(' + K('Band Size') + ', 5) / 200;\n';
         var ramp = rigFx(L, d, 'ADBE Ramp', 'Ramp FX');
-        wire(ramp, [[['ADBE Ramp-0001', 1], rect + '[sfR.left + sfR.width / 2, sfMid - sfSp];'], [['ADBE Ramp-0002', 2], [0, 0, 0, 1]],
-            [['ADBE Ramp-0003', 3], rect + '[sfR.left + sfR.width / 2, sfMid + sfSp];'], [['ADBE Ramp-0004', 4], [1, 1, 1, 1]], [['ADBE Ramp-0005', 5], 1]]);
+        wire(ramp, [[['ADBE Ramp-0001', 1], rect + 'sfFx([sfR.left + sfR.width / 2, sfMid - sfSp]);'], [['ADBE Ramp-0002', 2], [0, 0, 0, 1]],
+            [['ADBE Ramp-0003', 3], rect + 'sfFx([sfR.left + sfR.width / 2, sfMid + sfSp]);'], [['ADBE Ramp-0004', 4], [1, 1, 1, 1]], [['ADBE Ramp-0005', 5], 1]]);
         wirePct(ramp, ['ADBE Ramp-0007', 7], onX(d) + ' ? 0 : 100');
         var tn = rigFx(L, d, 'CC Toner', 'Metal FX');
         var pal = metalPalette(K, R) + '\n';
         // CC Toner (Pentone) maps dark to light: shadows, darktones, midtones, brights, highlights
-        wire(tn, [[['CC Toner-0001', 1], 3], [['CC Toner-0006', 6], pal + 'sfP[0];'], [['CC Toner-0005', 5], pal + 'sfP[1];'], [['CC Toner-0004', 4], pal + 'sfP[2];'],
-            [['CC Toner-0003', 3], pal + 'sfP[3];'], [['CC Toner-0002', 2], pal + 'sfP[4];']]);
-        wirePct(tn, ['CC Toner-0007', 7], onX(d) + ' ? 0 : 100');
+        wire(tn, [[TN.tones, TN_PENTONE], [TN.sh, pal + 'sfP[0];'], [TN.dk, pal + 'sfP[1];'], [TN.mid, pal + 'sfP[2];'],
+            [TN.br, pal + 'sfP[3];'], [TN.hi, pal + 'sfP[4];']]);
+        wirePct(tn, TN.blend, onX(d) + ' ? 0 : 100');
         var bv = rigFx(L, d, 'ADBE Bevel Alpha', 'Bevel FX');
         wire(bv, [[['ADBE Bevel Alpha-0001', 1], onX(d) + ' ? Math.max(' + K('Bevel') + ', 0) : 0;'], [['ADBE Bevel Alpha-0002', 2], K('Light Angle') + ';']]);
         wirePct(bv, ['ADBE Bevel Alpha-0004', 4], onX(d) + ' ? clamp(' + K('Bevel Light') + ', 0, 100) : 0');
         var sw = rigFx(L, d, 'CC Light Sweep', 'Shine FX');
         wire(sw, [
-            [['CC Light Sweep-0001', 1], 'var sfR = sourceRectAtTime(time, false), sfS = ' + K('Shine Speed') + ';\nvar sfU = sfS > 0 ? ((time - inPoint) * sfS % 1) * 1.6 - 0.3 : 0.3;\n[sfR.left + sfR.width * sfU, sfR.top + sfR.height / 2];'],
+            [['CC Light Sweep-0001', 1], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfS = ' + K('Shine Speed') + ';\nvar sfU = sfS > 0 ? ((time - inPoint) * sfS % 1) * 1.6 - 0.3 : 0.3;\nsfFx([sfR.left + sfR.width * sfU, sfR.top + sfR.height / 2]);'],
             [['CC Light Sweep-0002', 2], K('Light Angle') + ' + 90;'], [['CC Light Sweep-0003', 3], 2],
             [['CC Light Sweep-0004', 4], 'Math.max(' + K('Shine Width') + ', 1);'],
             [['CC Light Sweep-0005', 5], onX(d) + ' ? clamp(' + K('Shine') + ', 0, 100) : 0;'],
@@ -4537,9 +4718,9 @@ var SaaSFlow = (function () {
         return out;
     }
     // CC Toner in Pentone mode maps dark to light onto shadows, darktones, midtones, brights, highlights
-    var TONER5 = [['CC Toner-0006', 6], ['CC Toner-0005', 5], ['CC Toner-0004', 4], ['CC Toner-0003', 3], ['CC Toner-0002', 2]];
+    var TONER5 = [TN.sh, TN.dk, TN.mid, TN.br, TN.hi];
     function wireToner(e, pre, slot) {
-        var pairs = [[['CC Toner-0001', 1], 3]];
+        var pairs = [[TN.tones, TN_PENTONE]];
         for (var k = 0; k < 5; k++) { pairs.push([TONER5[k], pre + slot(k) + ';']); }
         wire(e, pairs);
     }
@@ -4576,7 +4757,7 @@ var SaaSFlow = (function () {
     }, function (L) {
         var d = TOOLS.proGradient, K = kx(d), R = kr(d), on = onX(d);
         // the gradient's frame: centre, direction, half length (linear) and radius (radial), animated
-        var G = ['var sfR = sourceRectAtTime(time, false), sfW = Math.max(sfR.width, 1), sfH = Math.max(sfR.height, 1);',
+        var G = [fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfW = Math.max(sfR.width, 1), sfH = Math.max(sfR.height, 1);',
             'var sfSh = ' + R('Shape') + ', sfAn = ' + R('Animation') + ', sfT = (time - inPoint) * ' + K('Speed') + ';',
             'var sfA = (' + K('Angle') + ' + (sfAn == 2 ? sfT * 45 : 0) + (sfAn == 5 ? noise(sfT * 0.35 + 7.1) * 40 : 0)) * Math.PI / 180;',
             'var sfD = [Math.sin(sfA), -Math.cos(sfA)];',
@@ -4587,9 +4768,9 @@ var SaaSFlow = (function () {
             'var sfHl = Math.max((Math.abs(sfD[0]) * sfW + Math.abs(sfD[1]) * sfH) / 2 * sfSc, 0.5), sfRr = Math.max(Math.sqrt(sfW * sfW + sfH * sfH) / 2 * sfSc, 1);'].join('\n') + '\n';
         var ramp = rigFx(L, d, 'ADBE Ramp', 'Ramp FX');
         wire(ramp, [
-            [['ADBE Ramp-0001', 1], G + 'sfSh == 2 ? [sfCx, sfCy] : [sfCx - sfD[0] * sfHl, sfCy - sfD[1] * sfHl];'],
+            [['ADBE Ramp-0001', 1], G + 'sfFx(sfSh == 2 ? [sfCx, sfCy] : [sfCx - sfD[0] * sfHl, sfCy - sfD[1] * sfHl]);'],
             [['ADBE Ramp-0002', 2], [0, 0, 0, 1]],
-            [['ADBE Ramp-0003', 3], G + 'sfSh == 2 ? [sfCx + sfRr, sfCy] : [sfCx + sfD[0] * sfHl, sfCy + sfD[1] * sfHl];'],
+            [['ADBE Ramp-0003', 3], G + 'sfFx(sfSh == 2 ? [sfCx + sfRr, sfCy] : [sfCx + sfD[0] * sfHl, sfCy + sfD[1] * sfHl]);'],
             [['ADBE Ramp-0004', 4], [1, 1, 1, 1]],
             [['ADBE Ramp-0005', 5], R('Shape') + ' == 2 ? 2 : 1;']
         ]);
@@ -4599,12 +4780,12 @@ var SaaSFlow = (function () {
             'function sfSlot(k) { var u = sfSh == 3 ? Math.abs(k / 2 - 1) : k / 4; return sfAn == 3 ? sfAt(u + sfPh, true) : sfAt(u, false); }\n';
         var tn = rigFx(L, d, 'CC Toner', 'Map FX');
         wireToner(tn, st, function (k) { return 'sfSlot(' + k + ')'; });
-        wirePct(tn, ['CC Toner-0007', 7], on + ' && ' + R('Shape') + ' != 4 ? 0 : 100');
+        wirePct(tn, TN.blend, on + ' && ' + R('Shape') + ' != 4 ? 0 : 100');
         // four corners: colours go round clockwise from the top left; Color Flow turns them round
         var GC = G + 'var sfRo = sfA - Math.PI * 0.75, sfCo = Math.cos(sfRo), sfSi = Math.sin(sfRo);\n' +
             'function sfP(ux, uy, s) { var x = ux * sfW / 2 * sfSc, y = uy * sfH / 2 * sfSc;\n' +
             '  if (sfAn == 5) { x += noise(sfT * 0.5 + s * 5.3) * sfW * 0.2; y += noise(sfT * 0.5 + s * 9.1 + 4) * sfH * 0.2; }\n' +
-            '  return [sfCx + x * sfCo - y * sfSi, sfCy + x * sfSi + y * sfCo]; }\n';
+            '  return sfFx([sfCx + x * sfCo - y * sfSi, sfCy + x * sfSi + y * sfCo]); }\n';
         var CC = xStops(K, R) + '\nvar sfPh = ' + R('Animation') + ' == 3 ? (time - inPoint) * ' + K('Speed') + ' * 0.5 : 0;\n';
         var fc = rigFx(L, d, 'ADBE 4ColorGradient', 'Corners FX');
         wire(fc, [
@@ -4647,7 +4828,7 @@ var SaaSFlow = (function () {
             'function sfSlot(k) { var u = sfRv ? 1 - k / 4 : k / 4; return sfAt(u + sfOf, sfCs > 0); }\n';
         var tn = rigFx(L, d, 'CC Toner', 'Map FX');
         wireToner(tn, st, function (k) { return 'sfSlot(' + k + ')'; });
-        wirePct(tn, ['CC Toner-0007', 7], on + ' ? 0 : 100');
+        wirePct(tn, TN.blend, on + ' ? 0 : 100');
         mixFx(L, d, on + ' ? 100 - clamp(' + K('Mix') + ', 0, 100) : 100');
     });
 
@@ -4709,8 +4890,8 @@ var SaaSFlow = (function () {
         ]);
         // split toning: the look's three tones laid over at its toning strength
         var tn = rigFx(A, d, 'CC Toner', 'Tone FX');
-        wire(tn, [[['CC Toner-0001', 1], 2], [['CC Toner-0002', 2], G + 'sfG[2];'], [['CC Toner-0004', 4], G + 'sfG[1];'], [['CC Toner-0006', 6], G + 'sfG[0];']]);
-        wirePct(tn, ['CC Toner-0007', 7], 'sfOn ? 100 - clamp(sfG[3] * sfS, 0, 100) : 100', G);
+        wire(tn, [[TN.tones, 2], [TN.hi, G + 'sfG[2];'], [TN.mid, G + 'sfG[1];'], [TN.sh, G + 'sfG[0];']]);
+        wirePct(tn, TN.blend, 'sfOn ? 100 - clamp(sfG[3] * sfS, 0, 100) : 100', G);
         var bc = rigFx(A, d, 'ADBE Brightness & Contrast 2', 'Light FX');
         wire(bc, [[['ADBE Brightness & Contrast 2-0001', 1], G + 'sfOn ? (' + K('Exposure') + ' + sfG[8] * sfS) * 0.75 : 0;'],
             [['ADBE Brightness & Contrast 2-0002', 2], G + 'sfOn ? clamp(' + K('Contrast') + ' + sfG[5] * sfS, -100, 100) : 0;']]);
@@ -5052,9 +5233,9 @@ var SaaSFlow = (function () {
         var common = shineCommon(), e = addFx(L, 'CC Light Sweep', 'Shine - Sweep FX');
         setParam(e, ['CC Light Sweep-0003', 'Shape', 3], 2);
         e = findFx(L, 'Shine - Sweep FX');
-        setExpr(fxParam(e, ['CC Light Sweep-0001', 'Center', 1]), common + '\n[sfCx, sfCy];');
+        setExpr(fxParam(e, ['CC Light Sweep-0001', 'Center', 1]), fxSpace(L) + common + '\nsfFx([sfCx, sfCy]);');
         setExpr(fxParam(e, ['CC Light Sweep-0002', 'Direction', 2]), common + '\nsfAng;');
-        setExpr(fxParam(e, ['CC Light Sweep-0004', 'Width', 4]), common + '\nsfW;');
+        setExpr(fxParam(e, ['CC Light Sweep-0004', 'Width', 4]), fxSpace(L) + common + '\nsfW * sfFk;');
         setExpr(fxParam(e, ['CC Light Sweep-0005', 'Sweep Intensity', 5]), common + '\nsfAct ? Math.max(' + fx('Shine - Intensity') + ', 0) : 0;');
         setExpr(fxParam(e, ['CC Light Sweep-0006', 'Edge Intensity', 6]), common + '\nsfAct ? 0.6 * Math.max(' + fx('Shine - Intensity') + ', 0) : 0;');
         setExpr(fxParam(e, ['CC Light Sweep-0008', 'Light Color', 8]), fx('Shine - Color') + ';');
@@ -5080,9 +5261,21 @@ var SaaSFlow = (function () {
     // expression: a point of the layer given as an offset from its centre in % of its half size
     // (xCenterPt needs sfR = the layer's rectangle)
     function xCenterPt(K) { return '[sfR.left + sfR.width / 2 * (1 + ' + K('Center X') + ' / 100), sfR.top + sfR.height / 2 * (1 + ' + K('Center Y') + ' / 100)]'; }
-    function xCenter(K) { return 'var sfR = sourceRectAtTime(time, false);\n' + xCenterPt(K) + ';'; }
-    // comp point -> the layer's own space: 3D layers on their surface as the camera sees it
-    function surfFn(L) { var z = false; try { z = L.threeDLayer; } catch (e) {} return z ? 'fromCompToSurface' : 'fromComp'; }
+    // that point in the space L's effects work in (see fxSpace)
+    function xCenter(L, K) { return fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nsfFx(' + xCenterPt(K) + ');'; }
+    // comp point -> the space L's effects work in: text and shape layers use comp points as they are,
+    // 3D layers their surface as the camera sees it, other layers their own space
+    function surfFn(L) {
+        var z = false;
+        try { z = L.threeDLayer; } catch (e) {}
+        if (z) { return 'fromCompToSurface'; }
+        return isVectorLayer(L) ? '(function (p) { return p; })' : 'fromComp';
+    }
+    // a radius given in % of the layer's size, as the % of the effect's area that the effect wants
+    function xPctOfLayer(L, pct) {
+        return fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\n' +
+            'clamp(' + pct + ' * Math.max(sfR.width, sfR.height) * sfFk / Math.max(sfBuf[0], sfBuf[1], 1), 0, 100);';
+    }
     var CENTER_XY = [['centerX', 'sl', 'Center X', rg(-100, 100, '%'), 0], ['centerY', 'sl', 'Center Y', rg(-100, 100, '%'), 0]];
     var START_AT = ['start', 'sl', 'Start', rg(0, 60, 's', 0.05), 0];
 
@@ -5093,7 +5286,7 @@ var SaaSFlow = (function () {
         try { G.blendingMode = BlendingMode[GRAIN_BLEND[i < 0 ? 0 : i]]; } catch (e) {}
     }
     creatorTool({
-        id: 'filmGrain', title: 'Film Grain', prefix: 'Film Grain - ', top: true, wholeComp: true,
+        id: 'filmGrain', title: 'Film Grain', prefix: 'Film Grain - ', top: true, wholeComp: true, matte: true,
         controls: [
             ['amount', 'sl', 'Amount', rg(0, 100, '%'), 35],
             ['size', 'sl', 'Grain Size', rg(100, 400, '%'), 120],
@@ -5162,7 +5355,7 @@ var SaaSFlow = (function () {
 
     // ---------------- VHS: tape wobble, colour bleed, noise, tracking glitches, scanlines ----------------
     creatorTool({
-        id: 'vhs', title: 'VHS', prefix: 'VHS - ', top: true, wholeComp: true, helpers: ['vhsLines'],
+        id: 'vhs', title: 'VHS', prefix: 'VHS - ', top: true, wholeComp: true, matte: true, helpers: ['vhsLines'],
         controls: [
             ['amount', 'sl', 'Amount', rg(0, 100, '%'), 100],
             ['wobble', 'sl', 'Wobble', rg(0, 30, 'px', 0.5), 4],
@@ -5199,7 +5392,7 @@ var SaaSFlow = (function () {
 
     // ---------------- CRT Screen: curved glass, phosphor glow, flicker and scanlines ----------------
     creatorTool({
-        id: 'crt', title: 'CRT Screen', prefix: 'CRT - ', top: true, wholeComp: true, helpers: ['crtLines'],
+        id: 'crt', title: 'CRT Screen', prefix: 'CRT - ', top: true, wholeComp: true, matte: true, helpers: ['crtLines'],
         controls: [
             ['amount', 'sl', 'Amount', rg(0, 100, '%'), 100],
             ['curvature', 'sl', 'Curvature', rg(0, 100, '%'), 35],
@@ -5350,9 +5543,10 @@ var SaaSFlow = (function () {
         var d = TOOLS.ripple, K = kx(d), on = onX(d);
         var rp = rigFx(L, d, 'ADBE Ripple', 'Ripple FX');
         wire(rp, [
-            [['ADBE Ripple-0001', 1], 'var sfG = ' + K('Grow Time') + ', sfU = sfG > 0 ? clamp((time - inPoint - ' + K('Start') + ') / sfG, 0, 1) : 1;\n' +
-                on + ' ? clamp(' + K('Radius') + ', 0, 100) * (1 - Math.pow(1 - sfU, 3)) : 0;'],
-            [['ADBE Ripple-0002', 2], xCenter(K)],
+            [['ADBE Ripple-0001', 1], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfG = ' + K('Grow Time') + ', sfU = sfG > 0 ? clamp((time - inPoint - ' + K('Start') + ') / sfG, 0, 1) : 1;\n' +
+                'var sfPc = clamp(' + K('Radius') + ', 0, 100) * Math.max(sfR.width, sfR.height) * sfFk / Math.max(sfBuf[0], sfBuf[1], 1);\n' +
+                on + ' ? clamp(sfPc, 0, 100) * (1 - Math.pow(1 - sfU, 3)) : 0;'],
+            [['ADBE Ripple-0002', 2], xCenter(L, K)],
             [['ADBE Ripple-0004', 4], K('Wave Speed') + ';'],
             [['ADBE Ripple-0005', 5], 'Math.max(' + K('Wave Width') + ', 2);'],
             [['ADBE Ripple-0006', 6], on + ' ? Math.max(' + K('Wave Height') + ', 0) : 0;']
@@ -5399,13 +5593,13 @@ var SaaSFlow = (function () {
         ])
     }, function (L) {
         var d = TOOLS.bulge, K = kx(d), on = onX(d), sf = surfFn(L);
-        var rad = 'var sfR = sourceRectAtTime(time, false), sfRr = Math.max(Math.max(sfR.width, sfR.height) / 2 * ' + K('Radius') + ' / 100, 1);\n';
+        var rad = fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfRr = Math.max(Math.max(sfR.width, sfR.height) / 2 * ' + K('Radius') + ' / 100 * sfFk, 1);\n';
         var bu = rigFx(L, d, 'ADBE Bulge', 'Bulge FX');
         wire(bu, [
             [['ADBE Bulge-0001', 1], rad + 'sfRr;'], [['ADBE Bulge-0002', 2], rad + 'sfRr;'],
             [['ADBE Bulge-0003', 3], ['var sfF = null; try { sfF = effect(' + q(d.prefix + 'Follow Layer') + ')(1); } catch (er) { sfF = null; }',
                 'if (sfF != null && sfF.index != index) { var sfQ = sfF.sourceRectAtTime(time, false), sfP = sfF.toComp([sfQ.left + sfQ.width / 2, sfQ.top + sfQ.height / 2]), sfS = ' + sf + '([sfP[0], sfP[1]]); [sfS[0], sfS[1]]; }',
-                'else { ' + xCenter(K) + ' }'].join('\n')],
+                'else { ' + xCenter(L, K) + ' }'].join('\n')],
             [['ADBE Bulge-0004', 4], on + ' ? clamp(' + K('Strength') + ' * (1 + ' + K('Pulse') + ' / 100 * Math.sin((time - inPoint) * ' + K('Pulse Speed') + ' * 2 * Math.PI)), -4, 4) : 0;'],
             [['ADBE Bulge-0006', 6], 2]
         ]);
@@ -5434,8 +5628,8 @@ var SaaSFlow = (function () {
                 'else if (sfM == 3) { sfV = sfA * (1 - sfE(clamp((time - inPoint - ' + K('Start') + ') / sfD, 0, 1), sfZ)); }',
                 'else if (sfM == 4) { sfV = sfA * sfE(clamp((time - (outPoint - sfD)) / sfD, 0, 1), sfZ); }',
                 on + ' ? sfV : 0;'].join('\n')],
-            [['ADBE Twirl-0002', 2], 'clamp(' + K('Radius') + ', 0, 100);'],
-            [['ADBE Twirl-0003', 3], xCenter(K)]
+            [['ADBE Twirl-0002', 2], xPctOfLayer(L, K('Radius'))],
+            [['ADBE Twirl-0003', 3], xCenter(L, K)]
         ]);
     });
 
@@ -5456,7 +5650,7 @@ var SaaSFlow = (function () {
         wire(td, [
             [['ADBE Turbulent Displace-0002', 2], on + ' ? Math.max(' + K('Amount') + ', 0) : 0;'],
             [['ADBE Turbulent Displace-0003', 3], 'Math.max(' + K('Size') + ', 2);'],
-            [['ADBE Turbulent Displace-0004', 4], 'var sfR = sourceRectAtTime(time, false);\n[sfR.left + sfR.width / 2, sfR.top + sfR.height / 2 + (time - inPoint) * ' + K('Rise') + '];'],
+            [['ADBE Turbulent Displace-0004', 4], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfC = sfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);\n[sfC[0], sfC[1] + (time - inPoint) * ' + K('Rise') + '];'],
             [['ADBE Turbulent Displace-0005', 5], 'clamp(' + K('Detail') + ', 1, 10);'],
             [['ADBE Turbulent Displace-0006', 6], '(time - inPoint) * ' + K('Speed') + ' * 120;']
         ]);
@@ -5480,8 +5674,8 @@ var SaaSFlow = (function () {
         var d = TOOLS.kaleido, K = kx(d);
         var kd = rigFx(L, d, 'CC Kaleida', 'Kaleida FX');
         wire(kd, [
-            [['CC Kaleida-0001', 1], 'var sfR = sourceRectAtTime(time, false), sfT = time - inPoint, sfDr = ' + K('Center Drift') + ' / 100, sfC = ' + xCenterPt(K) + ';\n' +
-                '[sfC[0] + noise(sfT * 0.3 + 1.7) * sfR.width * 0.25 * sfDr, sfC[1] + noise(sfT * 0.3 + 8.9) * sfR.height * 0.25 * sfDr];'],
+            [['CC Kaleida-0001', 1], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfT = time - inPoint, sfDr = ' + K('Center Drift') + ' / 100, sfC = ' + xCenterPt(K) + ';\n' +
+                'sfFx([sfC[0] + noise(sfT * 0.3 + 1.7) * sfR.width * 0.25 * sfDr, sfC[1] + noise(sfT * 0.3 + 8.9) * sfR.height * 0.25 * sfDr]);'],
             [['CC Kaleida-0002', 2], 'Math.max(' + K('Size') + ', 0.1);'],
             [['CC Kaleida-0004', 4], K('Rotation') + ' + (time - inPoint) * ' + K('Spin') + ';'],
             [['CC Kaleida-0005', 5], K('Floating Center') + ' != 0 ? 1 : 0;']
@@ -5510,10 +5704,10 @@ var SaaSFlow = (function () {
         var d = TOOLS.mirror, K = kx(d), R = kr(d);
         var ang = 'var sfM = ' + R('Mirror') + ', sfF = ' + K('Flip Side') + ' != 0 ? 180 : 0;\n';
         var m1 = rigFx(L, d, 'ADBE Mirror', 'Mirror FX');
-        wire(m1, [[['ADBE Mirror-0001', 1], xCenter(K)],
+        wire(m1, [[['ADBE Mirror-0001', 1], xCenter(L, K)],
             [['ADBE Mirror-0002', 2], ang + '(sfM == 4 ? ' + K('Angle') + ' : (sfM == 2 ? 90 : 0)) + sfF;']]);
         var m2 = rigFx(L, d, 'ADBE Mirror', 'Quarter FX');
-        wire(m2, [[['ADBE Mirror-0001', 1], xCenter(K)], [['ADBE Mirror-0002', 2], 'var sfF = ' + K('Flip Side') + ' != 0 ? 180 : 0;\n90 + sfF;']]);
+        wire(m2, [[['ADBE Mirror-0001', 1], xCenter(L, K)], [['ADBE Mirror-0002', 2], 'var sfF = ' + K('Flip Side') + ' != 0 ? 180 : 0;\n90 + sfF;']]);
         mirrorSwitch(L, d);
     });
 
@@ -5532,7 +5726,7 @@ var SaaSFlow = (function () {
         wire(oc, [
             [['ADBE Optics Compensation-0001', 1], on + ' ? clamp(' + K('Amount') + ' * 1.2 * (1 + ' + K('Pulse') + ' / 100 * Math.sin((time - inPoint) * ' + K('Pulse Speed') + ' * 2 * Math.PI)), 0, 179) : 0;'],
             [['ADBE Optics Compensation-0002', 2], R('Lens') + ' == 1 ? 1 : 0;'],
-            [['ADBE Optics Compensation-0004', 4], 'var sfR = sourceRectAtTime(time, false);\n[sfR.left + sfR.width / 2, sfR.top + sfR.height / 2];']
+            [['ADBE Optics Compensation-0004', 4], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nsfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);']
         ]);
     });
 
@@ -5556,6 +5750,25 @@ var SaaSFlow = (function () {
             'else if (sfM == 3) { sfK = 1 - sfE(clamp((time - (outPoint - sfD)) / sfD, 0, 1), sfZ); }'].join('\n');
         wirePct(pc, ['ADBE Polar Coordinates-0001', 1], on + ' ? clamp(' + K('Amount') + ', 0, 100) * sfK : 0', amt);
         wire(pc, [[['ADBE Polar Coordinates-0002', 2], 'clamp(' + R('Type') + ', 1, 2);']]);
+        if (!isVectorLayer(L)) { return; }
+        // a text or shape layer is warped on a comp-sized area: it is first moved to the middle of that area
+        // and fitted to it (wrap: across its width, low down, so it makes a ring), then the result is put
+        // back where the layer is, at its size. Both follow Amount, so at 0 nothing moves.
+        var geo = [fxSpace(L), amt, 'var sfA = ' + on + ' ? clamp(' + K('Amount') + ', 0, 100) / 100 * sfK : 0, sfTy = clamp(' + R('Type') + ', 1, 2);',
+            'var sfR = sourceRectAtTime(time, false), sfC = sfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);',
+            'var sfW = Math.max(sfR.width * sfFk, 1), sfH = Math.max(sfR.height * sfFk, 1), sfM = Math.min(sfBuf[0], sfBuf[1]);',
+            'var sfTo = [sfBuf[0] / 2, sfBuf[1] * (sfTy == 1 ? 0.72 : 0.5)];',
+            'var sfIn = sfTy == 1 ? sfBuf[0] * 0.96 / sfW : sfM / Math.max(sfW, sfH);',
+            'var sfOut = sfTy == 1 ? Math.max(sfW, sfH) / sfM : sfW / sfBuf[0];',
+            'function sfMix(a, b) { return a + (b - a) * sfA; }'].join('\n') + '\n';
+        wire(rigFx(L, d, 'ADBE Geometry2', 'Fit FX'), [[['ADBE Geometry2-0011', 3], 1], [['ADBE Geometry2-0001', 1], geo + 'sfC;'],
+            [['ADBE Geometry2-0002', 2], geo + '[sfMix(sfC[0], sfTo[0]), sfMix(sfC[1], sfTo[1])];'],
+            [['ADBE Geometry2-0003', 4], geo + 'sfMix(100, 100 * sfIn);']]);
+        wire(rigFx(L, d, 'ADBE Geometry2', 'Place FX'), [[['ADBE Geometry2-0011', 3], 1], [['ADBE Geometry2-0001', 1], geo + '[sfMix(sfC[0], sfBuf[0] / 2), sfMix(sfC[1], sfBuf[1] / 2)];'],
+            [['ADBE Geometry2-0002', 2], geo + 'sfC;'],
+            [['ADBE Geometry2-0003', 4], geo + 'sfMix(100, 100 * sfOut);']]);
+        // the fit goes before the warp (effect objects are found again: adding effects invalidates them)
+        try { var fFit = findFx(L, d.prefix + 'Fit FX'), fPol = findFx(L, d.prefix + 'Polar FX'); fFit.moveTo(fPol.propertyIndex); } catch (eM) {}
     });
 
     // ==================================================================
@@ -6840,7 +7053,13 @@ var SaaSFlow = (function () {
         return null;
     }
     // a parameter anywhere inside an effect, topic groups included (string keys: match or display names)
+    // a parameter, also inside topic groups: by its English name anywhere first, then by match name
     function findParam(g, keys) {
+        var nm = [];
+        for (var i = 0; i < keys.length; i++) { if (typeof keys[i] === 'string' && !isMN(keys[i])) { nm.push(keys[i]); } }
+        return (nm.length ? findParamIn(g, nm) : null) || findParamIn(g, keys);
+    }
+    function findParamIn(g, keys) {
         var p = fxParam(g, keys);
         if (p && p.propertyType === PropertyType.PROPERTY) { return p; }
         var n = 0;
@@ -6849,7 +7068,7 @@ var SaaSFlow = (function () {
             var s = null;
             try { s = g.property(i); } catch (e1) { s = null; }
             if (s && s.propertyType !== PropertyType.PROPERTY) {
-                var r = findParam(s, keys);
+                var r = findParamIn(s, keys);
                 if (r) { return r; }
             }
         }
@@ -7202,7 +7421,8 @@ var SaaSFlow = (function () {
             var c = N.containingComp;
             for (var i = 1; i <= c.numLayers; i++) {
                 var L = c.layer(i);
-                try { if (L.parent && L.parent.index === N.index) { L.setParentWithJump(null); } } catch (e) {}
+                // unparented where it shows now (setting parent keeps the layer in place)
+                try { if (L.parent && L.parent.index === N.index) { L.parent = null; } } catch (e) {}
             }
         }
     }, function (c) {
@@ -7224,7 +7444,7 @@ var SaaSFlow = (function () {
         // the selected layers (not the tracked footage) ride on the null
         for (var i = 0; i < targets.length; i++) {
             if (trackCount(targets[i]) > 0) { continue; }
-            try { targets[i].setParentWithJump(N); } catch (e) {}
+            try { targets[i].parent = N; } catch (e) {}
         }
     });
     needTrack(TOOLS.trackNull);
@@ -7253,8 +7473,29 @@ var SaaSFlow = (function () {
             '  return ' + surfFn(L) + '(p);',
             '}'].join('\n');
         var keys = [['ADBE Corner Pin-0001', 1], ['ADBE Corner Pin-0002', 2], ['ADBE Corner Pin-0003', 3], ['ADBE Corner Pin-0004', 4]];
+        // a text or shape layer is pinned on a comp-sized area: the perspective that takes the layer's box to the
+        // tracked corners is worked out, and the area's corners go where it sends them
+        var vec = isVectorLayer(L) && !L.threeDLayer;
+        var persp = !vec ? '' : ['',
+            'function sfSQ(Q, u, v) {',
+            '  var x0 = Q[0][0], y0 = Q[0][1], x1 = Q[1][0], y1 = Q[1][1], x2 = Q[3][0], y2 = Q[3][1], x3 = Q[2][0], y3 = Q[2][1];',
+            '  var dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;',
+            '  var g = 0, h = 0, den = dx1 * dy2 - dx2 * dy1;',
+            '  if (Math.abs(den) > 1e-9 && (Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9)) { g = (dx3 * dy2 - dx2 * dy3) / den; h = (dx1 * dy3 - dx3 * dy1) / den; }',
+            '  var a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3, w = g * u + h * v + 1;',
+            '  if (Math.abs(w) < 1e-6) { w = w < 0 ? -1e-6 : 1e-6; }',
+            '  return [(a * u + b * v + x0) / w, (d * u + e * v + y0) / w];',
+            '}',
+            'function sfPin(k) {',
+            '  var Q = [sfCorner(1), sfCorner(2), sfCorner(3), sfCorner(4)], r = sourceRectAtTime(time, false);',
+            '  var A = toComp([r.left, r.top]), B = toComp([r.left + r.width, r.top + r.height]);',
+            '  var W = B[0] - A[0], H = B[1] - A[1];',
+            '  if (Math.abs(W) < 0.001 || Math.abs(H) < 0.001) { return Q[k - 1]; }',
+            '  var C = [[0, 0], [thisComp.width, 0], [0, thisComp.height], [thisComp.width, thisComp.height]][k - 1];',
+            '  return sfSQ(Q, (C[0] - A[0]) / W, (C[1] - A[1]) / H);',
+            '}'].join('\n');
         for (var i = 0; i < 4; i++) {
-            wire(pin, [[keys[i], [head, 'var sfP = value;', 'try { if (' + on + ') { var sfC = sfCorner(' + (i + 1) + '); sfP = [sfC[0], sfC[1]]; } } catch (err) { sfP = value; }', 'sfP;'].join('\n')]]);
+            wire(pin, [[keys[i], [head + persp, 'var sfP = value;', 'try { if (' + on + ') { var sfC = ' + (vec ? 'sfPin' : 'sfCorner') + '(' + (i + 1) + '); sfP = [sfC[0], sfC[1]]; } } catch (err) { sfP = value; }', 'sfP;'].join('\n')]]);
         }
     });
     needTrack(TOOLS.trackCornerPin);
@@ -10940,7 +11181,7 @@ var SaaSFlow = (function () {
         wire(db, [[['ADBE Motion Blur-0001', 1], K('Angle') + ' + 90;'], [['ADBE Motion Blur-0002', 2], k + '(sfTy == 2) ? sfAm * 1.5 : 0;']]);
         var rb = rigFx(L, d, 'ADBE Radial Blur', 'Zoom FX');
         wire(rb, [[['ADBE Radial Blur-0001', 1], k + '(sfTy >= 3) ? sfAm / ((sfTy == 4) ? 4 : 2) : 0;'],
-            [['ADBE Radial Blur-0002', 2], 'var sfR = sourceRectAtTime(time, false);\n[sfR.left + sfR.width / 2, sfR.top + sfR.height / 2];'],
+            [['ADBE Radial Blur-0002', 2], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nsfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);'],
             [['ADBE Radial Blur-0003', 3], R('Blur') + ' == 4 ? 1 : 2;']]);
         var gw = rigFx(L, d, 'ADBE Glo2', 'Glow FX');
         wire(gw, [[['ADBE Glo2-0003', 3], k + 'Math.max(' + K('Blur Amount') + ', 0) * 1.5 * sfK + 0.001;'],
@@ -11056,12 +11297,12 @@ var SaaSFlow = (function () {
         var e = rigFx(L, d, 'CC Page Turn', 'Curl FX');
         wire(e, [
             [['CC Page Turn-0001', 1], 'var sfCo = ' + R('Corner') + ';\n(sfCo == 1) ? 5 : ((sfCo == 2) ? 4 : ((sfCo == 3) ? 3 : 2));'],
-            [['CC Page Turn-0002', 2], k + ['var sfR = sourceRectAtTime(time, false), sfCo = ' + R('Corner') + ';',
+            [['CC Page Turn-0002', 2], fxSpace(L) + k + ['var sfR = sourceRectAtTime(time, false), sfCo = ' + R('Corner') + ';',
                 'var sfX0 = sfR.left, sfX1 = sfR.left + sfR.width, sfY0 = sfR.top, sfY1 = sfR.top + sfR.height;',
                 'var sfCx = (sfCo == 1 || sfCo == 3) ? sfX1 : sfX0, sfCy = (sfCo <= 2) ? sfY1 : sfY0;',
                 'var sfVx = (sfX0 + sfX1 - sfCx) - sfCx, sfVy = (sfY0 + sfY1 - sfCy) - sfCy, sfLf = ' + K('Arc') + ' / 100 * Math.sin(Math.PI * sfK);',
-                '[sfCx + sfVx * 2 * sfK - sfVy * sfLf, sfCy + sfVy * 2 * sfK + sfVx * sfLf];'].join('\n')],
-            [['CC Page Turn-0004', 4], 'Math.max(' + K('Curl Radius') + ', 1);'],
+                'sfFx([sfCx + sfVx * 2 * sfK - sfVy * sfLf, sfCy + sfVy * 2 * sfK + sfVx * sfLf]);'].join('\n')],
+            [['CC Page Turn-0004', 4], fxSpace(L) + 'Math.max(' + K('Curl Radius') + ', 1) * sfFk;'],
             [['CC Page Turn-0005', 5], K('Light Direction') + ';'],
             [['CC Page Turn-0006', 6], 1],
             [['CC Page Turn-0009', 9], K('Paper Color') + ';']
@@ -12760,7 +13001,7 @@ var SaaSFlow = (function () {
         try { H.threeDLayer = true; } catch (e0) {}
         mark(H, tag);
         try { H.moveAfter(N); } catch (e1) {}
-        try { H.parent = N; } catch (e2) {}
+        try { H.setParentWithJump(N); } catch (e2) { try { H.parent = N; } catch (e2b) {} }
         try { setSpan(H, N.inPoint, N.outPoint); } catch (e3) {}
         return H;
     }
@@ -13177,6 +13418,8 @@ var SaaSFlow = (function () {
         // a mirror copy (reflection, cast shadow, outline) carries its owner's controls: the owner holds the rig
         if (isMirror(L)) { try { return (L.parent && hasHeader(L.parent, def)) ? L.parent : null; } catch (eM) { return null; } }
         if (def.controller) { var N = memberController(L, def); if (N) { return N; } }
+        // a layer cut out by a look's rig (Film Grain, VHS ...) stands for that rig
+        if (def.matte) { var M = null; try { M = matteRigFor(def, L.containingComp, L); } catch (eT) {} if (M) { return M; } }
         try {
             if (String(L.comment).indexOf('saasflow:') === 0) {
                 if (L.parent && hasHeader(L.parent, def)) { return L.parent; }
@@ -13239,7 +13482,7 @@ var SaaSFlow = (function () {
     }
 
     // quick rig scan: one pass over the effect stack
-    function rigsQuick(L) {
+    function rigsQuick(L, deep) {
         var out = [], g = null;
         try { g = fxGroup(L); } catch (e0) { g = null; }
         if (!g) { return out; }
@@ -13248,6 +13491,18 @@ var SaaSFlow = (function () {
             if (nm.indexOf(HDR) !== 0) { continue; }
             var id = TITLE2ID[nm.substr(HDR.length)];
             if (id && idxOf(out, id) < 0) { out.push(id); }
+        }
+        // looks cut to this layer sit right above it (Film Grain, VHS ...)
+        if (deep !== false) {
+            var c = null;
+            try { c = L.containingComp; } catch (e1) { c = null; }
+            for (var k = L.index - 1; c && k >= 1 && k >= L.index - 6; k--) {
+                var X = c.layer(k);
+                var M = matteOf(X);
+                if (!M || M.index !== L.index) { continue; }
+                var ids = rigsQuick(X, false);
+                for (var j = 0; j < ids.length; j++) { if (TOOLS[ids[j]] && TOOLS[ids[j]].matte && idxOf(out, ids[j]) < 0) { out.push(ids[j]); } }
+            }
         }
         return out;
     }

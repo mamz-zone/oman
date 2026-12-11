@@ -8,6 +8,20 @@ const TP3 = [[0, [400, 600]], [2, [700, 680]]];
 const TP4 = [[0, [600, 600]], [2, [900, 700]]];
 const LC = [360, 170];
 const comp = (p) => [p[0] + LC[0], p[1] + LC[1]];
+// a layer's box corners in the comp (upper left, upper right, lower left, lower right)
+function cardCorners(ae, L, t) {
+  const r = L.sourceRectAtTime(t);
+  return [[r.left, r.top], [r.left + r.width, r.top], [r.left, r.top + r.height], [r.left + r.width, r.top + r.height]]
+    .map((p) => ae.toComp(L, p, t).slice(0, 2));
+}
+// the perspective Corner Pin applies on a comp-sized area, given its four corners: comp point -> where it shows
+function pinMap(c, Q) {
+  const [x0, y0] = Q[0], [x1, y1] = Q[1], [x2, y2] = Q[3], [x3, y3] = Q[2];
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / den, h = (dx1 * dy3 - dx3 * dy1) / den;
+  const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
+  return (p) => { const u = p[0] / c.width, v = p[1] / c.height, w = g * u + h * v + 1; return [(a * u + b * v + x0) / w, (d * u + e * v + y0) / w]; };
+}
 
 export function registerTrack(h) {
   const { test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, maskPath, bbox } = h;
@@ -89,17 +103,18 @@ export function registerTrack(h) {
   toolTest('trackCornerPin', {
     sel: (s) => [s.cards[2], s.img], readSel: (s) => [s.cards[2]], removeSel: (s) => [s.cards[2]],
     setup: tracked([TP1, TP2, TP3, TP4]), params: { grow: 0 }, update: { order: 'cw' },
-    after: ({ s }) => {
-      const pin = fxOf(s.cards[2], 'Screen - Pin FX'), at = (i, t) => pin.property(i)._post(t);
-      const off = prop(s.cards[2], 'ADBE Position')._static(2);
-      check(near(prop(s.cards[2], 'ADBE Anchor Point')._static(2), [0, 0]), 'card layer space = comp space - position');
-      check(near(at(1, 2), [comp([700, 380])[0] - off[0], comp([700, 380])[1] - off[1]], 0.01), () => 'upper left on point 1 ' + r2(at(1, 2)));
-      check(near(at(4, 2), [comp([900, 700])[0] - off[0], comp([900, 700])[1] - off[1]], 0.01), () => 'lower right on point 4 ' + r2(at(4, 2)));
+    after: ({ s, ae, c }) => {
+      // a shape layer runs Corner Pin on a comp-sized area: the pin's perspective must take the card's corners
+      // (in the comp) onto the tracked points
+      const at = (i) => fxOf(s.cards[2], 'Screen - Pin FX').property(i)._post(2);
+      const card = cardCorners(ae, s.cards[2], 2), m = pinMap(c, [at(1), at(2), at(3), at(4)]);
+      check(near(m(card[0]), comp([700, 380]), 0.05), () => 'upper left on point 1 ' + r2(m(card[0])));
+      check(near(m(card[3]), comp([900, 700]), 0.05), () => 'lower right on point 4 ' + r2(m(card[3])));
     },
-    afterUpdate: ({ s }) => {
-      const pin = fxOf(s.cards[2], 'Screen - Pin FX');
-      const off = prop(s.cards[2], 'ADBE Position')._static(2);
-      check(near(pin.property(3)._post(2), [comp([900, 700])[0] - off[0], comp([900, 700])[1] - off[1]], 0.01), 'clockwise order: lower left is point 4');
+    afterUpdate: ({ s, ae, c }) => {
+      const at = (i) => fxOf(s.cards[2], 'Screen - Pin FX').property(i)._post(2);
+      const card = cardCorners(ae, s.cards[2], 2), m = pinMap(c, [at(1), at(2), at(3), at(4)]);
+      check(near(m(card[2]), comp([900, 700]), 0.05), () => 'clockwise order: lower left is point 4 ' + r2(m(card[2])));
     }
   });
 

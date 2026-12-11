@@ -24,6 +24,8 @@
         // a mirror copy (reflection, cast shadow, outline) carries its owner's controls: the owner holds the rig
         if (isMirror(L)) { try { return (L.parent && hasHeader(L.parent, def)) ? L.parent : null; } catch (eM) { return null; } }
         if (def.controller) { var N = memberController(L, def); if (N) { return N; } }
+        // a layer cut out by a look's rig (Film Grain, VHS ...) stands for that rig
+        if (def.matte) { var M = null; try { M = matteRigFor(def, L.containingComp, L); } catch (eT) {} if (M) { return M; } }
         try {
             if (String(L.comment).indexOf('saasflow:') === 0) {
                 if (L.parent && hasHeader(L.parent, def)) { return L.parent; }
@@ -86,7 +88,7 @@
     }
 
     // quick rig scan: one pass over the effect stack
-    function rigsQuick(L) {
+    function rigsQuick(L, deep) {
         var out = [], g = null;
         try { g = fxGroup(L); } catch (e0) { g = null; }
         if (!g) { return out; }
@@ -95,6 +97,18 @@
             if (nm.indexOf(HDR) !== 0) { continue; }
             var id = TITLE2ID[nm.substr(HDR.length)];
             if (id && idxOf(out, id) < 0) { out.push(id); }
+        }
+        // looks cut to this layer sit right above it (Film Grain, VHS ...)
+        if (deep !== false) {
+            var c = null;
+            try { c = L.containingComp; } catch (e1) { c = null; }
+            for (var k = L.index - 1; c && k >= 1 && k >= L.index - 6; k--) {
+                var X = c.layer(k);
+                var M = matteOf(X);
+                if (!M || M.index !== L.index) { continue; }
+                var ids = rigsQuick(X, false);
+                for (var j = 0; j < ids.length; j++) { if (TOOLS[ids[j]] && TOOLS[ids[j]].matte && idxOf(out, ids[j]) < 0) { out.push(ids[j]); } }
+            }
         }
         return out;
     }

@@ -236,7 +236,7 @@
         var C = c.layers.addCamera('SaaSFlow Camera', [c.width / 2, c.height / 2]);
         try { C.autoOrient = AutoOrientType.NO_AUTO_ORIENT; } catch (e0) {}
         mark(C, tag);
-        try { C.parent = N; } catch (e1) {}
+        try { C.setParentWithJump(N); } catch (e1) { try { C.parent = N; } catch (e1b) {} }
         try { tr(C).property('ADBE Position').setValue([0, 0, -dist]); } catch (e2) {}
         try { tr(C).property('ADBE Orientation').setValue([0, 0, 0]); } catch (e3) {}
         coverSpan(c, C, [N]);

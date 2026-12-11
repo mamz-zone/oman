@@ -41,7 +41,13 @@
         return null;
     }
     // a parameter anywhere inside an effect, topic groups included (string keys: match or display names)
+    // a parameter, also inside topic groups: by its English name anywhere first, then by match name
     function findParam(g, keys) {
+        var nm = [];
+        for (var i = 0; i < keys.length; i++) { if (typeof keys[i] === 'string' && !isMN(keys[i])) { nm.push(keys[i]); } }
+        return (nm.length ? findParamIn(g, nm) : null) || findParamIn(g, keys);
+    }
+    function findParamIn(g, keys) {
         var p = fxParam(g, keys);
         if (p && p.propertyType === PropertyType.PROPERTY) { return p; }
         var n = 0;
@@ -50,7 +56,7 @@
             var s = null;
             try { s = g.property(i); } catch (e1) { s = null; }
             if (s && s.propertyType !== PropertyType.PROPERTY) {
-                var r = findParam(s, keys);
+                var r = findParamIn(s, keys);
                 if (r) { return r; }
             }
         }
@@ -403,7 +409,8 @@
             var c = N.containingComp;
             for (var i = 1; i <= c.numLayers; i++) {
                 var L = c.layer(i);
-                try { if (L.parent && L.parent.index === N.index) { L.setParentWithJump(null); } } catch (e) {}
+                // unparented where it shows now (setting parent keeps the layer in place)
+                try { if (L.parent && L.parent.index === N.index) { L.parent = null; } } catch (e) {}
             }
         }
     }, function (c) {
@@ -425,7 +432,7 @@
         // the selected layers (not the tracked footage) ride on the null
         for (var i = 0; i < targets.length; i++) {
             if (trackCount(targets[i]) > 0) { continue; }
-            try { targets[i].setParentWithJump(N); } catch (e) {}
+            try { targets[i].parent = N; } catch (e) {}
         }
     });
     needTrack(TOOLS.trackNull);
@@ -454,8 +461,29 @@
             '  return ' + surfFn(L) + '(p);',
             '}'].join('\n');
         var keys = [['ADBE Corner Pin-0001', 1], ['ADBE Corner Pin-0002', 2], ['ADBE Corner Pin-0003', 3], ['ADBE Corner Pin-0004', 4]];
+        // a text or shape layer is pinned on a comp-sized area: the perspective that takes the layer's box to the
+        // tracked corners is worked out, and the area's corners go where it sends them
+        var vec = isVectorLayer(L) && !L.threeDLayer;
+        var persp = !vec ? '' : ['',
+            'function sfSQ(Q, u, v) {',
+            '  var x0 = Q[0][0], y0 = Q[0][1], x1 = Q[1][0], y1 = Q[1][1], x2 = Q[3][0], y2 = Q[3][1], x3 = Q[2][0], y3 = Q[2][1];',
+            '  var dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;',
+            '  var g = 0, h = 0, den = dx1 * dy2 - dx2 * dy1;',
+            '  if (Math.abs(den) > 1e-9 && (Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9)) { g = (dx3 * dy2 - dx2 * dy3) / den; h = (dx1 * dy3 - dx3 * dy1) / den; }',
+            '  var a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3, w = g * u + h * v + 1;',
+            '  if (Math.abs(w) < 1e-6) { w = w < 0 ? -1e-6 : 1e-6; }',
+            '  return [(a * u + b * v + x0) / w, (d * u + e * v + y0) / w];',
+            '}',
+            'function sfPin(k) {',
+            '  var Q = [sfCorner(1), sfCorner(2), sfCorner(3), sfCorner(4)], r = sourceRectAtTime(time, false);',
+            '  var A = toComp([r.left, r.top]), B = toComp([r.left + r.width, r.top + r.height]);',
+            '  var W = B[0] - A[0], H = B[1] - A[1];',
+            '  if (Math.abs(W) < 0.001 || Math.abs(H) < 0.001) { return Q[k - 1]; }',
+            '  var C = [[0, 0], [thisComp.width, 0], [0, thisComp.height], [thisComp.width, thisComp.height]][k - 1];',
+            '  return sfSQ(Q, (C[0] - A[0]) / W, (C[1] - A[1]) / H);',
+            '}'].join('\n');
         for (var i = 0; i < 4; i++) {
-            wire(pin, [[keys[i], [head, 'var sfP = value;', 'try { if (' + on + ') { var sfC = sfCorner(' + (i + 1) + '); sfP = [sfC[0], sfC[1]]; } } catch (err) { sfP = value; }', 'sfP;'].join('\n')]]);
+            wire(pin, [[keys[i], [head + persp, 'var sfP = value;', 'try { if (' + on + ') { var sfC = ' + (vec ? 'sfPin' : 'sfCorner') + '(' + (i + 1) + '); sfP = [sfC[0], sfC[1]]; } } catch (err) { sfP = value; }', 'sfP;'].join('\n')]]);
         }
     });
     needTrack(TOOLS.trackCornerPin);

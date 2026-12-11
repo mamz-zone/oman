@@ -283,9 +283,9 @@
         var common = shineCommon(), e = addFx(L, 'CC Light Sweep', 'Shine - Sweep FX');
         setParam(e, ['CC Light Sweep-0003', 'Shape', 3], 2);
         e = findFx(L, 'Shine - Sweep FX');
-        setExpr(fxParam(e, ['CC Light Sweep-0001', 'Center', 1]), common + '\n[sfCx, sfCy];');
+        setExpr(fxParam(e, ['CC Light Sweep-0001', 'Center', 1]), fxSpace(L) + common + '\nsfFx([sfCx, sfCy]);');
         setExpr(fxParam(e, ['CC Light Sweep-0002', 'Direction', 2]), common + '\nsfAng;');
-        setExpr(fxParam(e, ['CC Light Sweep-0004', 'Width', 4]), common + '\nsfW;');
+        setExpr(fxParam(e, ['CC Light Sweep-0004', 'Width', 4]), fxSpace(L) + common + '\nsfW * sfFk;');
         setExpr(fxParam(e, ['CC Light Sweep-0005', 'Sweep Intensity', 5]), common + '\nsfAct ? Math.max(' + fx('Shine - Intensity') + ', 0) : 0;');
         setExpr(fxParam(e, ['CC Light Sweep-0006', 'Edge Intensity', 6]), common + '\nsfAct ? 0.6 * Math.max(' + fx('Shine - Intensity') + ', 0) : 0;');
         setExpr(fxParam(e, ['CC Light Sweep-0008', 'Light Color', 8]), fx('Shine - Color') + ';');

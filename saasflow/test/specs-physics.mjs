@@ -164,7 +164,7 @@ export function registerPhysics(h) {
       const N = c.layers.addNull();
       prop(N, 'ADBE Rotate Z').setValue(-30); prop(N, 'ADBE Scale').setValue([70, 130]); prop(N, 'ADBE Position').setValue([800, 400]);
       prop(s.cards[1], 'ADBE Rotate Z').setValue(20); prop(s.cards[1], 'ADBE Scale').setValue([80, 120]);
-      s.cards[1].setParentWithJump(N);
+      s.cards[1].parent = N; // stays where it is, as in After Effects
       prop(s.cards[1], 'ADBE Position').dimensionsSeparated = true;
     });
     const p = spot(k.ae, k.s.cards[1], [0.5, 0.5], 0);
@@ -347,18 +347,19 @@ export function registerPhysics(h) {
     after: ({ s }) => {
       const L = s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t);
       check(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', 0) === 5, 'bottom right corner control');
-      check(near(F(0), [-540, -330], 0.01) && near(F(1.3), [180, 110], 0.01), () => 'the corner comes home ' + r2([F(0), F(1.3)]));
+      // comp space: the card sits at 480, 760 (layer point [x, y] shows at [480 + x, 760 + y])
+      check(near(F(0), [-60, 430], 0.01) && near(F(1.3), [660, 870], 0.01), () => 'the corner comes home ' + r2([F(0), F(1.3)]));
       check(near(O(L, 0), 0, 0.01) && near(O(L, 1.3), 100, 0.01), 'hidden while fully turned');
       check(near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0008', 0), 80, 0.01), 'back opacity');
     },
     afterUpdate: ({ s }) => {
       const L = s.cards[0];
-      check(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', 0) === 2 && near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', 0), [540, 330], 0.01), 'top left corner');
+      check(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', 0) === 2 && near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', 0), [1020, 1090], 0.01), 'top left corner');
     }
   });
   test('page curl: peels away at the end', () => {
     const k = rig('pageCurl', (s) => [s.cards[0]], { duration: 1 });
     const L = k.s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t);
-    check(near(F(5), [180, 110], 0.01) && F(9.5)[0] < 100 && O(L, 9.999) === 0, () => 'flat, then peeled ' + r2([F(5), F(9.5)]));
+    check(near(F(5), [660, 870], 0.01) && F(9.5)[0] < 580 && O(L, 9.999) === 0, () => 'flat, then peeled ' + r2([F(5), F(9.5)]));
   });
 }

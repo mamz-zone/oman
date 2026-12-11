@@ -32,7 +32,7 @@
         // lean: a skew about the flip edge
         if (cfg.skew) {
             var e = rigFx(D, def, 'ADBE Geometry2', 'Skew FX');
-            var piv = axis + '\nsfV ? [sfR.left + sfR.width / 2, sfAx] : [sfAx, sfR.top + sfR.height / 2];';
+            var piv = fxSpace(D) + axis + '\nsfFx(sfV ? [sfR.left + sfR.width / 2, sfAx] : [sfAx, sfR.top + sfR.height / 2]);';
             wire(e, [[['ADBE Geometry2-0001', 1], piv], [['ADBE Geometry2-0002', 2], piv],
                 [['ADBE Geometry2-0005', 6], 'clamp(' + cfg.skew + ', -85, 85);'],
                 [['ADBE Geometry2-0006', 7], axis + '\nsfV ? 0 : 90;']]);

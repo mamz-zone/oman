@@ -64,7 +64,7 @@ const FX = {
   'ADBE Gaussian Blur 2': ['Gaussian Blur', [L1('ADBE Gaussian Blur 2-0001', 'Blurriness', 0), L1('ADBE Gaussian Blur 2-0002', 'Blur Dimensions', 1), L1('ADBE Gaussian Blur 2-0003', 'Repeat Edge Pixels', 0)]],
   'ADBE Drop Shadow': ['Drop Shadow', [L4('ADBE Drop Shadow-0001', 'Shadow Color', [0, 0, 0, 1]), L1('ADBE Drop Shadow-0002', 'Opacity', 127.5, { max: 255 }),
     L1('ADBE Drop Shadow-0003', 'Direction', 135), L1('ADBE Drop Shadow-0004', 'Distance', 5), L1('ADBE Drop Shadow-0005', 'Softness', 0), L1('ADBE Drop Shadow-0006', 'Shadow Only', 0)]],
-  'ADBE Fill': ['Fill', [{ mn: 'ADBE Fill-0010', name: 'Fill Mask', dims: 'mask', value: 0 }, L1('ADBE Fill-0007', 'All Masks', 0), L4('ADBE Fill-0002', 'Color', [1, 0, 0, 1]),
+  'ADBE Fill': ['Fill', [{ mn: 'ADBE Fill-0001', name: 'Fill Mask', dims: 'mask', value: 0 }, L1('ADBE Fill-0007', 'All Masks', 0), L4('ADBE Fill-0002', 'Color', [1, 0, 0, 1]),
     L1('ADBE Fill-0006', 'Invert', 0), L1('ADBE Fill-0003', 'Horizontal Feather', 0), L1('ADBE Fill-0004', 'Vertical Feather', 0), L1('ADBE Fill-0005', 'Opacity', 1, { max: 1 })]],
   'ADBE Ramp': ['Gradient Ramp', [L2('ADBE Ramp-0001', 'Start of Ramp', [0, 0], { spatial: true }), L4('ADBE Ramp-0002', 'Start Color', [0, 0, 0, 1]),
     L2('ADBE Ramp-0003', 'End of Ramp', [100, 100], { spatial: true }), L4('ADBE Ramp-0004', 'End Color', [1, 1, 1, 1]), L1('ADBE Ramp-0005', 'Ramp Shape', 1),
@@ -107,9 +107,10 @@ const FX = {
   'ADBE Tint': ['Tint', [L4('ADBE Tint-0001', 'Map Black To', [0, 0, 0, 1]), L4('ADBE Tint-0002', 'Map White To', [1, 1, 1, 1]), L1('ADBE Tint-0003', 'Amount to Tint', 100, { max: 100 })]],
   'ADBE Tritone': ['Tritone', [L4('ADBE Tritone-0001', 'Highlights', [1, 1, 1, 1]), L4('ADBE Tritone-0002', 'Midtones', [0.5, 0.4, 0.3, 1]), L4('ADBE Tritone-0003', 'Shadows', [0, 0, 0, 1]),
     L1('ADBE Tritone-0004', 'Blend With Original', 0, { max: 100 })]],
-  'CC Toner': ['CC Toner', [L1('CC Toner-0001', 'Tones', 2, { popup: 4 }), L4('CC Toner-0002', 'Highlights', [1, 1, 1, 1]), L4('CC Toner-0003', 'Brights', [0.75, 0.75, 0.75, 1]),
-    L4('CC Toner-0004', 'Midtones', [0.5, 0.5, 0.5, 1]), L4('CC Toner-0005', 'Darktones', [0.25, 0.25, 0.25, 1]), L4('CC Toner-0006', 'Shadows', [0, 0, 0, 1]),
-    L1('CC Toner-0007', 'Blend w. Original', 0, { max: 100 })]],
+  // match names as After Effects exports them: not in panel order
+  'CC Toner': ['CC Toner', [L1('CC Toner-0005', 'Tones', 2, { popup: 4 }), L4('CC Toner-0001', 'Highlights', [1, 1, 1, 1]), L4('CC Toner-0006', 'Brights', [0.75, 0.75, 0.75, 1]),
+    L4('CC Toner-0002', 'Midtones', [0.5, 0.5, 0.5, 1]), L4('CC Toner-0007', 'Darktones', [0.25, 0.25, 0.25, 1]), L4('CC Toner-0003', 'Shadows', [0, 0, 0, 1]),
+    L1('CC Toner-0004', 'Blend w. Original', 0, { max: 100 })]],
   'CC Composite': ['CC Composite', [L1('CC Composite-0001', 'Opacity', 100, { max: 100 }), L1('CC Composite-0002', 'Composite Original', 1, { popup: 20 }), L1('CC Composite-0003', 'RGB Only', 0)]],
   'ADBE Noise': ['Noise', [L1('ADBE Noise-0001', 'Amount of Noise', 0, { max: 100 }), L1('ADBE Noise-0002', 'Noise Type', 1), L1('ADBE Noise-0003', 'Clipping', 1)]],
   'ADBE Posterize': ['Posterize', [L1('ADBE Posterize-0001', 'Level', 6, { min: 2, maxv: 255 })]],
@@ -117,9 +118,10 @@ const FX = {
     L1('ADBE Color Balance (HLS)-0003', 'Saturation', 0, { min: -100, maxv: 100 })]],
   'ADBE Leave Color': ['Leave Color', [L1('ADBE Leave Color-0001', 'Amount to Decolor', 0, { max: 100 }), L4('ADBE Leave Color-0002', 'Color To Leave', [1, 0, 0, 1]), L1('ADBE Leave Color-0003', 'Tolerance', 20, { max: 100 }),
     L1('ADBE Leave Color-0004', 'Edge Softness', 0, { max: 100 }), L1('ADBE Leave Color-0005', 'Match colors', 1, { popup: 2 })]],
-  'ADBE 4ColorGradient': ['4-Color Gradient', [L2('ADBE 4ColorGradient-0001', 'Point 1', [192, 108], { spatial: true }), L4('ADBE 4ColorGradient-0002', 'Color 1', [1, 1, 0, 1]),
+  'ADBE 4ColorGradient': ['4-Color Gradient', [{ mn: 'ADBE 4ColorGradient-0013', name: 'Positions & Colors', dims: 'topic', value: 0 }, L2('ADBE 4ColorGradient-0001', 'Point 1', [192, 108], { spatial: true }), L4('ADBE 4ColorGradient-0002', 'Color 1', [1, 1, 0, 1]),
     L2('ADBE 4ColorGradient-0003', 'Point 2', [1728, 108], { spatial: true }), L4('ADBE 4ColorGradient-0004', 'Color 2', [0, 1, 0, 1]), L2('ADBE 4ColorGradient-0005', 'Point 3', [192, 972], { spatial: true }),
     L4('ADBE 4ColorGradient-0006', 'Color 3', [1, 0, 1, 1]), L2('ADBE 4ColorGradient-0007', 'Point 4', [1728, 972], { spatial: true }), L4('ADBE 4ColorGradient-0008', 'Color 4', [0, 0, 1, 1]),
+    { mn: 'ADBE 4ColorGradient-0014', name: '', dims: 'topic', value: 0 },
     L1('ADBE 4ColorGradient-0009', 'Blend', 100, { min: 0 }), L1('ADBE 4ColorGradient-0010', 'Jitter', 0, { min: 0 }), L1('ADBE 4ColorGradient-0011', 'Opacity', 100, { max: 100 }),
     L1('ADBE 4ColorGradient-0012', 'Blending Mode', 1, { popup: 20 })]],
   'ADBE Bevel Alpha': ['Bevel Alpha', [L1('ADBE Bevel Alpha-0001', 'Edge Thickness', 2, { min: 0 }), L1('ADBE Bevel Alpha-0002', 'Light Angle', -60), L4('ADBE Bevel Alpha-0003', 'Light Color', [1, 1, 1, 1]),
@@ -209,11 +211,19 @@ const FX = {
     L1('ADBE AudSpect-0018', 'Dynamic Hue Phase', 0), L1('ADBE AudSpect-0019', 'Color Symmetry', 0), L1('ADBE AudSpect-0020', 'Display Options', 1, { popup: 3 }),
     L1('ADBE AudSpect-0021', 'Side Options', 1, { popup: 3 }), L1('ADBE AudSpect-0022', 'Duration Averaging', 0), L1('ADBE AudSpect-0023', 'Composite On Original', 0)]]
 };
+// effects whose parameter match names were read from files After Effects exported; for every other
+// effect the match names above are only our guess, so host code must not rely on them (see strictFx)
+const FX_VERIFIED = new Set(['ADBE Gaussian Blur 2', 'ADBE Drop Shadow', 'ADBE Fill', 'ADBE Ramp', 'ADBE Set Matte3', 'ADBE Geometry2',
+  'ADBE Motion Blur', 'ADBE Bulge', 'ADBE Tile', 'ADBE Corner Pin', 'ADBE Brightness & Contrast 2', 'CC Toner', 'ADBE Tint',
+  'ADBE Tritone', 'ADBE Venetian Blinds', 'ADBE Linear Wipe', 'ADBE Radial Wipe', 'ADBE Echo', 'ADBE Fractal Noise',
+  'ADBE Slider Control', 'ADBE Checkbox Control', 'ADBE Color Control', 'ADBE Angle Control', 'ADBE Point Control',
+  'ADBE Layer Control', 'ADBE Dropdown Control']);
 function fxDef(mn) {
   const f = FX[mn];
   if (!f) { return null; }
-  return { mn, name: f[0], kids: f[1].map((k) => Object.assign({}, k)), effect: true };
+  return { mn, name: f[0], kids: f[1].map((k) => Object.assign({}, k)), effect: true, unverified: !FX_VERIFIED.has(mn) };
 }
+const isMN = (k) => typeof k === 'string' && /-\d{4}$/.test(k);
 const MASK_ATOM = () => ({
   mn: 'ADBE Mask Atom', name: 'Mask', mask: true,
   kids: [{ mn: 'ADBE Mask Shape', name: 'Mask Path', dims: 'shape', value: new Shape() }, L2('ADBE Mask Feather', 'Mask Feather', [0, 0]),
@@ -306,7 +316,8 @@ function transformDef(is3D) {
 // runtime
 // ---------------------------------------------------------------------------
 export function createAE(opts = {}) {
-  const log = { exprSet: [], undo: 0, maxUndoDepth: 0 };
+  const log = { exprSet: [], undo: 0, maxUndoDepth: 0, guessedMN: [] };
+  const strict = { fx: false };
   // createAtCTI: new layers start at the playhead; noAME: Media Encoder is missing; frameAsync: saveFrameToPng writes nothing
   const prefs = { createAtCTI: false, noAME: false, frameAsync: false };
   let nextId = 1;
@@ -381,6 +392,8 @@ export function createAE(opts = {}) {
     property(k) {
       this._chk();
       if (typeof k === 'number') { return this._kids[k - 1] || null; }
+      // while the host runs, a guessed match name of an effect finds nothing (it may not exist in After Effects)
+      if (this._def.unverified && strict.fx && isMN(k)) { log.guessedMN.push(this.matchName + ' / ' + k); return null; }
       return this._kids.find((c) => c.matchName === k) || this._kids.find((c) => c._name === k) || null;
     }
     canAddProperty(mn) { return !!(this._def.add && this._def.add(mn)); }
@@ -419,6 +432,7 @@ export function createAE(opts = {}) {
       const d = this._def.dims;
       if (d === 'shape') { return PropertyValueType.SHAPE; }
       if (d === 'text') { return PropertyValueType.TEXT_DOCUMENT; }
+      if (d === 'topic') { return PropertyValueType.NO_VALUE; }
       if (d === 'layer') { return PropertyValueType.LAYER_INDEX; }
       if (d === 'mask') { return PropertyValueType.MASK_INDEX; }
       if (d === 4) { return PropertyValueType.COLOR; }
@@ -429,7 +443,7 @@ export function createAE(opts = {}) {
     get isSpatial() { return !!this._def.spatial; }
     get hasMax() { return this._def.max !== undefined; }
     get maxValue() { return this._def.max; }
-    get canSetExpression() { return !this._def.noExpr && this._def.dims !== 'layer' && this._def.dims !== 'mask'; }
+    get canSetExpression() { return !this._def.noExpr && this._def.dims !== 'layer' && this._def.dims !== 'mask' && this._def.dims !== 'topic'; }
     get expression() { this._chk(); return this._expr; }
     set expression(s) {
       this._chk();
@@ -477,6 +491,7 @@ export function createAE(opts = {}) {
     _coerce(v) {
       const d = this.dims;
       if (d === 'layer' || d === 'marker') { return v; }
+      if (d === 'topic') { throw new Error('setValue: ' + this.matchName + ' is a topic, not a value'); }
       if (d === 'shape') { if (!(v instanceof Shape)) { throw new Error('setValue: expected Shape'); } return cloneShape(v); }
       if (d === 'text') { return (v instanceof TextDocument) ? clone(v) : Object.assign(new TextDocument(String(v)), {}); }
       if (d === 1 || d === 'mask') { if (typeof v !== 'number' || !isFinite(v)) { throw new Error('setValue(' + this.matchName + '): expected number, got ' + JSON.stringify(v)); } rangeCheck(this, v); return v; }
@@ -808,7 +823,27 @@ export function createAE(opts = {}) {
     set name(v) { this._chk(); this._name = String(v); }
     get containingComp() { return this._comp; }
     get parent() { return this._parentLayer; }
-    set parent(v) { this._parentLayer = v || null; }
+    // as in After Effects: setting parent keeps the layer where it is (offsets go into its transform);
+    // setParentWithJump keeps the transform values and lets the layer jump
+    set parent(v) {
+      const P = v || null;
+      if (P === this._parentLayer) { return; }
+      const t = this._comp.time, T = this.property('ADBE Transform Group');
+      const frame = (Q) => {
+        if (!Q) { return { a: 0, k: 1 }; }
+        const o = toWorld(Q, [0, 0, 0], t), x = toWorld(Q, [1, 0, 0], t);
+        return { a: Math.atan2(x[1] - o[1], x[0] - o[0]) * 180 / Math.PI, k: Math.hypot(x[0] - o[0], x[1] - o[1]) || 1 };
+      };
+      const w = toWorld(this, anchorOf(this, t), t), f0 = frame(this._parentLayer), f1 = frame(P);
+      this._parentLayer = P;
+      const local = P ? fromWorld(P, w, t) : w;
+      const pos = T.property('ADBE Position');
+      if (!pos._keys.length && !pos._sep) { pos._value = this._3d ? [local[0], local[1], local[2] || 0] : [local[0], local[1]]; }
+      const rz = T.property('ADBE Rotate Z');
+      if (!rz._keys.length) { rz._value += f0.a - f1.a; }
+      const sc = T.property('ADBE Scale');
+      if (!sc._keys.length) { sc._value = sc._value.map((x, i) => (i < 2 ? x * f0.k / f1.k : x)); }
+    }
     get hasParent() { return !!this._parentLayer; }
     get nullLayer() { return this._kind === 'null'; }
     get threeDLayer() { return this._3d; }
@@ -826,14 +861,7 @@ export function createAE(opts = {}) {
     }
     property(k) { this._chk(); return this._root.property(k); }
     get numProperties() { return this._root.numProperties; }
-    setParentWithJump(P) {
-      const t = this._comp.time;
-      const c = toWorld(this, anchorOf(this, t), t);
-      this._parentLayer = P || null;
-      const local = P ? fromWorld(P, c, t) : c;
-      const pos = this.property('ADBE Transform Group').property('ADBE Position');
-      pos._value = this._3d ? [local[0], local[1], local[2] || 0] : [local[0], local[1]];
-    }
+    setParentWithJump(P) { this._parentLayer = P || null; }
     moveBefore(L) { this._move(L.index - 1); }
     moveAfter(L) { this._move(L.index); }
     moveToBeginning() { this._move(0); }
@@ -1322,8 +1350,10 @@ export function createAE(opts = {}) {
     const e = g && g._kids.find((k) => k._name === name);
     if (!e) { throw new Error('effect named "' + name + '" is missing or does not exist (layer ' + L._name + ')'); }
     return (k) => {
+      if (e._def.unverified && isMN(k)) { throw new Error('expression reads ' + name + ' / ' + k + ' by a guessed match name'); }
       const p = typeof k === 'number' ? e._kids[k - 1] : e._kids.find((x) => x._name === k || x.matchName === k);
       if (!p) { throw new Error('effect param missing: ' + name + ' / ' + k); }
+      if (p._def.dims === 'topic') { throw new Error('effect param ' + name + ' / ' + k + ' is a topic, not a value'); }
       if (p._def.dims === 'layer') { return p._ref && !p._ref._removed ? layerProxy(p._ref, t) : null; }
       return propProxy(p, t);
     };
@@ -1637,5 +1667,5 @@ export function createAE(opts = {}) {
     PropertyType, PropertyValueType, KeyframeInterpolationType, MaskMode, ParagraphJustification,
     BlendingMode, LightType, TrackMatteType, AutoOrientType, MarkerValue, File, Folder, ImportOptions, ImportAsType, RQItemStatus, $: { os: 'Linux x86_64', fileName: '', sleep() {} }
   };
-  return { globals, app, log, prefs, newComp, toComp, fromComp, toWorld, fromWorld, evaluate, layerProxy, Leaf, Group, findSuccessor, fsys, addTracker, amplitudeLayer };
+  return { globals, app, log, prefs, strict, newComp, toComp, fromComp, toWorld, fromWorld, evaluate, layerProxy, Leaf, Group, findSuccessor, fsys, addTracker, amplitudeLayer };
 }

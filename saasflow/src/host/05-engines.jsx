@@ -26,7 +26,7 @@
     function wire(e, pairs) {
         if (!e) { return; }
         for (var i = 0; i < pairs.length; i++) {
-            var pr = fxParam(e, pairs[i][0]), v = pairs[i][1];
+            var v = pairs[i][1], pr = fxParam(e, pairs[i][0], kindOf(v));
             if (!pr) { continue; }
             if (typeof v === 'string') { setExpr(pr, v); } else { try { pr.setValue(v); } catch (err) {} }
         }
@@ -34,8 +34,24 @@
     // a 0..100 expression written into a percentage parameter, whatever range it keeps (0-100, 0-1 or 0-255)
     // (pre: statements that run first)
     function wirePct(e, keys, code, pre) {
-        var pr = e ? fxParam(e, keys) : null;
+        var pr = e ? fxParam(e, keys, 'n') : null;
         if (pr) { setExpr(pr, (pre ? pre + '\n' : '') + '(' + code + ') * ' + pctScale(pr) + ';'); }
+    }
+    // Where an effect's points live. Text and shape layers are moved, scaled and rotated before their
+    // effects run (masks still come first, in the layer's own space), so a point an effect takes (a centre,
+    // a ramp end) is a comp point there and the effect works on a comp-sized area. On footage, solids and
+    // precomps effects run first, in the layer's own pixels. fxSpace(L) is expression code that defines
+    // sfFx(p): a point of L's own space -> the effect's space; sfFk: effect pixels per layer pixel;
+    // sfBuf: the size of the area the effect works on (what a % radius is a share of).
+    function isVectorLayer(L) { return isText(L) || isShape(L); }
+    function fxSpace(L) {
+        var z = false;
+        try { z = L.threeDLayer; } catch (e) {}
+        if (!isVectorLayer(L)) { return 'function sfFx(p) { return [p[0], p[1]]; }\nvar sfFk = 1, sfBuf = [width, height];\n'; }
+        if (z) { return 'function sfFx(p) { var q = fromCompToSurface(toComp(p)); return [q[0], q[1]]; }\nvar sfFk = 1, sfBuf = [width, height];\n'; }
+        return ['function sfFx(p) { var q = toComp(p); return [q[0], q[1]]; }',
+            'var sfFk0 = toComp([0, 0]), sfFk1 = toComp([100, 0]), sfFk = Math.max(Math.sqrt((sfFk1[0] - sfFk0[0]) * (sfFk1[0] - sfFk0[0]) + (sfFk1[1] - sfFk0[1]) * (sfFk1[1] - sfFk0[1])) / 100, 0.001);',
+            'var sfBuf = [thisComp.width, thisComp.height];', ''].join('\n');
     }
     // expression body that is `code` while the rig is on and `off` otherwise
     function onOr(def, px, code, off) { return onX(def, px) + ' ? (' + code + ') : (' + off + ');'; }
@@ -106,10 +122,65 @@
     // def.len(p): length when nothing is selected (from the playhead); default: to the end of the comp.
     // def.atPlayhead: start at the playhead for def.len(p) even when layers are selected (it goes above them).
     // ------------------------------------------------------------------
+    // def.matte: with layers selected, one rig per layer, right above it and cut to its alpha (track matte),
+    // so the look stays on that layer; with nothing selected, one rig over the whole comp. Re-applying, with
+    // the rig or its layer selected, rebuilds that rig and keeps its matte.
+    function matteOf(L) {
+        try { if (L.hasTrackMatte && L.trackMatteLayer) { return L.trackMatteLayer; } } catch (e) {}
+        return null;
+    }
+    function matteRigFor(def, c, T) {
+        for (var i = 1; i <= c.numLayers; i++) {
+            var X = c.layer(i);
+            if (X.index === T.index || !hasHeader(X, def)) { continue; }
+            var M = matteOf(X);
+            if (M && M.index === T.index) { return X; }
+        }
+        return null;
+    }
+    function matteRig(c, D, def, T) {
+        var Ls = [D], hs = def.helpers || [], all = true, i;
+        for (i = 0; i < hs.length; i++) { Ls = Ls.concat(linkedHelpers(c, D, hs[i])); }
+        for (i = 0; i < Ls.length; i++) {
+            var done = false;
+            try { Ls[i].setTrackMatte(T, TrackMatteType.ALPHA); done = true; } catch (e0) {}
+            if (!done) { all = false; }
+        }
+        // the layer is the matte and still shows itself
+        try { T.enabled = true; } catch (e1) {}
+        if (!all) { lastWarn.push('noMatte'); }
+    }
     function creatorTool(def, make, build) {
         def.creates = true;
+        function one(ctx, p, old, targets, mt) {
+            var c = ctx.comp, span;
+            if (old) { span = [old.inPoint, old.outPoint]; }
+            else if (mt) { span = [mt.inPoint, mt.outPoint]; }
+            else if (targets.length && !def.wholeComp && !def.atPlayhead) { span = spanOf(targets); }
+            else if (def.wholeComp) { span = [0, c.duration]; }
+            else {
+                var t0 = (c.time > 0 && c.time < c.duration - c.frameDuration) ? c.time : 0;
+                var len = def.len ? num(def.len(p), c.duration) : c.duration;
+                span = [t0, Math.min(c.duration, t0 + Math.max(len, c.frameDuration * 2))];
+            }
+            var D = make(c, p, ctx, targets);
+            if (!D) { return null; }
+            try {
+                if (old) { D.moveBefore(old); }
+                else if (mt) { D.moveBefore(mt); }
+                else if (def.top || !targets.length) { D.moveToBeginning(); }
+                else { D.moveBefore(topMost(targets)); }
+            } catch (e0) {}
+            if (old) { def.remove(old, ctx); }
+            setSpan(D, span[0], span[1]);
+            var x = def.extra ? (def.extra(D, p, ctx, targets) || {}) : {};
+            makeControls(D, def, p, x);
+            build(D, p, ctx, targets);
+            if (mt) { matteRig(c, D, def, mt); }
+            return D;
+        }
         def.apply = function (ctx, p) {
-            var c = ctx.comp, old = null, targets = [], i;
+            var c = ctx.comp, old = null, targets = [], made = [], i, D;
             for (i = 0; i < ctx.sel.length; i++) {
                 var S = ctx.sel[i];
                 if (hasHeader(S, this)) { if (!old) { old = S; } continue; }
@@ -119,30 +190,19 @@
             }
             if (def.needTargets && !targets.length && !old) { return fail(def.needCode || 'noSel'); }
             if (old && def.needTargets && !targets.length && def.targetsOf) { targets = def.targetsOf(old); }
-            var span = null;
-            if (old) { span = [old.inPoint, old.outPoint]; }
-            else if (targets.length && !def.wholeComp && !def.atPlayhead) { span = spanOf(targets); }
-            else if (def.wholeComp) { span = [0, c.duration]; }
-            else {
-                var t0 = (c.time > 0 && c.time < c.duration - c.frameDuration) ? c.time : 0;
-                var len = def.len ? num(def.len(p), c.duration) : c.duration;
-                span = [t0, Math.min(c.duration, t0 + Math.max(len, c.frameDuration * 2))];
+            if (def.matte && !old && targets.length) {
+                for (i = 0; i < targets.length; i++) {
+                    D = one(ctx, p, matteRigFor(def, c, targets[i]), [targets[i]], targets[i]);
+                    if (!D) { return fail(def.needCode || 'noSel'); }
+                    made.push(D);
+                }
+            } else {
+                D = one(ctx, p, old, targets, (def.matte && old) ? matteOf(old) : null);
+                if (!D) { return fail(def.needCode || 'noSel'); }
+                made.push(D);
             }
-            var below = old;
-            var D = make(c, p, ctx, targets);
-            if (!D) { return fail(def.needCode || 'noSel'); }
-            try {
-                if (below) { D.moveBefore(below); }
-                else if (def.top || !targets.length) { D.moveToBeginning(); }
-                else { D.moveBefore(topMost(targets)); }
-            } catch (e0) {}
-            if (old) { this.remove(old, ctx); }
-            setSpan(D, span[0], span[1]);
-            var x = def.extra ? (def.extra(D, p, ctx, targets) || {}) : {};
-            makeControls(D, this, p, x);
-            build(D, p, ctx, targets);
-            selectOnly(c, [D]);
-            return ok(1, { created: D.name });
+            selectOnly(c, made);
+            return ok(made.length, { created: made[0].name });
         };
         def.remove = function (L) {
             if (!hasHeader(L, this)) { return; }
@@ -247,9 +307,9 @@
         forEachProp(fxGroup(D), function (pr) {
             try { if (pr.propertyValueType === PropertyValueType.LAYER_INDEX && pr.value === me) { pr.setValue(D.index); } } catch (eL) {}
         });
-        try { D.parent = null; } catch (e3) {}
+        // parented with a jump: the copy's identity transform then puts it exactly over L
+        try { D.setParentWithJump(L); } catch (e3) { try { D.parent = L; } catch (e4) {} }
         identityTransform(D);
-        try { D.parent = L; } catch (e4) {}
         try { D.shy = false; } catch (e5) {}
         // the copy keeps L's clock (same start time, so video shows the same frame); it is only stretched
         // over the comp where its source allows, and its expressions hide it outside L's in and out points

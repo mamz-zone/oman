@@ -106,17 +106,9 @@ var SaaSFlow = (function () {
         var e = findFx(L, name);
         while (e) { e.remove(); e = findFx(L, name); }
     }
-    // effect parameter by match name / index / display name
-    function fxParam(e, keys) {
-        for (var k = 0; k < keys.length; k++) {
-            var key = keys[k], p = null;
-            try { p = e.property(key); } catch (err) { p = null; }
-            if (p) { return p; }
-        }
-        return null;
-    }
+    // (fxParam: see 01-fx-names.jsx)
     function setParam(e, keys, value) {
-        var p = fxParam(e, keys);
+        var p = fxParam(e, keys, kindOf(value));
         if (p) { try { p.setValue(value); } catch (err) {} }
         return p;
     }

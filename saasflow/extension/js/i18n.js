@@ -85,6 +85,7 @@
     'err.unknownTool': ['This tool is not available in the loaded After Effects script. Restart After Effects.', 'هذه الأداة غير متوفرة في سكربت أفتر إفكتس المحمّل. أعد تشغيل أفتر إفكتس.'],
     'err.error': ['Something went wrong: {msg}', 'حدث خطأ: {msg}'],
     'warn.replacedExpression': ['An existing expression was set aside; it comes back when you remove the effect.', 'تم حفظ التعبير البرمجي السابق، ويعود عند إزالة التأثير.'],
+    'warn.noMatte': ['This After Effects version could not cut the look to the layer (track matte): it covers the layers below.', 'لم يتمكن هذا الإصدار من أفتر إفكتس من قصّ التأثير على حدود الطبقة (Track Matte)، لذلك يظهر على الطبقات التي تحتها.'],
     'warn.anchorSkipped': ['Some layers were skipped (animated anchor point).', 'تم تخطي بعض الطبقات (نقطة ارتكاز متحركة).'],
     'warn.easeFailed': ['Some keyframes could not be eased.', 'تعذّر تنعيم بعض المفاتيح.'],
     hidePreview: ['Hide the preview screen', 'إخفاء شاشة المعاينة'],

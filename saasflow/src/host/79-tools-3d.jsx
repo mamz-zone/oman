@@ -37,7 +37,7 @@
         try { H.threeDLayer = true; } catch (e0) {}
         mark(H, tag);
         try { H.moveAfter(N); } catch (e1) {}
-        try { H.parent = N; } catch (e2) {}
+        try { H.setParentWithJump(N); } catch (e2) { try { H.parent = N; } catch (e2b) {} }
         try { setSpan(H, N.inPoint, N.outPoint); } catch (e3) {}
         return H;
     }
