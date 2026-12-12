@@ -701,6 +701,47 @@ toolTest('followPath', {
   },
   afterUpdate: ({ s }) => { check(near(prop(s.cards[0], 'ADBE Rotate Z')._post(1), 0), 'orient off'); }
 });
+test('keyframes on tool controls: add at the playhead, follow live edits, survive a re-apply, step, remove, clear', () => {
+  for (const [id, sel, ctrl, nm] of [['outline', (s) => [s.en], 'width', 'Outline - Width'], ['gridBuilder', (s) => [s.cards[0], s.cards[1], s.cards[2]], 'zoom', 'Grid - Zoom'],
+    ['liquidGlass', (s) => [s.ar], 'refraction', 'Liquid Glass - Refraction']]) {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c;
+    c.select(sel(s));
+    check(call('apply', id, '{}').ok, id + ': apply');
+    const rig = () => c._layers.find((L) => L.property('ADBE Effect Parade').property(nm));
+    const P = () => rig().property('ADBE Effect Parade').property(nm).property(1);
+    c.select(sel(s));
+    c.time = 1;
+    let r = call('key', id, asciiJSON({ id: ctrl, value: 4 }));
+    check(r.ok && r.keys[ctrl] && r.keys[ctrl].n === 1 && r.keys[ctrl].on, () => id + ': a key at the playhead ' + JSON.stringify(r));
+    c.time = 3;
+    call('update', id, asciiJSON({ [ctrl]: 20 }));
+    check(P().numKeys === 2 && near(P().valueAtTime(3, false), 20) && near(P().valueAtTime(1, false), 4), () => id + ': a live edit on an animated control keys the playhead ' + P().numKeys);
+    r = call('read', id);
+    check(r.keys && r.keys[ctrl] && r.keys[ctrl].n === 2 && r.keys[ctrl].on, () => id + ': read reports the keys ' + JSON.stringify(r.keys));
+    c.time = 2;
+    r = call('read', id);
+    check(r.keys[ctrl] && !r.keys[ctrl].on, id + ': no key between the two');
+    // apply again over the same rig: the keys stay
+    check(call('apply', id, '{}').ok, id + ': apply again');
+    check(P().numKeys === 2 && near(P().valueAtTime(1, false), 4) && near(P().valueAtTime(3, false), 20), () => id + ': keys kept through a re-apply ' + P().numKeys);
+    c.select(sel(s));
+    c.time = 0;
+    r = call('key', id, asciiJSON({ id: ctrl, op: 'next' }));
+    check(near(c.time, 1, 1e-6), () => id + ': next key ' + c.time);
+    call('key', id, asciiJSON({ id: ctrl, op: 'next' }));
+    check(near(c.time, 3, 1e-6), id + ': next key again');
+    call('key', id, asciiJSON({ id: ctrl, op: 'prev' }));
+    check(near(c.time, 1, 1e-6), id + ': previous key');
+    r = call('key', id, asciiJSON({ id: ctrl }));
+    check(P().numKeys === 1 && r.keys[ctrl] && !r.keys[ctrl].on, () => id + ': toggled off at the playhead ' + P().numKeys);
+    r = call('key', id, asciiJSON({ id: ctrl, op: 'clear' }));
+    check(P().numKeys === 0 && !r.keys[ctrl], id + ': cleared');
+    // a control without keys still takes a plain value
+    call('update', id, asciiJSON({ [ctrl]: 9 }));
+    check(P().numKeys === 0 && near(P().value, 9), id + ': plain value');
+  }
+});
 test('follow path: a selected pen path and a mask', () => {
   const { ae, call } = boot();
   const s = scene(ae), c = s.c;
@@ -1805,6 +1846,50 @@ registerUI({ test, check, toolTest, boot, scene, prop, near, r2, asciiJSON, eval
 registerGen({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 registerData({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 
+// every tool with a slider: a key added from the panel works, and stays through applying the tool again
+test('every tool: slider keys from the panel stay through a re-apply', () => {
+  const defs = boot().call('defs');
+  const bad = [], tried = [];
+  for (const id of Object.keys(defs)) {
+    const d = defs[id];
+    if (d.action || d.noKeys) { continue; }
+    const sl = d.controls.find((c) => c[1] === 'sl');
+    if (!sl) { continue; }
+    let run = null;
+    for (let i = 0; i < SHIFT_SELS.length && !run; i++) {
+      const R = shiftRun(id, i, 0, 'slid', 0, false);
+      if (R.r.ok) { run = Object.assign(R, { sel: i }); }
+    }
+    if (!run) { continue; }
+    tried.push(id);
+    const { c, call, s } = run, nm = d.prefix + sl[2];
+    const rigHolder = () => c._layers.find((L) => { const e = !L._removed && L.property('ADBE Effect Parade').property('SaaSFlow | ' + d.title); return e && e.matchName !== 'ADBE Layer Control'; });
+    const selKey = () => c.select(rigHolder() ? [rigHolder()] : SHIFT_SELS[run.sel](s));
+    const reselect = () => c.select(SHIFT_SELS[run.sel](s).length && !d.creates ? SHIFT_SELS[run.sel](s) : (rigHolder() ? [rigHolder()] : SHIFT_SELS[run.sel](s)));
+    selKey();
+    const lo = sl[3] && sl[3].min !== undefined ? sl[3].min : 0, hi = sl[3] && sl[3].max !== undefined ? sl[3].max : 100;
+    const v1 = lo + (hi - lo) * 0.25, v2 = lo + (hi - lo) * 0.75;
+    c.time = 1;
+    let r = call('key', id, asciiJSON({ id: sl[0], value: v1 }));
+    if (!r.ok) { bad.push(`${id}: key ${JSON.stringify(r)}`); continue; }
+    c.time = 2;
+    call('key', id, asciiJSON({ id: sl[0], value: v2 }));
+    const holder = rigHolder;
+    const H = holder();
+    const Pk = H && H.property('ADBE Effect Parade').property(nm);
+    if (!Pk || Pk.property(1).numKeys !== 2) { bad.push(`${id}: two keys on ${nm} (${H ? H._name : 'no holder'}, ${Pk ? Pk.property(1).numKeys : 'no control'})`); continue; }
+    reselect();
+    const x = SHIFT_SETUP[id] || {};
+    const pa = Object.assign(defaultsOf(defs[id]), x.params || {});
+    delete pa[sl[0]];
+    const r2a = call('apply', id, asciiJSON(pa));
+    if (!r2a.ok) { bad.push(`${id}: apply again ${JSON.stringify(r2a)}`); continue; }
+    const H2 = holder(), P = H2 && H2.property('ADBE Effect Parade').property(nm) && H2.property('ADBE Effect Parade').property(nm).property(1);
+    if (!P || P.numKeys !== 2 || !near(P.valueAtTime(1, false), v1, 1e-3) || !near(P.valueAtTime(2, false), v2, 1e-3)) { bad.push(`${id}: keys after a re-apply ${P ? P.numKeys : 'no control'}`); }
+  }
+  check(tried.length > 120, () => 'tools tried: ' + tried.length);
+  check(!bad.length, () => bad.length + ' tools:\n        ' + bad.join('\n        '));
+});
 // ---------------------------------------------------------------- report
 let failed = 0;
 for (const r of results) {

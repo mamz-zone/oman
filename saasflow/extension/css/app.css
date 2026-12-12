@@ -217,6 +217,19 @@ html[dir='rtl'] .group-title { letter-spacing: 0; font-size: 11px; }
 .row.inline { display: flex; align-items: center; gap: 10px; }
 .row .lbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11.5px; margin-bottom: 6px; }
 .row.inline .lbl { margin: 0; flex: 1; }
+.row .lbl .kf { display: inline-flex; align-items: center; gap: 0; margin-inline-start: auto; flex: none; }
+.row.inline .lbl .kf { margin-inline-end: 6px; }
+.kf button { display: inline-grid; place-items: center; border: 0; background: none; color: var(--faint); cursor: pointer; padding: 0; border-radius: 6px; }
+.kf button:hover { color: var(--v300); background: var(--surface2); }
+.kf .kf-btn { width: 22px; height: 20px; }
+.kf .kf-btn svg { width: 13px; height: 13px; }
+.kf .kf-step { width: 15px; height: 20px; visibility: hidden; }
+.kf .kf-step svg { width: 11px; height: 11px; }
+.kf.has .kf-step { visibility: visible; }
+.kf.has .kf-btn { color: var(--v400); }
+.kf .kf-btn.on { color: var(--v300); }
+.kf .kf-btn.on svg path { fill: currentColor; }
+[dir="rtl"] .kf .kf-step svg { transform: scaleX(-1); }
 .row .lbl .val { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .row .row-hint { font-size: 10.5px; color: var(--faint); line-height: 1.4; margin-top: 5px; }
 .slider-line { display: flex; align-items: center; gap: 8px; }

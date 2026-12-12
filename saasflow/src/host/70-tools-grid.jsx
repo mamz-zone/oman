@@ -173,23 +173,35 @@
             'var sfW = clamp(1 - Math.sqrt(sfDr * sfDr + sfDc * sfDc), 0, 1);',
             // build in / out: staggered by the build order
             'var sfBs = ' + R('Build') + ', sfBo = ' + R('Build Order') + ', sfBa = 1;',
-            // build order rank of this cell (sfRk) and the last rank (sfMr); plain ifs, every var at the top
-            'var sfRk = sfI, sfMr = sfN - 1, sfHc = (sfCu - 1) / 2, sfHr = (sfRo - 1) / 2, sfGu = sfMe[3] - sfHc, sfGv = sfMe[2] - sfHr;',
-            'if (sfBo == 2) { sfRk = sfN - 1 - sfI; }',
-            'if (sfBo == 3) { sfRk = Math.sqrt(sfGu * sfGu + sfGv * sfGv); sfMr = Math.sqrt(sfHc * sfHc + sfHr * sfHr); }',
-            'if (sfBo == 4) { sfRk = sfMe[2] + sfMe[3]; sfMr = sfRo + sfCu - 2; }',
-            'if (sfBo == 5) { sfRk = sfHash(sfI + 7.31) * (sfN - 1); }',
-            'if (sfBs > 1) {',
-            '  var sfBd = Math.max(' + K('Build Duration') + ', 0.01), sfSg = Math.max(' + K('Stagger') + ', 0), sfBe = ' + R('Build Easing') + ';',
-            '  sfBa = sfE(clamp((time - (sfC.inPoint + ' + K('Start') + ' + sfRk * sfSg)) / sfBd, 0, 1), sfBe);',
-            '  if (' + K('Build Out') + ' != 0) {',
-            '    var sfT1 = sfC.outPoint - sfBd - sfMr * sfSg + sfRk * sfSg;',
-            '    sfBa = Math.min(sfBa, 1 - sfE(clamp((time - sfT1) / sfBd, 0, 1), sfBe));',
+            // build order rank of this cell and the last rank, worked out in a function only when the grid
+            // builds, and guarded: a failure here leaves the cell fully built rather than stopping the expression
+            'function sfRank() {',
+            '  var rk = sfI, mr = sfN - 1, hc = (sfCu - 1) / 2, hr = (sfRo - 1) / 2, gu = sfMe[3] - hc, gv = sfMe[2] - hr;',
+            '  switch (sfBo) {',
+            '    case 2: rk = sfN - 1 - sfI; break;',
+            '    case 3: rk = Math.sqrt(gu * gu + gv * gv); mr = Math.sqrt(hc * hc + hr * hr); break;',
+            '    case 4: rk = Number(sfMe[2]) + Number(sfMe[3]); mr = sfRo + sfCu - 2; break;',
+            '    case 5: rk = sfHash(sfI + 7.31) * (sfN - 1); break;',
+            '    default: break;',
             '  }',
+            '  return [rk, mr];',
+            '}',
+            'if (sfBs > 1) {',
+            '  try {',
+            '    var sfRm = sfRank(), sfRk = sfRm[0], sfMr = sfRm[1];',
+            '    var sfBd = Math.max(' + K('Build Duration') + ', 0.01), sfSg = Math.max(' + K('Stagger') + ', 0), sfBe = ' + R('Build Easing') + ';',
+            '    sfBa = sfE(clamp((time - (sfC.inPoint + ' + K('Start') + ' + sfRk * sfSg)) / sfBd, 0, 1), sfBe);',
+            '    if (' + K('Build Out') + ' != 0) {',
+            '      var sfT1 = sfC.outPoint - sfBd - sfMr * sfSg + sfRk * sfSg;',
+            '      sfBa = Math.min(sfBa, 1 - sfE(clamp((time - sfT1) / sfBd, 0, 1), sfBe));',
+            '    }',
+            '  } catch (sfErrB) { sfBa = 1; }',
             '}',
             'var sfBd2 = ' + K('Build Distance') + ', sfBc = clamp(sfBa, 0, 1);',
             // scale, opacity, rotation and blur of this member
-            'var sfRcM = sourceRectAtTime(time, false), sfMw = Math.max(sfRcM.width, 1), sfMh = Math.max(sfRcM.height, 1);',
+            'var sfRcM = { left: 0, top: 0, width: 100, height: 100 };',
+            'try { sfRcM = sourceRectAtTime(time, false); } catch (sfErrR) {}',
+            'var sfMw = Math.max(sfRcM.width, 1), sfMh = Math.max(sfRcM.height, 1);',
             'var sfK = clamp(' + K('Cell Scale') + ', 0, 1000) / 100 * sfZs * Math.abs(sfC.transform.scale.value[0]) / 100;',
             'sfK *= 1 + (' + K('Focus Scale') + ' / 100 - 1) * sfW;',
             'if (sfBs == 3) { sfK *= Math.max(sfBa, 0); }',
@@ -222,7 +234,7 @@
         'var sfAp = transform.anchorPoint.value, sfSs = transform.scale.value;',
         'var sfOx = (sfRcM.left + sfRcM.width / 2 - sfAp[0]) * sfSs[0] / 100, sfOy = (sfRcM.top + sfRcM.height / 2 - sfAp[1]) * sfSs[1] / 100;',
         'sfP = sfToPar(sf3 ? [sfP[0] - sfOx, sfP[1] - sfOy, sfP[2]] : [sfP[0] - sfOx, sfP[1] - sfOy]);',
-        'var sfX = sfP[0], sfY = sfP[1], sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
+        'sfX = sfP[0]; sfY = sfP[1]; sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
     function buildGridItem(L, idx, n) {
         var common = gridCommon(idx, n, L.threeDLayer);
         groupMember(L, 'gridBuilder', 30, common, GRID_POS, 'Grid - Blur FX');
@@ -361,7 +373,14 @@
                 }
             } catch (eE) {}
         }
-        if (manual) { setControls(N, def, manual); }
+        if (manual) {
+            // a focus with nothing to show it (no zoom, focus scale, dim or blur) would move nothing: zoom in
+            if (def.id === 'gridBuilder') {
+                var gv = readControls(N, def);
+                if (num(gv.zoom, 0) < 1 && Math.abs(num(gv.focusScale, 100) - 100) < 1 && num(gv.dim, 100) > 99 && num(gv.blur, 0) < 0.5) { manual.zoom = 80; }
+            }
+            setControls(N, def, manual);
+        }
         if (p.advance !== false && p.advance !== 0) {
             try { c.time = Math.min(t + mv + Math.max(num(p.hold, 1), 0), c.duration - c.frameDuration); } catch (eT) {}
         }
@@ -417,7 +436,7 @@
     var RADIAL_POS = [X_TO_PARENT,
         'var sfCc = sfC.toWorld(sfC.transform.anchorPoint.value);',
         'var sfP = sfToPar(sf3 ? [sfCc[0] + sfLx, sfCc[1] + sfLy, ((sfCc.length > 2) ? sfCc[2] : 0) + sfLz] : [sfCc[0] + sfLx, sfCc[1] + sfLy]);',
-        'var sfX = sfP[0], sfY = sfP[1], sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
+        'sfX = sfP[0]; sfY = sfP[1]; sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
     groupTool({
         id: 'radialLayout', title: 'Radial Layout', prefix: 'Radial - ', motion: true, hasStart: true,
         controls: [
@@ -540,7 +559,7 @@
     var DECK_POS = [X_TO_PARENT,
         'var sfCc = sfC.toWorld(sfC.transform.anchorPoint.value);',
         'var sfP = sfToPar(sf3 ? [sfCc[0] + sfLx, sfCc[1] + sfLy, ((sfCc.length > 2) ? sfCc[2] : 0) + sfLz] : [sfCc[0] + sfLx, sfCc[1] + sfLy]);',
-        'var sfX = sfP[0], sfY = sfP[1], sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
+        'sfX = sfP[0]; sfY = sfP[1]; sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
     groupTool({
         id: 'deckLayout', title: 'Deck', prefix: 'Deck - ', motion: true, hasStart: true,
         controls: [

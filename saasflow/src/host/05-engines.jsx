@@ -182,6 +182,8 @@
                 else if (def.top || !targets.length) { D.moveToBeginning(); }
                 else { D.moveBefore(topMost(targets)); }
             } catch (e0) {}
+            // keys on the old rig's controls carry over to the new layer
+            var oldKeys = old ? controlKeys(old, def) : null;
             if (old) { def.remove(old, ctx); }
             setSpan(D, span[0], span[1]);
             var x = def.extra ? (def.extra(D, p, ctx, targets) || {}) : {};
@@ -191,6 +193,7 @@
                 if (sc && tc > span[0] && tc < span[1]) { x.start = Math.round((num(p.start, sc[4]) + tc - span[0]) * 1000) / 1000; }
             }
             makeControls(D, def, p, x);
+            if (oldKeys) { putControlKeys(D, def, oldKeys); }
             build(D, p, ctx, targets);
             if (mt) { matteRig(c, D, def, mt); }
             return D;

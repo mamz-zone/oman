@@ -34,9 +34,10 @@
             ['frost', 'sl', 'Frost', rg(0, 200, 'px', 0.5), 10],
             ['dispersion', 'sl', 'Dispersion', rg(0, 60, 'px', 0.5), 6],
             ['tint', 'co', 'Tint', null, '#ffffff'],
-            ['tintAmount', 'sl', 'Tint Amount', rg(0, 100, '%'), 12],
+            ['tintAmount', 'sl', 'Tint Amount', rg(0, 100, '%'), 18],
+            ['show', 'sl', 'Layer Through Glass', rg(0, 100, '%'), 30],
             ['brightness', 'sl', 'Brightness', rg(-100, 100, ''), 8],
-            ['edgeLight', 'sl', 'Edge Light', rg(0, 300, '%'), 90],
+            ['edgeLight', 'sl', 'Edge Light', rg(0, 300, '%'), 120],
             ['edgeWidth', 'sl', 'Edge Width', rg(0, 60, 'px', 0.5), 5],
             ['backRim', 'sl', 'Back Rim', rg(0, 100, '%'), 35],
             ['lightAngle', 'an', 'Light Angle', null, -45],
@@ -131,9 +132,11 @@
             [['CC Light Sweep-0008', 8], T0 + K('Light Color') + ';'],
             [['CC Light Sweep-0009', 9], 1]
         ]);
-        // the layer itself steps aside while the glass is on (an effect, so its own opacity still drives the glass)
+        // the layer itself fades to Layer Through Glass while the glass is on (an effect, so its own opacity still
+        // drives the glass): seen through the body, refracted and frosted, so the glass reads even over a flat
+        // background, and on thin text
         var hide = rigFx(L, d, 'ADBE Geometry2', 'Hide FX');
-        wire(hide, [[['ADBE Geometry2-0008', 8], onX(d) + ' ? 0 : 100;']]);
+        wire(hide, [[['ADBE Geometry2-0008', 8], onX(d) + ' ? clamp(' + kx(d)('Layer Through Glass') + ', 0, 100) : 100;']]);
     });
 
     // ---------------- Chrome: polished metal (chrome, gold, rose gold, silver, copper) ----------------

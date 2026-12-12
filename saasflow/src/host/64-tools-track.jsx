@@ -310,7 +310,7 @@
         }
     }
     T({
-        id: 'stabilize', title: 'Stabilizer', prefix: 'Stabilize - ',
+        id: 'stabilize', title: 'Stabilizer', prefix: 'Stabilize - ', noKeys: true,
         controls: [
             ['result', 'dd', 'Result', dd('Smooth Motion|No Motion', 'smooth|still'), 'smooth'],
             ['smoothness', 'sl', 'Smoothness', rg(0, 300, '%', 1), 50],

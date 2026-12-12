@@ -64,6 +64,8 @@
     function detachMembers(c, def, Ls, removeMember) {
         for (var r = 0; r < Ls.length; r++) {
             var old = memberController(Ls[r], def);
+            // keys on the old controller's controls go to the one the tool makes next (makeControls)
+            if (old && !CARRY_KEYS.hasOwnProperty(def.id)) { var ok0 = controlKeys(old, def); if (ok0) { CARRY_KEYS[def.id] = ok0; } }
             removeMember(Ls[r]);
             if (old && membersOf(c, def, old).length === 0) { try { old.remove(); } catch (eR) {} }
         }

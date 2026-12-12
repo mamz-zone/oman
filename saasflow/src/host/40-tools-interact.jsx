@@ -180,6 +180,11 @@
                 targets.push(S);
             }
             if (!targets.length) { return fail('noSel'); }
+            // keys on the rig these layers already have carry over to the new one (makeControls)
+            var oldR = null, ck;
+            for (var i0 = 0; i0 < ctx.sel.length && !oldR; i0++) { if (hasHeader(ctx.sel[i0], this)) { oldR = ctx.sel[i0]; } }
+            if (!oldR && this.resolve) { try { oldR = this.resolve(targets[0]); } catch (eO) { oldR = null; } }
+            if (oldR) { ck = controlKeys(oldR, this); if (ck) { CARRY_KEYS[this.id] = ck; } }
             var L = buildCursorLayer(c, targets, p, this);
             // replace cursors that were part of the selection; hover rigs follow the new cursor
             for (var j = 0; j < ctx.sel.length; j++) {
@@ -462,6 +467,11 @@
                 targets.push(S);
             }
             if (!targets.length) { return fail('noSel'); }
+            // keys on the rig these layers already have carry over to the new one (makeControls)
+            var oldR = null, ck;
+            for (var i0 = 0; i0 < ctx.sel.length && !oldR; i0++) { if (hasHeader(ctx.sel[i0], this)) { oldR = ctx.sel[i0]; } }
+            if (!oldR && this.resolve) { try { oldR = this.resolve(targets[0]); } catch (eO) { oldR = null; } }
+            if (oldR) { ck = controlKeys(oldR, this); if (ck) { CARRY_KEYS[this.id] = ck; } }
             var D = newCompSolid(c, 'SaaSFlow Spotlight', [0, 0, 0], false);
             try { D.moveToBeginning(); } catch (e0) {}
             var sp = spanOf(targets), t0 = (c.time > sp[0] && c.time < sp[1]) ? c.time : sp[0];

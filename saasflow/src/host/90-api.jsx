@@ -57,6 +57,8 @@
     }
     function run(label, fn) {
         lastWarn = [];
+        KEY_STASH = {};
+        CARRY_KEYS = {};
         exprLog = [];
         var res, undo = false;
         try {
@@ -279,7 +281,75 @@
             var R = targets[0], vals = readControls(R, def);
             if (def.read) { def.read(R, vals); }
             mbRead(def, ctx.comp, R, vals);
-            return { ok: true, found: true, values: vals, layer: R.name, count: targets.length };
+            return { ok: true, found: true, values: vals, layer: R.name, count: targets.length, keys: keyStates(R, def, ctx.comp) };
+        });
+    }
+    // ---------------- keyframes on a tool's controls ----------------
+    var KEYABLE = { sl: 1, an: 1, co: 1, cb: 1, pt: 1 };
+    function ctrlProp(R, def, spec) {
+        var e = findFx(R, ctrlName(def, spec));
+        return e ? e.property(1) : null;
+    }
+    // a key on this frame (half a frame either way)
+    function ctrlKeyAt(P, t, fd) {
+        for (var k = 1; k <= P.numKeys; k++) { if (Math.abs(P.keyTime(k) - t) < fd / 2) { return k; } }
+        return 0;
+    }
+    // per control with keys: how many, and whether one sits at the playhead
+    function keyStates(R, def, c) {
+        var out = {}, fd = 1 / 30, t = 0;
+        try { fd = c.frameDuration; t = c.time; } catch (e) {}
+        for (var i = 0; i < def.controls.length; i++) {
+            var spec = def.controls[i];
+            if (!KEYABLE[spec[1]]) { continue; }
+            var P = null;
+            try { P = ctrlProp(R, def, spec); } catch (e2) { P = null; }
+            if (P && P.numKeys > 0) { out[spec[0]] = { n: P.numKeys, on: ctrlKeyAt(P, t, fd) > 0 }; }
+        }
+        return out;
+    }
+    // s: { id: control id, op: 'toggle' | 'add' | 'remove' | 'clear' | 'prev' | 'next', value: panel value }
+    function apiKey(id, s) {
+        var def = toolOf(id);
+        return run('SaaSFlow: Keyframe', function () {
+            if (!def) { return fail('unknownTool'); }
+            var ctx = ctxNow();
+            if (!ctx) { return fail('noComp'); }
+            var p = parse(s), spec = ctrlSpec(def, p.id);
+            if (!spec || !KEYABLE[spec[1]] || def.audio || def.noKeys) { return fail('notKeyable'); }
+            var targets = rigTargets(def, ctx);
+            if (!targets.length) { return fail('noRig'); }
+            var c = ctx.comp, t = c.time, fd = c.frameDuration, op = p.op || 'toggle', moved = null, i, k;
+            for (i = 0; i < targets.length; i++) {
+                var R = targets[i], P = ctrlProp(R, def, spec);
+                if (!P) { continue; }
+                var v = p.hasOwnProperty('value') ? toAEValue(R, spec, p.value) : P.valueAtTime(t, false);
+                k = ctrlKeyAt(P, t, fd);
+                if (op === 'clear') {
+                    var v0 = P.valueAtTime(t, false);
+                    while (P.numKeys > 0) { P.removeKey(P.numKeys); }
+                    try { P.setValue(v0); } catch (eC) {}
+                } else if (op === 'prev' || op === 'next') {
+                    // the playhead jumps to the control's previous or next key
+                    var best = null;
+                    for (var j = 1; j <= P.numKeys; j++) {
+                        var kt = P.keyTime(j);
+                        if (op === 'prev' && kt < t - fd / 2 && (best === null || kt > best)) { best = kt; }
+                        if (op === 'next' && kt > t + fd / 2 && (best === null || kt < best)) { best = kt; }
+                    }
+                    if (best !== null && (moved === null || (op === 'prev' ? best > moved : best < moved))) { moved = best; }
+                } else if (k && (op === 'toggle' || op === 'remove')) {
+                    var vk = P.keyValue(k);
+                    P.removeKey(k);
+                    // the last key gone: the control keeps the value it had there
+                    if (P.numKeys === 0) { try { P.setValue(vk); } catch (eR) {} }
+                } else if (op !== 'remove') {
+                    P.setValueAtTime(k ? P.keyTime(k) : t, v);
+                }
+            }
+            if (moved !== null) { try { c.time = moved; } catch (eT) {} }
+            var st = keyStates(targets[0], def, c);
+            return { ok: true, code: 'keyed', keys: st, values: readControls(targets[0], def), time: moved };
         });
     }
     function apiRemove(id) {
@@ -309,7 +379,7 @@
         for (var id in TOOLS) {
             if (!TOOLS.hasOwnProperty(id)) { continue; }
             var d = TOOLS[id];
-            out[id] = { title: d.title, prefix: d.prefix, controller: !!d.controller, action: !!d.action, motion: !!d.motion, creates: !!d.creates, controls: d.controls };
+            out[id] = { title: d.title, prefix: d.prefix, controller: !!d.controller, action: !!d.action, audio: !!d.audio, noKeys: !!(d.audio || d.noKeys), motion: !!d.motion, creates: !!d.creates, controls: d.controls };
         }
         return js(out);
     }
@@ -321,6 +391,7 @@
         update: apiUpdate,
         read: apiRead,
         remove: apiRemove,
+        key: apiKey,
         query: apiQuery,
         rqRun: rqRun,
         defs: apiDefs

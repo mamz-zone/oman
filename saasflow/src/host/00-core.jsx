@@ -500,6 +500,64 @@ var SaaSFlow = (function () {
         for (var i = 0; i < def.controls.length; i++) { if (def.controls[i][0] === id) { return def.controls[i]; } }
         return null;
     }
+    // keyframes on a tool's controls survive a rebuild of the rig (apply again, change a structural option):
+    // removeControls keeps them here, makeControls puts them back, within the same panel call
+    var KEY_STASH = {}, CARRY_KEYS = {};
+    function layerKeyId(L) {
+        var id = '';
+        try { if (L.id !== undefined && L.id !== null) { id = String(L.id); } } catch (e) {}
+        if (!id) { try { id = L.index + '|' + L.name; } catch (e2) { id = '?'; } }
+        return id;
+    }
+    function keysOf(P) {
+        var out = [];
+        for (var k = 1; k <= P.numKeys; k++) {
+            var o = { t: P.keyTime(k), v: P.keyValue(k) };
+            try { o.it = P.keyInInterpolationType(k); o.ot = P.keyOutInterpolationType(k); } catch (e) {}
+            try { o.ei = P.keyInTemporalEase(k); o.eo = P.keyOutTemporalEase(k); } catch (e2) {}
+            out.push(o);
+        }
+        return out;
+    }
+    function putKeys(P, list) {
+        var i, k;
+        for (i = 0; i < list.length; i++) { try { P.setValueAtTime(list[i].t, list[i].v); } catch (e) {} }
+        for (i = 0; i < list.length; i++) {
+            try {
+                k = P.nearestKeyIndex(list[i].t);
+                if (list[i].it !== undefined) { P.setInterpolationTypeAtKey(k, list[i].it, list[i].ot); }
+                if (list[i].ei && list[i].eo) { P.setTemporalEaseAtKey(k, list[i].ei, list[i].eo); }
+            } catch (e2) {}
+        }
+    }
+    function stashKeys(L, e) {
+        try {
+            var P = e.property(1);
+            if (P && P.numKeys > 0) { KEY_STASH[layerKeyId(L) + '|' + e.name] = keysOf(P); }
+        } catch (err) {}
+    }
+    function unstashKeys(L, e) {
+        try {
+            var id = layerKeyId(L) + '|' + e.name;
+            if (KEY_STASH.hasOwnProperty(id)) { putKeys(e.property(1), KEY_STASH[id]); delete KEY_STASH[id]; }
+        } catch (err) {}
+    }
+    // every keyed control of a rig: name -> keys (to move them to a rebuilt controller)
+    function controlKeys(L, def) {
+        var out = {}, any = false;
+        for (var i = 0; i < def.controls.length; i++) {
+            var e = findFx(L, ctrlName(def, def.controls[i]));
+            try { if (e && e.property(1).numKeys > 0) { out[e.name] = keysOf(e.property(1)); any = true; } } catch (err) {}
+        }
+        return any ? out : null;
+    }
+    function putControlKeys(L, def, keys) {
+        for (var nm in keys) {
+            if (!keys.hasOwnProperty(nm)) { continue; }
+            var e = findFx(L, nm);
+            if (e) { putKeys(e.property(1), keys[nm]); }
+        }
+    }
     function makeControls(L, def, p, extra) {
         makeHeader(L, def, true);
         for (var i = 0; i < def.controls.length; i++) {
@@ -513,8 +571,18 @@ var SaaSFlow = (function () {
                 if (v !== undefined && v !== null) {
                     try { e.property(1).setValue(toAEValue(L, spec, v)); } catch (err) {}
                 }
+                unstashKeys(L, e);
             }
         }
+        if (CARRY_KEYS.hasOwnProperty(def.id)) { putControlKeys(L, def, CARRY_KEYS[def.id]); delete CARRY_KEYS[def.id]; }
+    }
+    // a keyframed control takes the new value as a key at the playhead (setValue fails on animated properties)
+    function setCtrlValue(L, P, v) {
+        if (P.numKeys > 0) {
+            var t = 0;
+            try { t = L.containingComp.time; } catch (eT) {}
+            P.setValueAtTime(t, v);
+        } else { P.setValue(v); }
     }
     function setControls(L, def, p) {
         var n = 0;
@@ -531,7 +599,7 @@ var SaaSFlow = (function () {
                     same = true;
                     for (var k = 0; k < nv.length && k < cur.length; k++) { if (Math.abs(nv[k] - cur[k]) > 1e-6) { same = false; } }
                 } else { same = (Math.abs(nv - cur) < 1e-9); }
-                if (!same) { e.property(1).setValue(nv); n++; }
+                if (!same) { setCtrlValue(L, e.property(1), nv); n++; }
             } catch (err) {}
         }
         // the header checkbox switches the whole rig on or off
@@ -565,7 +633,7 @@ var SaaSFlow = (function () {
             var e = fxGroup(L).property(i);
             if (!e) { continue; }
             var nm = e.name;
-            if (nm === HDR + def.title || startsWith(nm, def.prefix)) { e.remove(); }
+            if (nm === HDR + def.title || startsWith(nm, def.prefix)) { if (nm !== HDR + def.title) { stashKeys(L, e); } e.remove(); }
         }
     }
     function hasHeader(L, def) {

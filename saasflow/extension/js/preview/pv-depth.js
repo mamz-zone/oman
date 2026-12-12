@@ -120,7 +120,7 @@
       for (var i = 0; i < 24; i++) { var a = TAU * i / 24; O.drawImage(S.canvas, Math.cos(a) * w, Math.sin(a) * w, S.canvas.width / env.px, S.canvas.height / env.px); }
       if (w > 0) { O.drawImage(S.canvas, 0, 0, S.canvas.width / env.px, S.canvas.height / env.px); }
       var op = clamp(num(p.opacity, 100), 0, 100) / 100;
-      if (num(p.glow, 0) > 0) { X.glowOnto(g, env, O, w * 2.2 + 4, num(p.glow, 0) / 100 * pu * op, {}); }
+      if (num(p.glow, 0) > 0) { var gr = num(p.glowSize, 0) > 0 ? num(p.glowSize, 0) * s : Math.max(w * 4, 16 * s); X.glowOnto(g, env, O, gr, num(p.glow, 0) / 100 * 2 * pu * op, {}); }
       env.blit(g, O, { a: op, blur: num(p.softness, 0.5) * s });
       env.blit(g, tl.L);
     }

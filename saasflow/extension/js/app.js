@@ -46,7 +46,7 @@
     tool: null, p: {},
     host: { comp: null, sel: [] }, conn: 'connecting',
     linked: false, link: { layer: '', count: 0, enabled: true },
-    selSig: null, interact: 0, deferRender: false, edits: {}
+    selSig: null, interact: 0, deferRender: false, edits: {}, keys: {}, lastT: null
   };
   function meta() { return TL.meta[S.tool] || {}; }
   function comp() { return S.host.comp || { w: 1920, h: 1080 }; }
@@ -171,9 +171,13 @@
         S.selSig = sig;
         renderBadges();
         if (S.view === 'tool') { refreshEnv(); readLink(); renderFoot(); }
+      } else if (S.view === 'tool' && S.linked && Object.keys(S.keys).length && S.host.comp && S.host.comp.t !== S.lastT) {
+        // the playhead moved: which settings sit on a key changes
+        readLink();
       } else if (S.view === 'tool' && S.linked && Date.now() - S.interact > 1500 && ++idleReads % 3 === 0) {
         readLink();
       }
+      S.lastT = S.host.comp ? S.host.comp.t : null;
     }, function () { polling = false; });
   }
   // the blur strength slider shows the comp's own shutter angle until it is moved
@@ -202,6 +206,8 @@
           if (!same(S.p[k], vals[k])) { S.p[k] = vals[k]; changed = true; }
         });
         S.linked = true;
+        S.keys = r.keys || {};
+        paintKeys();
         if (!was || changed) {
           if (Date.now() - S.interact > 1200 && !typing()) { renderControls(); } else { S.deferRender = true; }
         }
@@ -220,6 +226,7 @@
     return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.type !== 'range' && a.closest && a.closest('#controls'));
   }
   function setLinked(on) {
+    if (!on) { S.keys = {}; }
     if (S.linked === on) { return; }
     S.linked = on;
     if (S.view === 'tool') { renderControls(); renderFoot(); renderStatus(); }
@@ -736,6 +743,65 @@
     if (o.rerender) { renderControls(); }
     if (id === 'style' || id === 'pin1' || id === 'pin2' || id === 'pin3') { refreshEnv(); }
   }
+  // ------------------------------------------------------------------ keyframes on a setting
+  // a diamond beside every slider, angle, colour and switch of the tool: a key at the playhead (again: off),
+  // right-click clears the setting's keys; arrows step to its previous / next key once it has some
+  var KEYABLE = { sl: 1, an: 1, co: 1, cb: 1 };
+  function keyable(c) {
+    var d = (window.SF_DEFS || {})[S.tool] || {};
+    return !!(c && c.host && KEYABLE[c.type] && !d.noKeys && !d.action && !meta().action);
+  }
+  function keyBox(c) {
+    if (!keyable(c)) { return null; }
+    var k = S.keys[c.id];
+    var box = el('span', { class: 'kf' + (k ? ' has' : ''), 'data-kf': c.id });
+    box.appendChild(el('button', { class: 'kf-step', title: t('kf.prev'), 'aria-label': t('kf.prev'), html: icon('kprev'), onclick: function () { keyOp(c, 'prev'); } }));
+    box.appendChild(el('button', { class: 'kf-btn' + (k && k.on ? ' on' : ''), title: t('kf.toggle'), 'aria-label': t('kf.toggle'), 'aria-pressed': k && k.on ? 'true' : 'false', html: icon('diamond'),
+      onclick: function () { keyOp(c, 'toggle'); }, oncontextmenu: function (e) { e.preventDefault(); if (S.keys[c.id]) { keyOp(c, 'clear'); } } }));
+    box.appendChild(el('button', { class: 'kf-step', title: t('kf.next'), 'aria-label': t('kf.next'), html: icon('knext'), onclick: function () { keyOp(c, 'next'); } }));
+    return box;
+  }
+  // the diamonds follow the key states without redrawing the controls
+  function paintKeys() {
+    var list = document.querySelectorAll('#controls [data-kf]');
+    for (var i = 0; i < list.length; i++) {
+      var id = list[i].getAttribute('data-kf'), k = S.keys[id], b = list[i].querySelector('.kf-btn');
+      list[i].classList.toggle('has', !!k);
+      if (b) { b.classList.toggle('on', !!(k && k.on)); b.setAttribute('aria-pressed', k && k.on ? 'true' : 'false'); }
+    }
+  }
+  var keyBusy = false;
+  function keyOp(c, op) {
+    if (keyBusy) { return; }
+    var tool = S.tool;
+    var body = { id: c.id, op: op };
+    if (op === 'toggle') { var hv = toHost(c, S.p[c.id]); if (hv !== undefined) { body.value = c.type === 'cb' ? (hv ? 1 : 0) : hv; } }
+    keyBusy = true;
+    // not on a layer yet: apply the tool first (with these settings), then key it
+    var first = S.linked ? Promise.resolve({ ok: true }) : SF.host.call('apply', tool, payload());
+    first.then(function (ra) {
+      if (!ra || !ra.ok) { keyBusy = false; showErr(ra); return null; }
+      return SF.host.call('key', tool, body).then(function (r) {
+        keyBusy = false;
+        if (tool !== S.tool) { return; }
+        if (!r || !r.ok) { showErr(r); return; }
+        var had = !!(S.keys[c.id] && S.keys[c.id].on);
+        S.keys = r.keys || {};
+        if (!S.linked) { toast('ok', t('kf.applyFirst')); S.selSig = null; poll(); setTimeout(readLink, 120); }
+        else if (op === 'clear') { toast('ok', t('kf.cleared')); }
+        else if (op === 'toggle') { toast('ok', had ? t('kf.removed') : t('kf.added')); }
+        if (S.host.comp && r.time !== null && r.time !== undefined) { S.host.comp.t = r.time; S.lastT = r.time; }
+        // the value on this frame (a step to another key, a removed key)
+        if (r.values) {
+          var vals = fromHost(r.values), ch = false;
+          delete vals.enabled; delete vals.count;
+          Object.keys(vals).forEach(function (k) { if (S.p.hasOwnProperty(k) && !same(S.p[k], vals[k])) { S.p[k] = vals[k]; ch = true; } });
+          if (ch) { pushPreview(); saveParams(); if (!typing()) { renderControls(); return; } }
+        }
+        paintKeys();
+      });
+    }, function (e) { keyBusy = false; showErr(e && e.code ? e : { code: 'error', msg: String(e) }); });
+  }
   function sliderRow(c) {
     var m = c.m || {}, unit = m.unit === 's' ? t('secondsShort') : (m.unit === 'f' ? t('framesShort') : (m.unit || ''));
     var min = m.min !== undefined ? m.min : 0, max = m.max !== undefined ? m.max : Math.max(100, Math.abs(c.def || 0) * 2), step = m.step !== undefined ? m.step : 1;
@@ -778,13 +844,15 @@
         setParam(c.id, x);
       }
     });
+    var kb = keyBox(c);
+    if (kb) { lbl.appendChild(kb); }
     return el('div', { class: 'row' }, [lbl, el('div', { class: 'slider-line' }, [range, numIn, el('span', { class: 'unit', text: unit })])]);
   }
   function switchRow(c) {
     var on = S.p[c.id] !== false && !!S.p[c.id];
     var sw = el('button', { class: 'switch' + (on ? ' on' : ''), role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': label(c),
       onclick: function () { var nv = !(S.p[c.id] === true); setParam(c.id, nv, { rerender: true }); } });
-    return el('div', { class: 'row inline' }, [el('div', { class: 'lbl' }, [el('span', { text: label(c) })]), sw]);
+    return el('div', { class: 'row inline' }, [el('div', { class: 'lbl' }, [el('span', { text: label(c) }), keyBox(c)]), sw]);
   }
   function colorRow(c) {
     var v = String(S.p[c.id] || c.def || '#ffffff');
@@ -794,7 +862,7 @@
     inp.addEventListener('input', function () { sw.style.background = inp.value; hex.textContent = inp.value; setParam(c.id, inp.value, { noSave: true }); });
     inp.addEventListener('change', function () { saveParams(); });
     sw.appendChild(inp);
-    return el('div', { class: 'row inline' }, [el('div', { class: 'lbl' }, [el('span', { text: label(c) })]), el('div', { class: 'color' }, [hex, sw])]);
+    return el('div', { class: 'row inline' }, [el('div', { class: 'lbl' }, [el('span', { text: label(c) }), keyBox(c)]), el('div', { class: 'color' }, [hex, sw])]);
   }
   function choiceRow(c) {
     var m = c.m || {}, items = c.items || [];

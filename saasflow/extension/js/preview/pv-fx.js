@@ -248,14 +248,17 @@
         Gb = Dl;
       }
       // tint and brightness
-      var ta = clamp(num(p.tintAmount, 12), 0, 100) / 100, br = num(p.brightness, 8) / 100;
+      var ta = clamp(num(p.tintAmount, 18), 0, 100) / 100, br = num(p.brightness, 8) / 100;
       Gb.save();
       if (ta > 0) { Gb.globalAlpha = ta; Gb.fillStyle = p.tint || '#ffffff'; Gb.fillRect(0, 0, W, H); }
       if (br) { Gb.globalAlpha = Math.abs(br) * 0.5; Gb.fillStyle = br > 0 ? '#ffffff' : '#000000'; Gb.fillRect(0, 0, W, H); }
       Gb.restore();
       env.blit(g, maskBy(Gb, M));
+      // the layer itself, faintly, through the glass (Layer Through Glass)
+      var shw = clamp(num(p.show, 30), 0, 100) / 100;
+      if (shw > 0 && env.target === 'text') { env.blit(g, M, { a: shw * 0.7 }); }
       // lit rims: the edge facing the light and a fainter back rim, softened, Screen-like
-      var la = num(p.lightAngle, -45), ew = Math.max(num(p.edgeWidth, 5), 0) * k * 1.2 + 0.6, el = Math.max(num(p.edgeLight, 90), 0) / 100;
+      var la = num(p.lightAngle, -45), ew = Math.max(num(p.edgeWidth, 5), 0) * k * 1.2 + 0.6, el = Math.max(num(p.edgeLight, 120), 0) / 100;
       var col = p.edgeColor || '#ffffff', soft = Math.max(num(p.edgeSoft, 1), 0) * k;
       var R1 = rim(env, M, la, ew, col), R2 = rim(env, M, la + 180, ew * 0.6, col);
       env.blit(g, R1, { a: Math.min(el, 1), blur: soft, op: 'screen' });

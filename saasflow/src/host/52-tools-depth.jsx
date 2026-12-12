@@ -199,7 +199,8 @@
             ['color', 'co', 'Color', null, '#c084fc'],
             ['opacity', 'sl', 'Opacity', rg(0, 100, '%'), 100],
             ['softness', 'sl', 'Softness', rg(0, 50, 'px', 0.5), 0.5],
-            ['glow', 'sl', 'Glow', rg(0, 300, '%'), 0],
+            ['glow', 'sl', 'Glow', rg(0, 500, '%'), 0],
+            ['glowSize', 'sl', 'Glow Size', rg(0, 400, 'px', 1), 0],
             ['pulse', 'sl', 'Pulse', rg(0, 100, '%'), 0],
             ['pulseSpeed', 'sl', 'Pulse Speed', rg(0, 8, 'Hz', 0.1), 1]
         ]
@@ -216,9 +217,13 @@
         var b = rigFx(D, d, 'ADBE Gaussian Blur 2', 'Soften FX');
         wire(b, [[['ADBE Gaussian Blur 2-0001', 1], 'Math.max(' + K('Softness') + ', 0);'], [['ADBE Gaussian Blur 2-0003', 3], 0]]);
         var g = rigFx(D, d, 'ADBE Glo2', 'Glow FX');
-        wire(g, [[['ADBE Glo2-0003', 3], 'Math.max(' + K('Width') + ' * 2.5, 4);'], [['ADBE Glo2-0004', 4], pu + '\nMath.max(' + K('Glow') + ', 0) / 100 * sfP;'],
+        // glow from the border's alpha, so any colour glows; Glow Size 0 = sized from the width; twice as strong as
+        // the plain Glow effect at the same percent
+        wire(g, [[['ADBE Glo2-0001', 1], 1],
+            [['ADBE Glo2-0003', 3], '(' + K('Glow Size') + ' > 0) ? ' + K('Glow Size') + ' : Math.max(' + K('Width') + ' * 4, 16);'],
+            [['ADBE Glo2-0004', 4], pu + '\nMath.max(' + K('Glow') + ', 0) / 100 * 2 * sfP;'],
             [['ADBE Glo2-0005', 5], 1], [['ADBE Glo2-0007', 7], 2], [['ADBE Glo2-0012', 12], K('Color') + ';'], [['ADBE Glo2-0013', 13], K('Color') + ';']]);
-        wirePct(g, ['ADBE Glo2-0002', 2], '20');
+        wirePct(g, ['ADBE Glo2-0002', 2], '8');
     });
 
     // ---------------- Dashed Border: marching-ants rounded border that draws itself on ----------------

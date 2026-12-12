@@ -500,6 +500,64 @@ var SaaSFlow = (function () {
         for (var i = 0; i < def.controls.length; i++) { if (def.controls[i][0] === id) { return def.controls[i]; } }
         return null;
     }
+    // keyframes on a tool's controls survive a rebuild of the rig (apply again, change a structural option):
+    // removeControls keeps them here, makeControls puts them back, within the same panel call
+    var KEY_STASH = {}, CARRY_KEYS = {};
+    function layerKeyId(L) {
+        var id = '';
+        try { if (L.id !== undefined && L.id !== null) { id = String(L.id); } } catch (e) {}
+        if (!id) { try { id = L.index + '|' + L.name; } catch (e2) { id = '?'; } }
+        return id;
+    }
+    function keysOf(P) {
+        var out = [];
+        for (var k = 1; k <= P.numKeys; k++) {
+            var o = { t: P.keyTime(k), v: P.keyValue(k) };
+            try { o.it = P.keyInInterpolationType(k); o.ot = P.keyOutInterpolationType(k); } catch (e) {}
+            try { o.ei = P.keyInTemporalEase(k); o.eo = P.keyOutTemporalEase(k); } catch (e2) {}
+            out.push(o);
+        }
+        return out;
+    }
+    function putKeys(P, list) {
+        var i, k;
+        for (i = 0; i < list.length; i++) { try { P.setValueAtTime(list[i].t, list[i].v); } catch (e) {} }
+        for (i = 0; i < list.length; i++) {
+            try {
+                k = P.nearestKeyIndex(list[i].t);
+                if (list[i].it !== undefined) { P.setInterpolationTypeAtKey(k, list[i].it, list[i].ot); }
+                if (list[i].ei && list[i].eo) { P.setTemporalEaseAtKey(k, list[i].ei, list[i].eo); }
+            } catch (e2) {}
+        }
+    }
+    function stashKeys(L, e) {
+        try {
+            var P = e.property(1);
+            if (P && P.numKeys > 0) { KEY_STASH[layerKeyId(L) + '|' + e.name] = keysOf(P); }
+        } catch (err) {}
+    }
+    function unstashKeys(L, e) {
+        try {
+            var id = layerKeyId(L) + '|' + e.name;
+            if (KEY_STASH.hasOwnProperty(id)) { putKeys(e.property(1), KEY_STASH[id]); delete KEY_STASH[id]; }
+        } catch (err) {}
+    }
+    // every keyed control of a rig: name -> keys (to move them to a rebuilt controller)
+    function controlKeys(L, def) {
+        var out = {}, any = false;
+        for (var i = 0; i < def.controls.length; i++) {
+            var e = findFx(L, ctrlName(def, def.controls[i]));
+            try { if (e && e.property(1).numKeys > 0) { out[e.name] = keysOf(e.property(1)); any = true; } } catch (err) {}
+        }
+        return any ? out : null;
+    }
+    function putControlKeys(L, def, keys) {
+        for (var nm in keys) {
+            if (!keys.hasOwnProperty(nm)) { continue; }
+            var e = findFx(L, nm);
+            if (e) { putKeys(e.property(1), keys[nm]); }
+        }
+    }
     function makeControls(L, def, p, extra) {
         makeHeader(L, def, true);
         for (var i = 0; i < def.controls.length; i++) {
@@ -513,8 +571,18 @@ var SaaSFlow = (function () {
                 if (v !== undefined && v !== null) {
                     try { e.property(1).setValue(toAEValue(L, spec, v)); } catch (err) {}
                 }
+                unstashKeys(L, e);
             }
         }
+        if (CARRY_KEYS.hasOwnProperty(def.id)) { putControlKeys(L, def, CARRY_KEYS[def.id]); delete CARRY_KEYS[def.id]; }
+    }
+    // a keyframed control takes the new value as a key at the playhead (setValue fails on animated properties)
+    function setCtrlValue(L, P, v) {
+        if (P.numKeys > 0) {
+            var t = 0;
+            try { t = L.containingComp.time; } catch (eT) {}
+            P.setValueAtTime(t, v);
+        } else { P.setValue(v); }
     }
     function setControls(L, def, p) {
         var n = 0;
@@ -531,7 +599,7 @@ var SaaSFlow = (function () {
                     same = true;
                     for (var k = 0; k < nv.length && k < cur.length; k++) { if (Math.abs(nv[k] - cur[k]) > 1e-6) { same = false; } }
                 } else { same = (Math.abs(nv - cur) < 1e-9); }
-                if (!same) { e.property(1).setValue(nv); n++; }
+                if (!same) { setCtrlValue(L, e.property(1), nv); n++; }
             } catch (err) {}
         }
         // the header checkbox switches the whole rig on or off
@@ -565,7 +633,7 @@ var SaaSFlow = (function () {
             var e = fxGroup(L).property(i);
             if (!e) { continue; }
             var nm = e.name;
-            if (nm === HDR + def.title || startsWith(nm, def.prefix)) { e.remove(); }
+            if (nm === HDR + def.title || startsWith(nm, def.prefix)) { if (nm !== HDR + def.title) { stashKeys(L, e); } e.remove(); }
         }
     }
     function hasHeader(L, def) {
@@ -1093,6 +1161,8 @@ var SaaSFlow = (function () {
                 else if (def.top || !targets.length) { D.moveToBeginning(); }
                 else { D.moveBefore(topMost(targets)); }
             } catch (e0) {}
+            // keys on the old rig's controls carry over to the new layer
+            var oldKeys = old ? controlKeys(old, def) : null;
             if (old) { def.remove(old, ctx); }
             setSpan(D, span[0], span[1]);
             var x = def.extra ? (def.extra(D, p, ctx, targets) || {}) : {};
@@ -1102,6 +1172,7 @@ var SaaSFlow = (function () {
                 if (sc && tc > span[0] && tc < span[1]) { x.start = Math.round((num(p.start, sc[4]) + tc - span[0]) * 1000) / 1000; }
             }
             makeControls(D, def, p, x);
+            if (oldKeys) { putControlKeys(D, def, oldKeys); }
             build(D, p, ctx, targets);
             if (mt) { matteRig(c, D, def, mt); }
             return D;
@@ -1704,6 +1775,8 @@ var SaaSFlow = (function () {
     function detachMembers(c, def, Ls, removeMember) {
         for (var r = 0; r < Ls.length; r++) {
             var old = memberController(Ls[r], def);
+            // keys on the old controller's controls go to the one the tool makes next (makeControls)
+            if (old && !CARRY_KEYS.hasOwnProperty(def.id)) { var ok0 = controlKeys(old, def); if (ok0) { CARRY_KEYS[def.id] = ok0; } }
             removeMember(Ls[r]);
             if (old && membersOf(c, def, old).length === 0) { try { old.remove(); } catch (eR) {} }
         }
@@ -3566,6 +3639,11 @@ var SaaSFlow = (function () {
                 targets.push(S);
             }
             if (!targets.length) { return fail('noSel'); }
+            // keys on the rig these layers already have carry over to the new one (makeControls)
+            var oldR = null, ck;
+            for (var i0 = 0; i0 < ctx.sel.length && !oldR; i0++) { if (hasHeader(ctx.sel[i0], this)) { oldR = ctx.sel[i0]; } }
+            if (!oldR && this.resolve) { try { oldR = this.resolve(targets[0]); } catch (eO) { oldR = null; } }
+            if (oldR) { ck = controlKeys(oldR, this); if (ck) { CARRY_KEYS[this.id] = ck; } }
             var L = buildCursorLayer(c, targets, p, this);
             // replace cursors that were part of the selection; hover rigs follow the new cursor
             for (var j = 0; j < ctx.sel.length; j++) {
@@ -3848,6 +3926,11 @@ var SaaSFlow = (function () {
                 targets.push(S);
             }
             if (!targets.length) { return fail('noSel'); }
+            // keys on the rig these layers already have carry over to the new one (makeControls)
+            var oldR = null, ck;
+            for (var i0 = 0; i0 < ctx.sel.length && !oldR; i0++) { if (hasHeader(ctx.sel[i0], this)) { oldR = ctx.sel[i0]; } }
+            if (!oldR && this.resolve) { try { oldR = this.resolve(targets[0]); } catch (eO) { oldR = null; } }
+            if (oldR) { ck = controlKeys(oldR, this); if (ck) { CARRY_KEYS[this.id] = ck; } }
             var D = newCompSolid(c, 'SaaSFlow Spotlight', [0, 0, 0], false);
             try { D.moveToBeginning(); } catch (e0) {}
             var sp = spanOf(targets), t0 = (c.time > sp[0] && c.time < sp[1]) ? c.time : sp[0];
@@ -4454,7 +4537,8 @@ var SaaSFlow = (function () {
             ['color', 'co', 'Color', null, '#c084fc'],
             ['opacity', 'sl', 'Opacity', rg(0, 100, '%'), 100],
             ['softness', 'sl', 'Softness', rg(0, 50, 'px', 0.5), 0.5],
-            ['glow', 'sl', 'Glow', rg(0, 300, '%'), 0],
+            ['glow', 'sl', 'Glow', rg(0, 500, '%'), 0],
+            ['glowSize', 'sl', 'Glow Size', rg(0, 400, 'px', 1), 0],
             ['pulse', 'sl', 'Pulse', rg(0, 100, '%'), 0],
             ['pulseSpeed', 'sl', 'Pulse Speed', rg(0, 8, 'Hz', 0.1), 1]
         ]
@@ -4471,9 +4555,13 @@ var SaaSFlow = (function () {
         var b = rigFx(D, d, 'ADBE Gaussian Blur 2', 'Soften FX');
         wire(b, [[['ADBE Gaussian Blur 2-0001', 1], 'Math.max(' + K('Softness') + ', 0);'], [['ADBE Gaussian Blur 2-0003', 3], 0]]);
         var g = rigFx(D, d, 'ADBE Glo2', 'Glow FX');
-        wire(g, [[['ADBE Glo2-0003', 3], 'Math.max(' + K('Width') + ' * 2.5, 4);'], [['ADBE Glo2-0004', 4], pu + '\nMath.max(' + K('Glow') + ', 0) / 100 * sfP;'],
+        // glow from the border's alpha, so any colour glows; Glow Size 0 = sized from the width; twice as strong as
+        // the plain Glow effect at the same percent
+        wire(g, [[['ADBE Glo2-0001', 1], 1],
+            [['ADBE Glo2-0003', 3], '(' + K('Glow Size') + ' > 0) ? ' + K('Glow Size') + ' : Math.max(' + K('Width') + ' * 4, 16);'],
+            [['ADBE Glo2-0004', 4], pu + '\nMath.max(' + K('Glow') + ', 0) / 100 * 2 * sfP;'],
             [['ADBE Glo2-0005', 5], 1], [['ADBE Glo2-0007', 7], 2], [['ADBE Glo2-0012', 12], K('Color') + ';'], [['ADBE Glo2-0013', 13], K('Color') + ';']]);
-        wirePct(g, ['ADBE Glo2-0002', 2], '20');
+        wirePct(g, ['ADBE Glo2-0002', 2], '8');
     });
 
     // ---------------- Dashed Border: marching-ants rounded border that draws itself on ----------------
@@ -4559,9 +4647,10 @@ var SaaSFlow = (function () {
             ['frost', 'sl', 'Frost', rg(0, 200, 'px', 0.5), 10],
             ['dispersion', 'sl', 'Dispersion', rg(0, 60, 'px', 0.5), 6],
             ['tint', 'co', 'Tint', null, '#ffffff'],
-            ['tintAmount', 'sl', 'Tint Amount', rg(0, 100, '%'), 12],
+            ['tintAmount', 'sl', 'Tint Amount', rg(0, 100, '%'), 18],
+            ['show', 'sl', 'Layer Through Glass', rg(0, 100, '%'), 30],
             ['brightness', 'sl', 'Brightness', rg(-100, 100, ''), 8],
-            ['edgeLight', 'sl', 'Edge Light', rg(0, 300, '%'), 90],
+            ['edgeLight', 'sl', 'Edge Light', rg(0, 300, '%'), 120],
             ['edgeWidth', 'sl', 'Edge Width', rg(0, 60, 'px', 0.5), 5],
             ['backRim', 'sl', 'Back Rim', rg(0, 100, '%'), 35],
             ['lightAngle', 'an', 'Light Angle', null, -45],
@@ -4656,9 +4745,11 @@ var SaaSFlow = (function () {
             [['CC Light Sweep-0008', 8], T0 + K('Light Color') + ';'],
             [['CC Light Sweep-0009', 9], 1]
         ]);
-        // the layer itself steps aside while the glass is on (an effect, so its own opacity still drives the glass)
+        // the layer itself fades to Layer Through Glass while the glass is on (an effect, so its own opacity still
+        // drives the glass): seen through the body, refracted and frosted, so the glass reads even over a flat
+        // background, and on thin text
         var hide = rigFx(L, d, 'ADBE Geometry2', 'Hide FX');
-        wire(hide, [[['ADBE Geometry2-0008', 8], onX(d) + ' ? 0 : 100;']]);
+        wire(hide, [[['ADBE Geometry2-0008', 8], onX(d) + ' ? clamp(' + kx(d)('Layer Through Glass') + ', 0, 100) : 100;']]);
     });
 
     // ---------------- Chrome: polished metal (chrome, gold, rose gold, silver, copper) ----------------
@@ -4800,6 +4891,21 @@ var SaaSFlow = (function () {
             'var sfCy = sfR.top + sfH / 2 + ' + K('Center Y') + ' / 100 * sfH / 2 + (sfAn == 5 ? noise(sfT * 0.4 + 9.9) * sfH * 0.25 : 0);',
             'if (sfSh == 2 && sfAn == 2) { sfCx += Math.cos(sfT * 1.6) * sfW * 0.18; sfCy += Math.sin(sfT * 1.6) * sfH * 0.18; }',
             'var sfHl = Math.max((Math.abs(sfD[0]) * sfW + Math.abs(sfD[1]) * sfH) / 2 * sfSc, 0.5), sfRr = Math.max(Math.sqrt(sfW * sfW + sfH * sfH) / 2 * sfSc, 1);'].join('\n') + '\n';
+        // four corners first: colours go round clockwise from the top left; Color Flow turns them round. It comes
+        // before the ramp, so in the other shapes (corners off, Opacity 0) the ramp paints over whatever it leaves
+        var GC = G + 'var sfRo = sfA - Math.PI * 0.75, sfCo = Math.cos(sfRo), sfSi = Math.sin(sfRo);\n' +
+            'function sfP(ux, uy, s) { var x = ux * sfW / 2 * sfSc, y = uy * sfH / 2 * sfSc;\n' +
+            '  if (sfAn == 5) { x += noise(sfT * 0.5 + s * 5.3) * sfW * 0.2; y += noise(sfT * 0.5 + s * 9.1 + 4) * sfH * 0.2; }\n' +
+            '  return sfFx([sfCx + x * sfCo - y * sfSi, sfCy + x * sfSi + y * sfCo]); }\n';
+        var CC = xStops(K, R) + '\nvar sfPh = ' + R('Animation') + ' == 3 ? (time - inPoint) * ' + K('Speed') + ' * 0.5 : 0;\n';
+        var fc = rigFx(L, d, 'ADBE 4ColorGradient', 'Corners FX');
+        wire(fc, [
+            [['ADBE 4ColorGradient-0001', 1], GC + 'sfP(-1, -1, 1);'], [['ADBE 4ColorGradient-0002', 2], CC + 'sfAt(sfPh, true);'],
+            [['ADBE 4ColorGradient-0003', 3], GC + 'sfP(1, -1, 2);'], [['ADBE 4ColorGradient-0004', 4], CC + 'sfAt(0.25 + sfPh, true);'],
+            [['ADBE 4ColorGradient-0005', 5], GC + 'sfP(-1, 1, 3);'], [['ADBE 4ColorGradient-0006', 6], CC + 'sfAt(0.75 + sfPh, true);'],
+            [['ADBE 4ColorGradient-0007', 7], GC + 'sfP(1, 1, 4);'], [['ADBE 4ColorGradient-0008', 8], CC + 'sfAt(0.5 + sfPh, true);']
+        ]);
+        wirePct(fc, ['ADBE 4ColorGradient-0011', 11], on + ' && ' + R('Shape') + ' == 4 ? 100 : 0');
         var ramp = rigFx(L, d, 'ADBE Ramp', 'Ramp FX');
         wire(ramp, [
             [['ADBE Ramp-0001', 1], G + 'sfFx(sfSh == 2 ? [sfCx, sfCy] : [sfCx - sfD[0] * sfHl, sfCy - sfD[1] * sfHl]);'],
@@ -4815,20 +4921,6 @@ var SaaSFlow = (function () {
         var tn = rigFx(L, d, 'CC Toner', 'Map FX');
         wireToner(tn, st, function (k) { return 'sfSlot(' + k + ')'; });
         wirePct(tn, TN.blend, on + ' && ' + R('Shape') + ' != 4 ? 0 : 100');
-        // four corners: colours go round clockwise from the top left; Color Flow turns them round
-        var GC = G + 'var sfRo = sfA - Math.PI * 0.75, sfCo = Math.cos(sfRo), sfSi = Math.sin(sfRo);\n' +
-            'function sfP(ux, uy, s) { var x = ux * sfW / 2 * sfSc, y = uy * sfH / 2 * sfSc;\n' +
-            '  if (sfAn == 5) { x += noise(sfT * 0.5 + s * 5.3) * sfW * 0.2; y += noise(sfT * 0.5 + s * 9.1 + 4) * sfH * 0.2; }\n' +
-            '  return sfFx([sfCx + x * sfCo - y * sfSi, sfCy + x * sfSi + y * sfCo]); }\n';
-        var CC = xStops(K, R) + '\nvar sfPh = ' + R('Animation') + ' == 3 ? (time - inPoint) * ' + K('Speed') + ' * 0.5 : 0;\n';
-        var fc = rigFx(L, d, 'ADBE 4ColorGradient', 'Corners FX');
-        wire(fc, [
-            [['ADBE 4ColorGradient-0001', 1], GC + 'sfP(-1, -1, 1);'], [['ADBE 4ColorGradient-0002', 2], CC + 'sfAt(sfPh, true);'],
-            [['ADBE 4ColorGradient-0003', 3], GC + 'sfP(1, -1, 2);'], [['ADBE 4ColorGradient-0004', 4], CC + 'sfAt(0.25 + sfPh, true);'],
-            [['ADBE 4ColorGradient-0005', 5], GC + 'sfP(-1, 1, 3);'], [['ADBE 4ColorGradient-0006', 6], CC + 'sfAt(0.75 + sfPh, true);'],
-            [['ADBE 4ColorGradient-0007', 7], GC + 'sfP(1, 1, 4);'], [['ADBE 4ColorGradient-0008', 8], CC + 'sfAt(0.5 + sfPh, true);']
-        ]);
-        wirePct(fc, ['ADBE 4ColorGradient-0011', 11], on + ' && ' + R('Shape') + ' == 4 ? 100 : 0');
         // ramp and corners fill the whole layer buffer (the whole comp for text and shapes): back to the layer's shape
         selfMatte(L, d, 'Shape FX');
         var hl = rigFx(L, d, 'ADBE Color Balance (HLS)', 'Hue FX');
@@ -7380,7 +7472,7 @@ var SaaSFlow = (function () {
         }
     }
     T({
-        id: 'stabilize', title: 'Stabilizer', prefix: 'Stabilize - ',
+        id: 'stabilize', title: 'Stabilizer', prefix: 'Stabilize - ', noKeys: true,
         controls: [
             ['result', 'dd', 'Result', dd('Smooth Motion|No Motion', 'smooth|still'), 'smooth'],
             ['smoothness', 'sl', 'Smoothness', rg(0, 300, '%', 1), 50],
@@ -9553,23 +9645,35 @@ var SaaSFlow = (function () {
             'var sfW = clamp(1 - Math.sqrt(sfDr * sfDr + sfDc * sfDc), 0, 1);',
             // build in / out: staggered by the build order
             'var sfBs = ' + R('Build') + ', sfBo = ' + R('Build Order') + ', sfBa = 1;',
-            // build order rank of this cell (sfRk) and the last rank (sfMr); plain ifs, every var at the top
-            'var sfRk = sfI, sfMr = sfN - 1, sfHc = (sfCu - 1) / 2, sfHr = (sfRo - 1) / 2, sfGu = sfMe[3] - sfHc, sfGv = sfMe[2] - sfHr;',
-            'if (sfBo == 2) { sfRk = sfN - 1 - sfI; }',
-            'if (sfBo == 3) { sfRk = Math.sqrt(sfGu * sfGu + sfGv * sfGv); sfMr = Math.sqrt(sfHc * sfHc + sfHr * sfHr); }',
-            'if (sfBo == 4) { sfRk = sfMe[2] + sfMe[3]; sfMr = sfRo + sfCu - 2; }',
-            'if (sfBo == 5) { sfRk = sfHash(sfI + 7.31) * (sfN - 1); }',
-            'if (sfBs > 1) {',
-            '  var sfBd = Math.max(' + K('Build Duration') + ', 0.01), sfSg = Math.max(' + K('Stagger') + ', 0), sfBe = ' + R('Build Easing') + ';',
-            '  sfBa = sfE(clamp((time - (sfC.inPoint + ' + K('Start') + ' + sfRk * sfSg)) / sfBd, 0, 1), sfBe);',
-            '  if (' + K('Build Out') + ' != 0) {',
-            '    var sfT1 = sfC.outPoint - sfBd - sfMr * sfSg + sfRk * sfSg;',
-            '    sfBa = Math.min(sfBa, 1 - sfE(clamp((time - sfT1) / sfBd, 0, 1), sfBe));',
+            // build order rank of this cell and the last rank, worked out in a function only when the grid
+            // builds, and guarded: a failure here leaves the cell fully built rather than stopping the expression
+            'function sfRank() {',
+            '  var rk = sfI, mr = sfN - 1, hc = (sfCu - 1) / 2, hr = (sfRo - 1) / 2, gu = sfMe[3] - hc, gv = sfMe[2] - hr;',
+            '  switch (sfBo) {',
+            '    case 2: rk = sfN - 1 - sfI; break;',
+            '    case 3: rk = Math.sqrt(gu * gu + gv * gv); mr = Math.sqrt(hc * hc + hr * hr); break;',
+            '    case 4: rk = Number(sfMe[2]) + Number(sfMe[3]); mr = sfRo + sfCu - 2; break;',
+            '    case 5: rk = sfHash(sfI + 7.31) * (sfN - 1); break;',
+            '    default: break;',
             '  }',
+            '  return [rk, mr];',
+            '}',
+            'if (sfBs > 1) {',
+            '  try {',
+            '    var sfRm = sfRank(), sfRk = sfRm[0], sfMr = sfRm[1];',
+            '    var sfBd = Math.max(' + K('Build Duration') + ', 0.01), sfSg = Math.max(' + K('Stagger') + ', 0), sfBe = ' + R('Build Easing') + ';',
+            '    sfBa = sfE(clamp((time - (sfC.inPoint + ' + K('Start') + ' + sfRk * sfSg)) / sfBd, 0, 1), sfBe);',
+            '    if (' + K('Build Out') + ' != 0) {',
+            '      var sfT1 = sfC.outPoint - sfBd - sfMr * sfSg + sfRk * sfSg;',
+            '      sfBa = Math.min(sfBa, 1 - sfE(clamp((time - sfT1) / sfBd, 0, 1), sfBe));',
+            '    }',
+            '  } catch (sfErrB) { sfBa = 1; }',
             '}',
             'var sfBd2 = ' + K('Build Distance') + ', sfBc = clamp(sfBa, 0, 1);',
             // scale, opacity, rotation and blur of this member
-            'var sfRcM = sourceRectAtTime(time, false), sfMw = Math.max(sfRcM.width, 1), sfMh = Math.max(sfRcM.height, 1);',
+            'var sfRcM = { left: 0, top: 0, width: 100, height: 100 };',
+            'try { sfRcM = sourceRectAtTime(time, false); } catch (sfErrR) {}',
+            'var sfMw = Math.max(sfRcM.width, 1), sfMh = Math.max(sfRcM.height, 1);',
             'var sfK = clamp(' + K('Cell Scale') + ', 0, 1000) / 100 * sfZs * Math.abs(sfC.transform.scale.value[0]) / 100;',
             'sfK *= 1 + (' + K('Focus Scale') + ' / 100 - 1) * sfW;',
             'if (sfBs == 3) { sfK *= Math.max(sfBa, 0); }',
@@ -9602,7 +9706,7 @@ var SaaSFlow = (function () {
         'var sfAp = transform.anchorPoint.value, sfSs = transform.scale.value;',
         'var sfOx = (sfRcM.left + sfRcM.width / 2 - sfAp[0]) * sfSs[0] / 100, sfOy = (sfRcM.top + sfRcM.height / 2 - sfAp[1]) * sfSs[1] / 100;',
         'sfP = sfToPar(sf3 ? [sfP[0] - sfOx, sfP[1] - sfOy, sfP[2]] : [sfP[0] - sfOx, sfP[1] - sfOy]);',
-        'var sfX = sfP[0], sfY = sfP[1], sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
+        'sfX = sfP[0]; sfY = sfP[1]; sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
     function buildGridItem(L, idx, n) {
         var common = gridCommon(idx, n, L.threeDLayer);
         groupMember(L, 'gridBuilder', 30, common, GRID_POS, 'Grid - Blur FX');
@@ -9741,7 +9845,14 @@ var SaaSFlow = (function () {
                 }
             } catch (eE) {}
         }
-        if (manual) { setControls(N, def, manual); }
+        if (manual) {
+            // a focus with nothing to show it (no zoom, focus scale, dim or blur) would move nothing: zoom in
+            if (def.id === 'gridBuilder') {
+                var gv = readControls(N, def);
+                if (num(gv.zoom, 0) < 1 && Math.abs(num(gv.focusScale, 100) - 100) < 1 && num(gv.dim, 100) > 99 && num(gv.blur, 0) < 0.5) { manual.zoom = 80; }
+            }
+            setControls(N, def, manual);
+        }
         if (p.advance !== false && p.advance !== 0) {
             try { c.time = Math.min(t + mv + Math.max(num(p.hold, 1), 0), c.duration - c.frameDuration); } catch (eT) {}
         }
@@ -9797,7 +9908,7 @@ var SaaSFlow = (function () {
     var RADIAL_POS = [X_TO_PARENT,
         'var sfCc = sfC.toWorld(sfC.transform.anchorPoint.value);',
         'var sfP = sfToPar(sf3 ? [sfCc[0] + sfLx, sfCc[1] + sfLy, ((sfCc.length > 2) ? sfCc[2] : 0) + sfLz] : [sfCc[0] + sfLx, sfCc[1] + sfLy]);',
-        'var sfX = sfP[0], sfY = sfP[1], sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
+        'sfX = sfP[0]; sfY = sfP[1]; sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
     groupTool({
         id: 'radialLayout', title: 'Radial Layout', prefix: 'Radial - ', motion: true, hasStart: true,
         controls: [
@@ -9920,7 +10031,7 @@ var SaaSFlow = (function () {
     var DECK_POS = [X_TO_PARENT,
         'var sfCc = sfC.toWorld(sfC.transform.anchorPoint.value);',
         'var sfP = sfToPar(sf3 ? [sfCc[0] + sfLx, sfCc[1] + sfLy, ((sfCc.length > 2) ? sfCc[2] : 0) + sfLz] : [sfCc[0] + sfLx, sfCc[1] + sfLy]);',
-        'var sfX = sfP[0], sfY = sfP[1], sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
+        'sfX = sfP[0]; sfY = sfP[1]; sfZ = (sfP.length > 2) ? sfP[2] : 0;'].join('\n');
     groupTool({
         id: 'deckLayout', title: 'Deck', prefix: 'Deck - ', motion: true, hasStart: true,
         controls: [
@@ -13551,6 +13662,8 @@ var SaaSFlow = (function () {
     }
     function run(label, fn) {
         lastWarn = [];
+        KEY_STASH = {};
+        CARRY_KEYS = {};
         exprLog = [];
         var res, undo = false;
         try {
@@ -13773,7 +13886,75 @@ var SaaSFlow = (function () {
             var R = targets[0], vals = readControls(R, def);
             if (def.read) { def.read(R, vals); }
             mbRead(def, ctx.comp, R, vals);
-            return { ok: true, found: true, values: vals, layer: R.name, count: targets.length };
+            return { ok: true, found: true, values: vals, layer: R.name, count: targets.length, keys: keyStates(R, def, ctx.comp) };
+        });
+    }
+    // ---------------- keyframes on a tool's controls ----------------
+    var KEYABLE = { sl: 1, an: 1, co: 1, cb: 1, pt: 1 };
+    function ctrlProp(R, def, spec) {
+        var e = findFx(R, ctrlName(def, spec));
+        return e ? e.property(1) : null;
+    }
+    // a key on this frame (half a frame either way)
+    function ctrlKeyAt(P, t, fd) {
+        for (var k = 1; k <= P.numKeys; k++) { if (Math.abs(P.keyTime(k) - t) < fd / 2) { return k; } }
+        return 0;
+    }
+    // per control with keys: how many, and whether one sits at the playhead
+    function keyStates(R, def, c) {
+        var out = {}, fd = 1 / 30, t = 0;
+        try { fd = c.frameDuration; t = c.time; } catch (e) {}
+        for (var i = 0; i < def.controls.length; i++) {
+            var spec = def.controls[i];
+            if (!KEYABLE[spec[1]]) { continue; }
+            var P = null;
+            try { P = ctrlProp(R, def, spec); } catch (e2) { P = null; }
+            if (P && P.numKeys > 0) { out[spec[0]] = { n: P.numKeys, on: ctrlKeyAt(P, t, fd) > 0 }; }
+        }
+        return out;
+    }
+    // s: { id: control id, op: 'toggle' | 'add' | 'remove' | 'clear' | 'prev' | 'next', value: panel value }
+    function apiKey(id, s) {
+        var def = toolOf(id);
+        return run('SaaSFlow: Keyframe', function () {
+            if (!def) { return fail('unknownTool'); }
+            var ctx = ctxNow();
+            if (!ctx) { return fail('noComp'); }
+            var p = parse(s), spec = ctrlSpec(def, p.id);
+            if (!spec || !KEYABLE[spec[1]] || def.audio || def.noKeys) { return fail('notKeyable'); }
+            var targets = rigTargets(def, ctx);
+            if (!targets.length) { return fail('noRig'); }
+            var c = ctx.comp, t = c.time, fd = c.frameDuration, op = p.op || 'toggle', moved = null, i, k;
+            for (i = 0; i < targets.length; i++) {
+                var R = targets[i], P = ctrlProp(R, def, spec);
+                if (!P) { continue; }
+                var v = p.hasOwnProperty('value') ? toAEValue(R, spec, p.value) : P.valueAtTime(t, false);
+                k = ctrlKeyAt(P, t, fd);
+                if (op === 'clear') {
+                    var v0 = P.valueAtTime(t, false);
+                    while (P.numKeys > 0) { P.removeKey(P.numKeys); }
+                    try { P.setValue(v0); } catch (eC) {}
+                } else if (op === 'prev' || op === 'next') {
+                    // the playhead jumps to the control's previous or next key
+                    var best = null;
+                    for (var j = 1; j <= P.numKeys; j++) {
+                        var kt = P.keyTime(j);
+                        if (op === 'prev' && kt < t - fd / 2 && (best === null || kt > best)) { best = kt; }
+                        if (op === 'next' && kt > t + fd / 2 && (best === null || kt < best)) { best = kt; }
+                    }
+                    if (best !== null && (moved === null || (op === 'prev' ? best > moved : best < moved))) { moved = best; }
+                } else if (k && (op === 'toggle' || op === 'remove')) {
+                    var vk = P.keyValue(k);
+                    P.removeKey(k);
+                    // the last key gone: the control keeps the value it had there
+                    if (P.numKeys === 0) { try { P.setValue(vk); } catch (eR) {} }
+                } else if (op !== 'remove') {
+                    P.setValueAtTime(k ? P.keyTime(k) : t, v);
+                }
+            }
+            if (moved !== null) { try { c.time = moved; } catch (eT) {} }
+            var st = keyStates(targets[0], def, c);
+            return { ok: true, code: 'keyed', keys: st, values: readControls(targets[0], def), time: moved };
         });
     }
     function apiRemove(id) {
@@ -13803,7 +13984,7 @@ var SaaSFlow = (function () {
         for (var id in TOOLS) {
             if (!TOOLS.hasOwnProperty(id)) { continue; }
             var d = TOOLS[id];
-            out[id] = { title: d.title, prefix: d.prefix, controller: !!d.controller, action: !!d.action, motion: !!d.motion, creates: !!d.creates, controls: d.controls };
+            out[id] = { title: d.title, prefix: d.prefix, controller: !!d.controller, action: !!d.action, audio: !!d.audio, noKeys: !!(d.audio || d.noKeys), motion: !!d.motion, creates: !!d.creates, controls: d.controls };
         }
         return js(out);
     }
@@ -13815,6 +13996,7 @@ var SaaSFlow = (function () {
         update: apiUpdate,
         read: apiRead,
         remove: apiRemove,
+        key: apiKey,
         query: apiQuery,
         rqRun: rqRun,
         defs: apiDefs

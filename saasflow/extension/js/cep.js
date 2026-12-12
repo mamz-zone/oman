@@ -63,12 +63,18 @@
   var demo = {
     comp: { id: 1, name: 'Promo', w: 1920, h: 1080, fps: 30, t: 0, d: 10, n: 6, sa: 180, mb: false },
     sel: [{ i: 1, n: 'Headline', t: 'text', rigs: [], text: '', keys: 0 }],
-    rigs: {}
+    rigs: {},
+    keys: {}
   };
   // like the host: one shutter angle per comp
   function demoShutter(p) {
     demo.comp.mb = true;
     if (p.hasOwnProperty('mbAmount')) { demo.comp.sa = Math.max(0, Math.min(720, Math.round(Number(p.mbAmount) * 1.8))); }
+  }
+  function demoKeyStates(id) {
+    var out = {}, ks = demo.keys[id] || {}, tt = String(demo.comp.t || 0);
+    Object.keys(ks).forEach(function (c) { var n = Object.keys(ks[c]).length; if (n) { out[c] = { n: n, on: ks[c].hasOwnProperty(tt) }; } });
+    return out;
   }
   function demoCall(fn, id, s) {
     var p = {};
@@ -93,9 +99,17 @@
     } else if (fn === 'read') {
       var rv = demo.rigs[id] ? Object.assign({ enabled: true }, demo.rigs[id]) : null;
       if (rv && rv.hasOwnProperty('mbAmount')) { rv.mbAmount = Math.round(demo.comp.sa / 1.8); }
-      res = rv ? { ok: true, found: true, values: rv, layer: demo.sel[0].n, count: 1 } : { ok: true, found: false };
+      res = rv ? { ok: true, found: true, values: rv, layer: demo.sel[0].n, count: 1, keys: demoKeyStates(id) } : { ok: true, found: false };
+    } else if (fn === 'key') {
+      // keys on a demo rig: { control: { time: value } }, at the demo playhead
+      if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else {
+        var ks = (demo.keys[id] = demo.keys[id] || {}), kk = (ks[p.id] = ks[p.id] || {}), tt = String(demo.comp.t || 0), op = p.op || 'toggle';
+        if (op === 'clear') { delete ks[p.id]; }
+        else if (op === 'toggle') { if (kk.hasOwnProperty(tt)) { delete kk[tt]; } else { kk[tt] = p.value; } if (!Object.keys(kk).length) { delete ks[p.id]; } }
+        res = { ok: true, code: 'keyed', keys: demoKeyStates(id), values: demo.rigs[id], time: null };
+      }
     } else if (fn === 'remove') {
-      if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else { delete demo.rigs[id]; res = { ok: true, code: 'removed', n: 1 }; }
+      if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else { delete demo.rigs[id]; delete demo.keys[id]; res = { ok: true, code: 'removed', n: 1 }; }
     } else if (fn === 'query') {
       // tool widgets answer their own read-only questions outside After Effects (see js/tools/*.js)
       var dq = SF.host.demoQ && SF.host.demoQ[id];

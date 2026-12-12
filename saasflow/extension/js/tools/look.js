@@ -122,6 +122,7 @@
       desc: ['A solid or glowing outline around the layer’s real shape (text, logos, cut-outs), with a pulse.', 'حد حول الشكل الحقيقي للطبقة (نص، شعار، صورة مقصوصة)، صلب أو متوهج، مع نبض اختياري.'],
       c: {
         width: 'السماكة', color: 'اللون', opacity: 'الشفافية', softness: 'النعومة', glow: 'التوهج',
+        glowSize: { ar: 'حجم التوهج (0 = تلقائي)', vis: function (p) { return p.glow > 0; } },
         pulse: { ar: 'النبض', group: 'anim' }, pulseSpeed: { ar: 'سرعة النبض', group: 'anim', vis: function (p) { return p.pulse > 0; } }
       }
     },

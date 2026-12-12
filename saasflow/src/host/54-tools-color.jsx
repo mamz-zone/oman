@@ -69,6 +69,21 @@
             'var sfCy = sfR.top + sfH / 2 + ' + K('Center Y') + ' / 100 * sfH / 2 + (sfAn == 5 ? noise(sfT * 0.4 + 9.9) * sfH * 0.25 : 0);',
             'if (sfSh == 2 && sfAn == 2) { sfCx += Math.cos(sfT * 1.6) * sfW * 0.18; sfCy += Math.sin(sfT * 1.6) * sfH * 0.18; }',
             'var sfHl = Math.max((Math.abs(sfD[0]) * sfW + Math.abs(sfD[1]) * sfH) / 2 * sfSc, 0.5), sfRr = Math.max(Math.sqrt(sfW * sfW + sfH * sfH) / 2 * sfSc, 1);'].join('\n') + '\n';
+        // four corners first: colours go round clockwise from the top left; Color Flow turns them round. It comes
+        // before the ramp, so in the other shapes (corners off, Opacity 0) the ramp paints over whatever it leaves
+        var GC = G + 'var sfRo = sfA - Math.PI * 0.75, sfCo = Math.cos(sfRo), sfSi = Math.sin(sfRo);\n' +
+            'function sfP(ux, uy, s) { var x = ux * sfW / 2 * sfSc, y = uy * sfH / 2 * sfSc;\n' +
+            '  if (sfAn == 5) { x += noise(sfT * 0.5 + s * 5.3) * sfW * 0.2; y += noise(sfT * 0.5 + s * 9.1 + 4) * sfH * 0.2; }\n' +
+            '  return sfFx([sfCx + x * sfCo - y * sfSi, sfCy + x * sfSi + y * sfCo]); }\n';
+        var CC = xStops(K, R) + '\nvar sfPh = ' + R('Animation') + ' == 3 ? (time - inPoint) * ' + K('Speed') + ' * 0.5 : 0;\n';
+        var fc = rigFx(L, d, 'ADBE 4ColorGradient', 'Corners FX');
+        wire(fc, [
+            [['ADBE 4ColorGradient-0001', 1], GC + 'sfP(-1, -1, 1);'], [['ADBE 4ColorGradient-0002', 2], CC + 'sfAt(sfPh, true);'],
+            [['ADBE 4ColorGradient-0003', 3], GC + 'sfP(1, -1, 2);'], [['ADBE 4ColorGradient-0004', 4], CC + 'sfAt(0.25 + sfPh, true);'],
+            [['ADBE 4ColorGradient-0005', 5], GC + 'sfP(-1, 1, 3);'], [['ADBE 4ColorGradient-0006', 6], CC + 'sfAt(0.75 + sfPh, true);'],
+            [['ADBE 4ColorGradient-0007', 7], GC + 'sfP(1, 1, 4);'], [['ADBE 4ColorGradient-0008', 8], CC + 'sfAt(0.5 + sfPh, true);']
+        ]);
+        wirePct(fc, ['ADBE 4ColorGradient-0011', 11], on + ' && ' + R('Shape') + ' == 4 ? 100 : 0');
         var ramp = rigFx(L, d, 'ADBE Ramp', 'Ramp FX');
         wire(ramp, [
             [['ADBE Ramp-0001', 1], G + 'sfFx(sfSh == 2 ? [sfCx, sfCy] : [sfCx - sfD[0] * sfHl, sfCy - sfD[1] * sfHl]);'],
@@ -84,20 +99,6 @@
         var tn = rigFx(L, d, 'CC Toner', 'Map FX');
         wireToner(tn, st, function (k) { return 'sfSlot(' + k + ')'; });
         wirePct(tn, TN.blend, on + ' && ' + R('Shape') + ' != 4 ? 0 : 100');
-        // four corners: colours go round clockwise from the top left; Color Flow turns them round
-        var GC = G + 'var sfRo = sfA - Math.PI * 0.75, sfCo = Math.cos(sfRo), sfSi = Math.sin(sfRo);\n' +
-            'function sfP(ux, uy, s) { var x = ux * sfW / 2 * sfSc, y = uy * sfH / 2 * sfSc;\n' +
-            '  if (sfAn == 5) { x += noise(sfT * 0.5 + s * 5.3) * sfW * 0.2; y += noise(sfT * 0.5 + s * 9.1 + 4) * sfH * 0.2; }\n' +
-            '  return sfFx([sfCx + x * sfCo - y * sfSi, sfCy + x * sfSi + y * sfCo]); }\n';
-        var CC = xStops(K, R) + '\nvar sfPh = ' + R('Animation') + ' == 3 ? (time - inPoint) * ' + K('Speed') + ' * 0.5 : 0;\n';
-        var fc = rigFx(L, d, 'ADBE 4ColorGradient', 'Corners FX');
-        wire(fc, [
-            [['ADBE 4ColorGradient-0001', 1], GC + 'sfP(-1, -1, 1);'], [['ADBE 4ColorGradient-0002', 2], CC + 'sfAt(sfPh, true);'],
-            [['ADBE 4ColorGradient-0003', 3], GC + 'sfP(1, -1, 2);'], [['ADBE 4ColorGradient-0004', 4], CC + 'sfAt(0.25 + sfPh, true);'],
-            [['ADBE 4ColorGradient-0005', 5], GC + 'sfP(-1, 1, 3);'], [['ADBE 4ColorGradient-0006', 6], CC + 'sfAt(0.75 + sfPh, true);'],
-            [['ADBE 4ColorGradient-0007', 7], GC + 'sfP(1, 1, 4);'], [['ADBE 4ColorGradient-0008', 8], CC + 'sfAt(0.5 + sfPh, true);']
-        ]);
-        wirePct(fc, ['ADBE 4ColorGradient-0011', 11], on + ' && ' + R('Shape') + ' == 4 ? 100 : 0');
         // ramp and corners fill the whole layer buffer (the whole comp for text and shapes): back to the layer's shape
         selfMatte(L, d, 'Shape FX');
         var hl = rigFx(L, d, 'ADBE Color Balance (HLS)', 'Hue FX');

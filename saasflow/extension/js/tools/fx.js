@@ -18,7 +18,7 @@
         'الطبقة تتحول إلى زجاج حقيقي: كل ما خلفها ينكسر عبر عدسة بشكل الطبقة، مع ضبابية وتشتت ألوان وتلوين وحواف مضيئة ولمعة متحركة وحركة سائلة. تعمل على طبقات 3D من خلال الكاميرا.'],
       c: {
         refraction: 'قوة الانكسار', lens: ['العدسة', ['محدّبة', 'مقعّرة']], lensSize: 'حجم العدسة', frost: 'الضبابية', dispersion: 'تشتت الألوان',
-        tint: { ar: 'لون الزجاج', group: 'look' }, tintAmount: { ar: 'قوة اللون', group: 'look' }, brightness: { ar: 'الإضاءة', group: 'look' },
+        tint: { ar: 'لون الزجاج', group: 'look' }, tintAmount: { ar: 'قوة اللون', group: 'look' }, show: 'ظهور الطبقة عبر الزجاج', brightness: { ar: 'الإضاءة', group: 'look' },
         edgeLight: { ar: 'إضاءة الحواف', group: 'look' }, edgeWidth: { ar: 'سماكة الحواف', group: 'look' }, backRim: { ar: 'الحافة الخلفية', group: 'look' },
         lightAngle: { ar: 'زاوية الضوء', group: 'look' }, edgeColor: { ar: 'لون الضوء', group: 'look' }, edgeSoft: { ar: 'نعومة الحواف', group: 'look' },
         gloss: { ar: 'اللمعة', group: 'look' }, glossWidth: { ar: 'عرض اللمعة', group: 'look' }, glossPos: { ar: 'موضع اللمعة', group: 'look' },

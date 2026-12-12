@@ -414,7 +414,7 @@ export function register(h) {
         check(E.blendingMode === BlendingMode.SCREEN && E.enabled, `${L._name}: the surface screens its rims`);
         check(A.trackMatteLayer === E && A.adjustmentLayer, `${L._name}: the body is an adjustment layer matted by the surface`);
         check(c._layers.indexOf(E) < c._layers.indexOf(A) && c._layers.indexOf(A) < c._layers.indexOf(L), `${L._name}: surface, body, then the layer`);
-        check(near(at(L, 'Liquid Glass - Hide FX', 'ADBE Geometry2-0008', 1), 0) && near(prop(L, 'ADBE Opacity')._post(1), 100), `${L._name}: the layer steps aside, its opacity untouched`);
+        check(near(at(L, 'Liquid Glass - Hide FX', 'ADBE Geometry2-0008', 1), 30) && near(prop(L, 'ADBE Opacity')._post(1), 100), `${L._name}: the layer steps aside, its opacity untouched`);
         check(near(prop(E, 'ADBE Opacity')._post(1), 100) && near(prop(A, 'ADBE Opacity')._post(1), 100), `${L._name}: glass on`);
         const r = L.sourceRectAtTime(1), ctr = ae.toComp(L, [r.left + r.width / 2, r.top + r.height / 2], 1);
         check(near(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0003', 1), [ctr[0], ctr[1]], 0.6), () => `${L._name}: lens on the layer ${r2(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0003', 1))} vs ${r2(ctr)}`);
