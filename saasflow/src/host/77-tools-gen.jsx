@@ -498,6 +498,7 @@
         gFill(S, ['Blob'], 'Fill', K('Fill Color') + ';', '(' + K('Fill') + ' != 0) ? 100 : 0;');
         gExpr(S, ['Blob'], 'ADBE Vector Rotation', '(' + onX(d) + ') ? (time - inPoint) * ' + K('Spin') + ' : 0;');
         var gw = rigFx(S, d, 'ADBE Glo2', 'Glow FX');
-        wire(gw, [[['ADBE Glo2-0003', 3], 'Math.max(' + K('Size') + ', 1) * 0.25;'], [['ADBE Glo2-0004', 4], 'clamp(' + K('Glow') + ', 0, 100) / 100 * 1.5;']]);
+        // On Top (GLOW_ON_TOP): Behind, a low glow was a dark halo round the blob
+        wire(gw, [[['ADBE Glo2-0003', 3], 'Math.max(' + K('Size') + ', 1) * 0.25;'], [['ADBE Glo2-0004', 4], 'clamp(' + K('Glow') + ', 0, 100) / 100 * 1.5;'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '40');
     });

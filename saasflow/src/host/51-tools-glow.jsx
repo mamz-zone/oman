@@ -39,7 +39,8 @@
                 [['ADBE Glo2-0001', 1], '(' + R('Based On') + ' == 2) ? 1 : 2;'],
                 [['ADBE Glo2-0003', 3], use + ' ? Math.max(' + K('Radius') + ', 0) * Math.pow(Math.max(' + K('Spread') + ', 1), ' + i + ') : 0;'],
                 [['ADBE Glo2-0004', 4], live + '\n' + use + ' ? Math.max(' + K('Intensity') + ', 0) / 100 * Math.pow(1 - clamp(' + K('Falloff') + ', 0, 100) / 100, ' + i + ') * sfK : 0;'],
-                [['ADBE Glo2-0005', 5], 'var m = ' + R('Composite') + ';\nm == 3 ? (' + i + ' == 0 ? 3 : 2) : (m == 2 ? 1 : 2);'],
+                // a pass not in use (or the tool off) is On Top: Behind at intensity 0 it kept a black halo
+                [['ADBE Glo2-0005', 5], 'var m = ' + R('Composite') + ';\n!' + use + ' ? ' + GLOW_ON_TOP + ' : (m == 3 ? (' + i + ' == 0 ? 3 : 2) : (m == 2 ? 1 : 2));'],
                 [['ADBE Glo2-0007', 7], '(' + R('Color') + ' == 1) ? 1 : 2;'],
                 [['ADBE Glo2-0008', 8], 1],
                 [['ADBE Glo2-0012', 12], K('Color A') + ';'],

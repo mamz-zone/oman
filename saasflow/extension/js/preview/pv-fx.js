@@ -350,12 +350,13 @@
       put(Gt, G, { filter: 'hue-rotate(' + hue.toFixed(1) + 'deg) saturate(' + sat.toFixed(2) + ')' });
       if (gn > 0) { Gt.save(); Gt.globalCompositeOperation = 'overlay'; Gt.globalAlpha = Math.min(gn * 2.2, 1); Gt.imageSmoothingEnabled = false; Gt.drawImage(grain(1.2, Math.floor(t * 24), false), 0, 0, W, H); Gt.restore(); }
       maskBy(Gt, tl.L);
-      // radiance glows behind; mix lays the gradient over the layer's own colours
-      var ra = Math.max(num(p.radiance, 0), 0) / 100;
-      if (ra > 0) { X.glowOnto(g, env, Gt, Math.max(num(p.radianceSize, 40), 1) * k * 0.6, ra * 1.4, {}); }
+      // mix lays the gradient over the layer's own colours
       var mx = clamp(num(p.mix, 100), 0, 100) / 100;
       if (mx < 1) { env.blit(g, tl.L); }
       env.blit(g, Gt, { a: mx });
+      // radiance: light added over the layer and round it (On Top, as the host's glow is since 2.0.9)
+      var ra = Math.max(num(p.radiance, 0), 0) / 100;
+      if (ra > 0) { X.glowOnto(g, env, Gt, Math.max(num(p.radianceSize, 40), 1) * k * 0.6, ra * 1.4, {}); }
     }
   };
 

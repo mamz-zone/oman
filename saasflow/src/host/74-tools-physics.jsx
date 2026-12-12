@@ -344,7 +344,8 @@
         var ex = rigFx(A, d, 'ADBE Brightness & Contrast 2', 'Exposure FX');
         wire(ex, [[['ADBE Brightness & Contrast 2-0001', 1], env + '((sfSt == 3) ? 150 : 30) * sfK;']]);
         var gw = rigFx(A, d, 'ADBE Glo2', 'Bloom FX');
-        wire(gw, [[['ADBE Glo2-0003', 3], 80], [['ADBE Glo2-0004', 4], env + 'clamp(' + K('Bloom') + ', 0, 100) / 100 * 2.5 * sfK;']]);
+        // On Top (GLOW_ON_TOP): Behind, the bloom lay under the picture the adjustment layer covers
+        wire(gw, [[['ADBE Glo2-0003', 3], 80], [['ADBE Glo2-0004', 4], env + 'clamp(' + K('Bloom') + ', 0, 100) / 100 * 2.5 * sfK;'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '50');
     });
 
@@ -375,8 +376,9 @@
             [['ADBE Radial Blur-0002', 2], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nsfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);'],
             [['ADBE Radial Blur-0003', 3], R('Blur') + ' == 4 ? 1 : 2;']]);
         var gw = rigFx(L, d, 'ADBE Glo2', 'Glow FX');
+        // On Top (GLOW_ON_TOP): Behind, at rest (no glow) it kept a black outline round the layer
         wire(gw, [[['ADBE Glo2-0003', 3], k + 'Math.max(' + K('Blur Amount') + ', 0) * 1.5 * sfK + 0.001;'],
-            [['ADBE Glo2-0004', 4], k + 'Math.max(' + K('Glow') + ', 0) / 100 * sfK;']]);
+            [['ADBE Glo2-0004', 4], k + 'Math.max(' + K('Glow') + ', 0) / 100 * sfK;'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '55');
         var cm = k + 'var sfMx = 1 + (' + K('Scale From') + ' / 100 - 1) * sfK, sfMy = sfMx, sfTh = 0, sfFx = 0.5, sfFy = 0.5;';
         buildPivotRig(L, 'blurDissolve', cm, true, false);

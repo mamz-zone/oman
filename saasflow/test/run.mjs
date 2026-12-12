@@ -1661,6 +1661,50 @@ test('every tool: the same animation on layers that start later, slid or trimmed
   if (VERBOSE) { console.log('  shift test: not applied or no expressions: ' + notApplied.join(' ')); }
 });
 
+// ---------------------------------------------------------------- glows that fade to nothing
+// A Glow left on Behind (After Effects' default Composite Original) keeps its blurred alpha whatever its
+// intensity: at 0 it drew a black halo round the layer (self check 7, After Effects 2027: Pro Gradient at its
+// default Radiance 0, the ring round the text dark). Every tool applied with its defaults, then switched off:
+// no glow may be Behind while its intensity is 0, except on a layer in Screen or Add mode, where black adds
+// nothing (the liquid glass surface).
+test('every tool: no glow left Behind at intensity 0 (a black halo in After Effects)', () => {
+  const sels = [(s) => [s.en], (s) => [s.cards[0]], (s) => [s.img], (s) => s.cards, () => []];
+  const ids = Object.keys(boot().call('defs'));
+  const bad = [], withGlow = [];
+  const blackShows = (L) => L.blendingMode !== BlendingMode.SCREEN && L.blendingMode !== BlendingMode.ADD;
+  for (const id of ids) {
+    for (const sel of sels) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, defs = call('defs');
+      if (!defs[id] || defs[id].action) { break; }
+      c.select(sel(s));
+      if (!call('apply', id, asciiJSON(defaultsOf(defs[id]))).ok) { continue; }
+      const glows = [];
+      for (const L of c._layers) {
+        const g = !L._removed && L.property('ADBE Effect Parade');
+        for (let i = 1; g && i <= g.numProperties; i++) { if (g.property(i).matchName === 'ADBE Glo2') { glows.push([L, g.property(i)]); } }
+      }
+      if (glows.length) { withGlow.push(id); }
+      const look = (state) => {
+        for (const [L, e] of glows) {
+          for (const t of [0, 0.4, 1, 2.5]) {
+            const cm = e.property('ADBE Glo2-0005')._post(t), it = e.property('ADBE Glo2-0004')._post(t);
+            if (Math.round(cm) === 2 && !(it > 1e-6) && blackShows(L)) { bad.push(`${id} ${state}: "${e.name}" on "${L.name}" Behind at intensity ${r2(it)} (${t} s)`); return; }
+          }
+        }
+      };
+      look('defaults');
+      // its on/off switch off
+      let sw = null;
+      for (const L of c._layers) { const g = !L._removed && L.property('ADBE Effect Parade'), e = g && g.property('SaaSFlow | ' + defs[id].title); if (e) { sw = e; break; } }
+      if (sw && glows.length) { sw.property(1).setValue(0); look('switched off'); }
+      break;
+    }
+  }
+  check(withGlow.length >= 12, () => 'tools with a glow: ' + withGlow.join(', '));
+  check(!bad.length, () => bad.slice(0, 12).join('\n  '));
+});
+
 // ---------------------------------------------------------------- carousel v2
 function carouselScene(params) {
   const { ae, call } = boot();
@@ -1885,6 +1929,13 @@ test('self check: test comps the size of the active one, every listed tool, a re
   const bin = ae.globals.app.project.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
   check(r2.ok && bin && ae.globals.app.project.items.filter((it) => it.parentFolder === bin).length === 22, 'kept in the SaaSFlow Check bin');
   check(/frames: /.test(r2.report) && ae.log.frames.length === 11, () => 'frames saved ' + ae.log.frames.length);
+  // self check 8: Pro Gradient measured again with its radiance turned up, then put back for its frame
+  check(/self check 8 /.test(rep), 'self check 8');
+  check(/\n {2}with Radiance 60: box .+ \| ring L .+ R .+ T .+$/m.test(rep), () => 'the radiance measured\n' + rep.split('\n').filter((l) => /Radiance/.test(l)).join('\n'));
+  const pg = ae.globals.app.project.items.find((it) => it.name === 'Check proGradient' && it.parentFolder === bin);
+  const pt = pg && pg._layers.find((L) => L.name === 'Check text');
+  const rad = pt && pt.property('ADBE Effect Parade').property('Pro Gradient - Radiance');
+  check(rad && rad.property(1).value === 0, () => 'the radiance back at 0 for the frame: ' + (rad ? rad.property(1).value : 'no control'));
 });
 
 // every tool with a slider: a key added from the panel works, and stays through applying the tool again

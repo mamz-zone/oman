@@ -18,6 +18,16 @@
 
 <div dir="rtl">
 
+## الجديد في 2.0.9
+
+من تقرير الفحص السابع. كل الحالات الإحدى عشرة صارت تعمل في أفتر إفكتس الحقيقي: الظل الساقط على الأرض ويميل إلى اليسار، والحدّ الخارجي يتوهج.
+
+- **التدرج الاحترافي:** ظهرت حول النص هالة سوداء خفيفة حتى والإشعاع صفر. السبب أن مؤثر Glow في وضع Behind، وهو وضعه الافتراضي في أفتر إفكتس، يُبقي انتشار التوهج حول الطبقة مهما كانت قوته. لذلك صار التوهج الذي قوته صفر هالةً سوداء. الإشعاع الآن في وضع On Top: لا يضيف شيئًا وهو صفر، وإذا رفعته أضاف ضوءًا فوق النص وحوله. المعاينة تعرضه بالطريقة نفسها.
+- **النمط نفسه في أدوات أخرى:** صار التوهج في وضع On Top في شاشة CRT قديمة، وانتقال الفلاش، وسحب التركيز، والذوبان بالبلور، واللمعات، والفقاعة السائلة، وشبكة المنظور. في CRT والفلاش، وهما طبقتا تعديل، كان التوهج مختفيًا تحت الصورة، والآن يظهر.
+- **التوهج:** الطبقات غير المستعملة لا ترسم شيئًا الآن، وكذلك كل الطبقات حين تطفئ الأداة.
+- **اختبار جديد:** يمرّ على كل الأدوات ويتأكد ألا يبقى أي توهج في وضع Behind وقوته صفر.
+- **الفحص (self check 8):** يقيس التدرج الاحترافي مرة ثانية والإشعاع 60، ليتأكد أن الضوء يظهر حول النص بلا هالة داكنة.
+
 ## الجديد في 2.0.8
 
 من تقرير الفحص الخامس (الانعكاس والانعكاس على الماء والزجاج السائل صارت تعمل في أفتر إفكتس الحقيقي، وسطر الوحدات أكّد سبب Fill):
@@ -118,7 +128,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.8.zip`](dist/SaaSFlow-2.0.8.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.9.zip`](dist/SaaSFlow-2.0.9.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -274,6 +284,16 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.0.9
+
+From the seventh self check report. All eleven cases now work in a real After Effects: Cast Shadow lies on the floor and leans left, and Outline glows.
+
+- **Pro Gradient:** a faint black halo showed round the text even with Radiance at 0. After Effects' Glow on Behind, its default, keeps the glow's spread round the layer whatever its intensity, so a glow at 0 became a black halo. Radiance is now On Top: at 0 it adds nothing, and turned up it adds light over and round the text. The preview shows it the same way.
+- **The same pattern elsewhere:** CRT Screen, Flash Transition, Focus Pull, Blur Dissolve, Sparkles, Liquid Blob and Perspective Grid now glow On Top. On CRT and Flash, which are adjustment layers, the glow lay hidden under the picture. It shows now.
+- **Glow:** passes not in use now draw nothing, and neither does any pass when the tool is switched off.
+- **A new test:** goes through every tool and checks that no glow is left on Behind at intensity 0.
+- **Self Check (self check 8):** measures Pro Gradient again with Radiance at 60, to check that light shows round the text with no dark ring.
+
 ### What's new in 2.0.8
 
 From the fifth self check report (Reflection, Water Reflection and Liquid Glass now work in a real After Effects, and the units line confirmed the Fill cause):
@@ -374,7 +394,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.8.zip`](dist/SaaSFlow-2.0.8.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.9.zip`](dist/SaaSFlow-2.0.9.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

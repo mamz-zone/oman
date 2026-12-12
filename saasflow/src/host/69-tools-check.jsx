@@ -155,6 +155,20 @@
         try { out.push('flip scale ' + D.property('ADBE Transform Group').property('ADBE Scale').valueAtTime(t, false).join(',')); } catch (eA) {}
         return out.join(' | ');
     }
+    // a case measured again with some of its settings changed, then put back: set = { label: value }
+    function checkWith(L, def, set, measure) {
+        var g = fxGroup(L), old = [], s = [], k, pr;
+        for (k in set) {
+            if (!set.hasOwnProperty(k)) { continue; }
+            pr = null;
+            try { pr = g.property(def.prefix + k).property(1); } catch (e0) { pr = null; }
+            if (!pr) { s.push(k + ' not found'); continue; }
+            try { old.push([pr, pr.value]); pr.setValue(set[k]); s.push(k + ' ' + set[k]); } catch (e1) { s.push(k + ' ERR ' + e1); }
+        }
+        var out = 'with ' + s.join(', ') + ': ' + measure();
+        for (k = old.length - 1; k >= 0; k--) { try { old[k][0].setValue(old[k][1]); } catch (e2) {} }
+        return out;
+    }
     // the effects on a layer, and the rendered pixels with each one switched off in turn
     function checkFxDiag(L, PV, ctr, rad, t) {
         var fx = drawingFx(L, false), i, out = [];
@@ -223,7 +237,7 @@
             var src = activeComp(), W = 1080, H = 1920, fps = 30, keep = !(p && p.keep === false);
             if (src) { W = src.width; H = src.height; fps = src.frameRate; }
             var lines = [], i, k, n = 0, bad = 0, made = [], bin = keep ? projBin('SaaSFlow Check') : null, dir = keep ? checkDir() : null, frames = 0;
-            lines.push('SaaSFlow ' + VERSION + ' self check 7 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps));
+            lines.push('SaaSFlow ' + VERSION + ' self check 8 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps));
             lines.push('ink = alpha%/brightness% of the rendered case; box = the text, below = under it, ring = just outside it, far = top of the frame');
             lines.push(checkUnits(fps));
             var at = [W * 0.5, H * 0.58], fs = Math.round(Math.min(W, H) * 0.09);
@@ -281,7 +295,14 @@
                     var far = probeInk(PV, 'Case', [W / 2, H * 0.12], [W * 0.4, H * 0.08], ts);
                     lines.push('  ink box ' + vtxt(box) + ' | below ' + vtxt(below) + ' | ring L ' + vtxt(ringL) + ' R ' + vtxt(ringR) + ' T ' + vtxt(ringT) + ' | far ' + vtxt(far));
                     if (id === 'liquidGlass') { lines.push('  ' + checkGlassDiag(c, L0, PV, [cx, cy], [hw, hh], ts)); }
-                    if (id === 'proGradient') { lines.push('  box with one effect off: ' + checkFxDiag(L0, PV, [cx, cy], [hw, hh], ts)); }
+                    if (id === 'proGradient') {
+                        lines.push('  box with one effect off: ' + checkFxDiag(L0, PV, [cx, cy], [hw, hh], ts));
+                        // the radiance (0 by default) turned up: light round the text, not a dark ring
+                        lines.push('  ' + checkWith(L0, def, { 'Radiance': 60 }, function () {
+                            return 'box ' + vtxt(probeInk(PV, 'Case', [cx, cy], [hw, hh], ts)) + ' | ring L ' + vtxt(probeInk(PV, 'Case', [cx - hw - m, cy], [m / 2, hh], ts)) +
+                                ' R ' + vtxt(probeInk(PV, 'Case', [cx + hw + m, cy], [m / 2, hh], ts)) + ' T ' + vtxt(probeInk(PV, 'Case', [cx, cy - hh - m], [hw, m / 2], ts));
+                        }));
+                    }
                     if (id === 'lightRays') { lines.push('  above the text with one effect off: ' + checkFxDiag(L0, PV, [cx, cy - hh - fs], [hw, fs], ts)); }
                     if (id === 'reflection' || id === 'waterReflect' || id === 'castShadow') {
                         // just under the edge it is flipped about, where the copy is strongest

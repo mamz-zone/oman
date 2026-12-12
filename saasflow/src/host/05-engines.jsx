@@ -37,6 +37,12 @@
         try { if (ch) { ch.setValue(4); } } catch (e1) {}
         return e;
     }
+    // Glow's Composite Original for a glow that adds light: On Top. Behind, After Effects' default, keeps the
+    // glow's blurred alpha whatever its intensity, so a glow at 0 drew a black halo round the layer (self check
+    // 7: Pro Gradient's radiance at 0, a dark ring round the text). And on an adjustment layer over opaque
+    // footage a glow Behind lies hidden under the picture. On Top, a glow of 0 adds nothing (the outline's
+    // glow at 0 in self checks 2 to 6).
+    var GLOW_ON_TOP = 1;
     // [[keys, value], ...] on effect e: a string is written as an expression, anything else as a value
     function wire(e, pairs) {
         if (!e) { return; }

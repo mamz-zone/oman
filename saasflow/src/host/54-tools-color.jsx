@@ -114,9 +114,12 @@
         var gr = rigFx(L, d, 'ADBE Noise', 'Grain FX');
         wire(gr, [[['ADBE Noise-0002', 2], 0]]);
         wirePct(gr, ['ADBE Noise-0001', 1], on + ' ? clamp(' + K('Grain') + ', 0, 100) : 0');
+        // the radiance adds light On Top (GLOW_ON_TOP): Behind, at its default 0 it laid a black halo round the
+        // text in After Effects 2027 (self check 7: Radiance FX off 31.8/59.3, on 44.3/42.9, the ring dark).
+        // No radius while it is off, so nothing is blurred for nothing.
         var ra = rigFx(L, d, 'ADBE Glo2', 'Radiance FX');
-        wire(ra, [[['ADBE Glo2-0003', 3], 'Math.max(' + K('Radiance Size') + ', 0);'], [['ADBE Glo2-0004', 4], on + ' ? Math.max(' + K('Radiance') + ', 0) / 100 : 0;'],
-            [['ADBE Glo2-0005', 5], 2]]);
+        wire(ra, [[['ADBE Glo2-0003', 3], '(' + on + ' && ' + K('Radiance') + ' > 0) ? Math.max(' + K('Radiance Size') + ', 0) : 0;'],
+            [['ADBE Glo2-0004', 4], on + ' ? Math.max(' + K('Radiance') + ', 0) / 100 : 0;'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
         wirePct(ra, ['ADBE Glo2-0002', 2], '45');
         mixFx(L, d, on + ' ? 100 - clamp(' + K('Mix') + ', 0, 100) : 100');
     });
