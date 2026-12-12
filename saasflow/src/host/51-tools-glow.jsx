@@ -75,7 +75,8 @@
                 [['ADBE Glo2-0001', 1], 2],
                 [['ADBE Glo2-0003', 3], 'Math.max(' + K('Radius') + ', 0) * ' + parts[i][1] + ';'],
                 [['ADBE Glo2-0004', 4], onOr(d, '', 'Math.max(' + parts[i][2] + ', 0) / 100 * ' + (i === 0 ? '0.8' : (i === 1 ? '0.5' : '0.6')), '0')],
-                [['ADBE Glo2-0005', 5], 1],
+                // its light over the frame (with 1 it stayed behind the opaque picture: 2.1.0's check showed nothing)
+                [['ADBE Glo2-0005', 5], glowOver(onX(d) + ' ? Math.max(' + parts[i][2] + ', 0) : 0')],
                 [['ADBE Glo2-0007', 7], '(' + K('Tint') + ' != 0) ? 2 : 1;'],
                 [['ADBE Glo2-0012', 12], K('Tint Color') + ';'],
                 [['ADBE Glo2-0013', 13], K('Tint Color') + ';'],

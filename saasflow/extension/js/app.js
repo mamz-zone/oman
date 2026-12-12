@@ -72,12 +72,38 @@
     for (var i = 0; i < sel.length; i++) { if (sel[i].t === 'text' && sel[i].text) { return I18.hasArabic(sel[i].text); } }
     return !sel.length && S.lang === 'ar';
   }
+  // ------------------------------------------------------------------ sizes in pixels follow the comp
+  // A tool's sizes in pixels (sliders in px) are set for a comp 1080 pixels on its short side. On a bigger or
+  // smaller comp the panel scales them, so a loader, a cursor or a shake is as big on a 4K comp as on an HD
+  // one (2.1.0's check on a 2160x3840 comp: everything half size). The panel shows the comp's real pixels and
+  // saves sizes for 1080 (_px), so they follow the next comp too.
+  var PX_REF = 1080;
+  function pxScale() {
+    var c = S.host.comp;
+    if (!c || !(c.w > 0) || !(c.h > 0)) { return 1; }
+    return Math.min(Math.max(Math.round(Math.min(c.w, c.h) / PX_REF * 1000) / 1000, 0.25), 8);
+  }
+  function isPx(c) { return !!(c && c.type === 'sl' && c.m && c.m.unit === 'px'); }
+  function pxRound(c, v) { var st = (c.m && c.m.step) || 1; return r4(Math.round(v / st) * st); }
+  function ctrlOf(id, k) {
+    var list = TL.controlsOf(id);
+    for (var i = 0; i < list.length; i++) { if (list[i].id === k) { return list[i]; } }
+    return null;
+  }
+  // the pixel sizes of tool id in p times f
+  function pxTimes(id, p, f) {
+    if (f === 1) { return p; }
+    TL.controlsOf(id).forEach(function (c) { if (isPx(c) && typeof p[c.id] === 'number') { p[c.id] = pxRound(c, p[c.id] * f); } });
+    return p;
+  }
+  // a preset's value for control k, at this comp's size
+  function presetVal(k, v) { var c = ctrlById(k); return (isPx(c) && typeof v === 'number') ? pxRound(c, v * pxScale()) : v; }
   function defaultsFor(id) {
     var d = TL.defaults(id), m = TL.meta[id] || {};
     if (m.action === 'ease') { return withBlur({ x1: 0.75, y1: 0, x2: 0.25, y2: 1, side: 'both', scope: 'sel', split: 'auto' }, d); }
     if (m.action === 'anchor') { return { pos: 'c' }; }
     TL.controlsOf(id).forEach(function (c) { if (c.m && c.m.rtlFlip && textIsArabic()) { d[c.id] = (360 - d[c.id]) % 360; } });
-    return d;
+    return pxTimes(id, d, pxScale());
   }
   // the motion blur values of a tool that otherwise sends only its own fields
   function withBlur(o, from) {
@@ -85,10 +111,12 @@
     return o;
   }
   function loadParams(id) {
-    var d = defaultsFor(id), s = store.get('p.' + id, null) || {};
+    var d = defaultsFor(id), s = store.get('p.' + id, null) || {}, f = pxScale();
     Object.keys(d).forEach(function (k) {
       if (!s.hasOwnProperty(k)) { return; }
-      var a = d[k], b = s[k];
+      var a = d[k], b = s[k], c = ctrlOf(id, k);
+      // sizes saved for 1080; ones saved before 2.1.1 (for no size in particular) give way to the scaled default
+      if (isPx(c)) { if (s._px === PX_REF && typeof b === 'number') { d[k] = pxRound(c, b * f); } return; }
       if (a === null || Array.isArray(a)) { if (b === null || (Array.isArray(b) && b.length === 2)) { d[k] = b; } }
       else if (typeof a === typeof b) { d[k] = b; }
     });
@@ -97,8 +125,16 @@
   var saveTimer = 0;
   function saveParams() {
     clearTimeout(saveTimer);
-    var id = S.tool, p = S.p;
-    saveTimer = setTimeout(function () { store.set('p.' + id, p); }, 400);
+    var id = S.tool, p = S.p, f = pxScale();
+    saveTimer = setTimeout(function () { store.set('p.' + id, paramsToSave(id, p, f)); }, 400);
+  }
+  // what is saved of a tool's settings: its sizes for a comp 1080 pixels high
+  function paramsToSave(id, p, f) {
+    var o = {};
+    Object.keys(p).forEach(function (k) { o[k] = p[k]; });
+    pxTimes(id, o, 1 / f);
+    o._px = PX_REF;
+    return o;
   }
   function ctrlById(id) {
     var list = TL.controlsOf(S.tool);
@@ -166,6 +202,7 @@
       }
       renderStatus();
       syncShutter();
+      pxFollow();
       var sig = selSignature();
       if (sig !== S.selSig) {
         S.selSig = sig;
@@ -179,6 +216,15 @@
       }
       S.lastT = S.host.comp ? S.host.comp.t : null;
     }, function () { polling = false; });
+  }
+  // another comp, another size: an open tool's sizes follow (a linked layer's own values come from After Effects)
+  function pxFollow() {
+    if (!S.host.comp) { return; }
+    var f = pxScale(), f0 = S.pxF;
+    S.pxF = f;
+    if (!f0 || f0 === f || S.view !== 'tool' || !S.tool) { return; }
+    if (!S.linked) { pxTimes(S.tool, S.p, f / f0); pushPreview(); }
+    if (Date.now() - S.interact > 1200 && !typing()) { renderControls(); } else { S.deferRender = true; }
   }
   // the blur strength slider shows the comp's own shutter angle until it is moved
   function syncShutter() {
@@ -664,6 +710,7 @@
   function openTool(id) {
     remember(id);
     S.tool = id;
+    S.pxF = pxScale();
     S.p = loadParams(id);
     S.mbTouched = false;
     S.linked = false;
@@ -806,6 +853,8 @@
     var m = c.m || {}, unit = m.unit === 's' ? t('secondsShort') : (m.unit === 'f' ? t('framesShort') : (m.unit || ''));
     var min = m.min !== undefined ? m.min : 0, max = m.max !== undefined ? m.max : Math.max(100, Math.abs(c.def || 0) * 2), step = m.step !== undefined ? m.step : 1;
     if (c.type === 'an') { min = 0; max = 360; step = 1; unit = '°'; }
+    // pixel sizes: the range of a comp this size
+    if (isPx(c)) { var pf = pxScale(); min = pxRound(c, min * pf); max = pxRound(c, max * pf); }
     var v = Number(S.p[c.id]);
     if (!isFinite(v)) { v = Number(c.def) || 0; }
     var lbl = el('div', { class: 'lbl' }, [el('span', { text: label(c) })]);
@@ -949,9 +998,9 @@
 
   // ready-made settings (meta.presets: [{ n: [en, ar], p: { control: value } }]): a click loads one (live on a linked
   // layer), a double-click loads and applies it
-  function presetOn(ps) { return Object.keys(ps.p).every(function (k) { return same(S.p[k], ps.p[k]); }); }
+  function presetOn(ps) { return Object.keys(ps.p).every(function (k) { return same(S.p[k], presetVal(k, ps.p[k])); }); }
   function usePreset(ps) {
-    Object.keys(ps.p).forEach(function (k) { setParam(k, ps.p[k], { noSave: true }); });
+    Object.keys(ps.p).forEach(function (k) { setParam(k, presetVal(k, ps.p[k]), { noSave: true }); });
     saveParams();
     renderControls();
   }
@@ -1169,7 +1218,7 @@
   function resetParams() {
     if (!S.tool) { return; }
     S.p = defaultsFor(S.tool);
-    store.set('p.' + S.tool, S.p);
+    store.set('p.' + S.tool, paramsToSave(S.tool, S.p, pxScale()));
     pushPreview();
     renderControls();
     if (S.linked) {

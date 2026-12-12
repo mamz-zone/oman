@@ -333,7 +333,10 @@ export function createAE(opts = {}) {
   // createAtCTI: new layers start at the playhead; noAME: Media Encoder is missing; frameAsync: saveFrameToPng writes nothing
   // viewerStays: openInViewer leaves the active comp as it was; noScriptTrackers: a script cannot add a tracker
   // (only After Effects' own Track Motion command makes one)
-  const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false, viewerStays: false, noScriptTrackers: false };
+  // aeSelect: as After Effects does, a new layer is the only selected one, and a layer that is deselected
+  // loses its selected properties and keys (2.1.0's check on Windows). aeInvalidate: objects a command
+  // replaces become invalid (precompose moving layers, exportAsMotionGraphicsTemplate renewing the comp)
+  const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false, viewerStays: false, noScriptTrackers: false, aeSelect: false, aeInvalidate: false };
   let cmdBusy = false;
   let nextId = 1;
   const evalStack = [];
@@ -796,7 +799,17 @@ export function createAE(opts = {}) {
     }
     get index() { this._chk(); return this._comp._layers.indexOf(this) + 1; }
     get selected() { return this._comp._selection.includes(this); }
-    set selected(v) { const s = this._comp._selection, i = s.indexOf(this); if (v && i < 0) { s.push(this); } if (!v && i >= 0) { s.splice(i, 1); } }
+    set selected(v) {
+      const s = this._comp._selection, i = s.indexOf(this);
+      if (v && i < 0) { s.push(this); }
+      if (!v && i >= 0) { s.splice(i, 1); if (prefs.aeSelect) { this._dropSel(); } }
+    }
+    // deselected in After Effects: no selected properties or keys any more
+    _dropSel() {
+      this.selectedProperties = [];
+      const walk = (n) => { if (n._selKeys) { n._selKeys = []; } if (n._kids) { n._kids.forEach(walk); } };
+      if (this._root) { walk(this._root); }
+    }
     get threeDPerChar() { return this._3dChar; }
     set threeDPerChar(v) { if (this._kind !== 'text') { throw new Error('threeDPerChar: not a text layer'); } this._3dChar = !!v; }
     get hasAudio() {
@@ -968,7 +981,14 @@ export function createAE(opts = {}) {
   class LayerCollection {
     constructor(comp) { this._comp = comp; }
     get length() { return this._comp._layers.length; }
-    _add(L) { this._comp._layers.unshift(L); return L; }
+    _add(L) {
+      this._comp._layers.unshift(L);
+      if (prefs.aeSelect) {
+        for (const X of this._comp._selection.slice()) { if (X !== L) { X.selected = false; } }
+        this._comp._selection = [L];
+      }
+      return L;
+    }
     addNull(dur) { const L = new AVLayer(this._comp, 'null', 'Null 1', 100, 100); this._init(L, [50, 50]); this._dur(L, dur); return this._add(L); }
     _dur(L, dur) { if (dur !== undefined) { L._out = L._in + dur; } }
     addShape() { const L = new ShapeLayer(this._comp, 'shape', 'Shape Layer 1', this._comp.width, this._comp.height); this._init(L, [0, 0]); return this._add(L); }
@@ -1022,7 +1042,20 @@ export function createAE(opts = {}) {
       const P = new CompItem(String(name), c.width, c.height, c.pixelAspect, c.duration, c.frameRate);
       P._moveAll = !!moveAll;
       app.project.items.push(P);
-      for (const L of Ls) { c._layers.splice(c._layers.indexOf(L), 1); L._comp = P; P._layers.push(L); }
+      for (const L of Ls) {
+        c._layers.splice(c._layers.indexOf(L), 1);
+        if (prefs.aeInvalidate) {
+          // the precomp holds new objects for the layers (same ids); the old ones are invalid
+          const F = Object.create(Object.getPrototypeOf(L));
+          for (const k of Object.keys(L)) { F[k] = L[k]; }
+          F._comp = P; F.selectedProperties = [];
+          F._root = cloneProp(L._root, null, F);
+          L._removed = true;
+          P._layers.push(F);
+          continue;
+        }
+        L._comp = P; P._layers.push(L);
+      }
       const N = new AVLayer(c, 'precomp', P.name, P.width, P.height);
       N.source = P;
       N._srcDur = P.duration;
@@ -1070,8 +1103,9 @@ export function createAE(opts = {}) {
       intProp('motionBlurSamplesPerFrame', 2, 64, 16); intProp('motionBlurAdaptiveSampleLimit', 16, 256, 128);
     }
     get frameDuration() { return 1 / this.frameRate; }
-    get numLayers() { return this._layers.length; }
+    get numLayers() { this._live(); return this._layers.length; }
     layer(k) {
+      this._live();
       if (typeof k === 'number') { if (k < 1 || k > this._layers.length) { throw new Error('layer index out of range: ' + k); } return this._layers[k - 1]; }
       return this._layers.find((L) => L._name === k) || null;
     }
@@ -1083,8 +1117,23 @@ export function createAE(opts = {}) {
       if (fsys.files.has(String(path)) && !overwrite) { return false; }
       log.mogrt.push({ comp: this.name, name: this.motionGraphicsTemplateName, path: String(path) });
       fsys.files.set(String(path), { size: 1 });
+      if (prefs.aeInvalidate) { this._renew(); }
       return true;
     }
+    // the project holds a new object for this comp (same id); this one is invalid from now on
+    _renew() {
+      const F = Object.create(Object.getPrototypeOf(this));
+      for (const k of Object.keys(this)) { const d = Object.getOwnPropertyDescriptor(this, k); Object.defineProperty(F, k, d); }
+      F.layers = new LayerCollection(F);
+      F.remove = () => { const i = app.project.items.indexOf(F); if (i >= 0) { app.project.items.splice(i, 1); } F._removed = true; };
+      for (const L of F._layers) { L._comp = F; }
+      const items = app.project.items, i = items.indexOf(this);
+      if (i >= 0) { items[i] = F; }
+      for (const it of items) { if (it instanceof CompItem) { for (const L of it._layers) { if (L.source === this) { L.source = F; } } } }
+      if (app.project.activeItem === this) { app.project.activeItem = F; }
+      this._stale = true;
+    }
+    _live() { if (this._stale) { throw new Error('Object is invalid (comp)'); } }
     openInEssentialGraphics() { log.egOpen = (log.egOpen || 0) + 1; }
     // the comp in the viewer is the active one (menu commands act on it)
     openInViewer() { log.viewer = this.name; log.viewers = (log.viewers || 0) + 1; if (!prefs.viewerStays) { app.project.activeItem = this; } }

@@ -131,7 +131,9 @@
         rf.property('ADBE Vector Fill Opacity').setValue(22);
         setExpr(groupAt(S, ['Ripple']).property('ADBE Vector Transform Group').property('ADBE Vector Group Opacity'), cursorRippleOpacity(n));
         setExpr(tr(S).property('ADBE Position'), cursorPosExpr(n));
-        setExpr(tr(S).property('ADBE Scale'), 'var sfS = ' + fx('Cursor - Size') + ';\n[sfS, sfS];');
+        // the pointer is drawn for a comp 1080 pixels on its short side: Size 100% is that size on any comp
+        // (2.1.0's check on a 2160x3840 comp: a cursor half as big)
+        setExpr(tr(S).property('ADBE Scale'), 'var sfS = ' + fx('Cursor - Size') + ' * Math.min(thisComp.width, thisComp.height) / 1080;\n[sfS, sfS];');
         return S;
     }
     function findCursor(c) {

@@ -18,6 +18,23 @@
 
 <div dir="rtl">
 
+## الجديد في 2.1.1
+
+من تقرير الفحص الشامل الأول: 196 حالة، مع صورة لكل أداة من جهازك.
+
+- **Bloom (التوهج الواسع):** لم يظهر له أي أثر، وقياسات أفتر إفكتس كانت مطابقة للمشهد من غيره. السبب أن توهجه كان في وضع On Top، وفيه تبقى الطبقة فوق توهجها، فيختفي التوهج تحت أي صورة معتمة. الآن يظهر التوهج فوق الصورة ما دام يتوهج، ولا يضيف شيئًا وهو صفر. والإصلاح نفسه في شاشة CRT قديمة، وانتقال الفلاش، والاهتزاز مع الفلاش. في 2.0.9 كتبنا أن On Top يُظهر توهج طبقات التعديل، والفحص بيّن العكس.
+- **الأحجام بالبكسل تتبع حجم التركيبة:** قيم الأدوات بالبكسل مضبوطة لتركيبة ضلعها الأقصر 1080، فظهرت على تركيبتك (2160×3840) بنصف الحجم. من الأمثلة: أشرطة التقدم والتحميل، والقصاصات واللمعات، وقوة الاهتزاز، والمغناطيس، ومنطقة التمويه المتتبَّعة. اللوحة الآن تضرب هذه القيم في (الضلع الأقصر ÷ 1080) وتعرض البكسلات الحقيقية، وكذلك حدود المنزلقات. وتحفظ القيم بمقياس 1080، فإذا فتحت تركيبة بحجم آخر تتغير معها. وصار حجم 100% لمؤشر الفأرة مناسبًا لأي تركيبة.
+- **الفحص نفسه (self check 10):**
+  - **الأصوات:** فشلت 19 حالة صوت. حين يحمّل أفتر إفكتس سكربت الإضافة من اللوحة لا يعرف مكانها، فلم يجد الأصوات المدمجة. الآن تخبره اللوحة بالمكان، وفي أول التقرير سطر يقول هل وُجدت الأصوات. ويستعمل الفحص أصواتًا أطول (كتابة، وصوت متصاعد) تغطي لحظات القياس.
+  - **توزيع المفاتيح والمفاتيح العشوائية:** وجدت الأداتان المفاتيح المحددة في طبقة واحدة من ثلاث، لأن إنشاء طبقة جديدة يلغي تحديد مفاتيح الطبقات الأخرى. الآن ينشئ الفحص الطبقات أولًا، ثم يضع المفاتيح ويحددها، ويعيد تحديدها قبل تشغيل الأداة.
+  - **التصدير إلى بريمير والتحكم الرئيسي:** توقف الفحص فيهما برسالة Object is invalid، لأن الأداة تستبدل التركيبة أو تنقل النص إلى تركيبة فرعية. الآن يجدهما الفحص من جديد ويكمل. وأي خطأ أثناء القياس يُكتب في سطر الأداة ولا يوقف الفحص.
+  - **لحظات الصور:** أدوات المفاتيح تُصوَّر بعد المفتاح الأول وبعد الأوسط وبعد الأخير (0.8 و2.15 و4.6 ثانية)، فيظهر الارتداد والتجاوز والتكرار والذهاب والعودة. وطيّ الصفحة يُصوَّر في آخر الطبقة، حيث يحدث.
+  - **مشاهد أوضح:** الحركات على نص مشكول، والأرقام العربية على نص فيه أرقام، واللمعة على نص ملوّن، والزجاج فوق خلفية. والظلال على خلايا فاتحة، وكاميرات 3D أمام خلفية بعيدة، وأثر الحركة على حركة سريعة، والتشويش برشقات متقاربة.
+  - **النغمة ومكتبة الأصوات ومصمم الأصوات:** تُفحص بلا صورة لأنها صوت فقط، ويكتب التقرير الصوت الذي أضافته كل منها.
+  - **«لا يظهر شيء»:** لم يعد يظهر خطأً مع الأشياء الصغيرة في إطار كبير، مثل المحمّل والقصاصات واللمعات والسهم والبالون.
+  - **قياس جديد:** وضع التوهج على مربع معتم بالقيم الثلاث، لنتأكد من إصلاح Bloom على جهازك.
+- **اختبارات جديدة:** صار المحاكي يتصرف مثل أفتر إفكتس في تحديد الطبقات والمفاتيح، ويُبطل الكائنات التي تستبدلها الأوامر. وعليه فشل الإصدار السابق في توزيع المفاتيح كما فشل عندك، ونجح هذا الإصدار. واختبار جديد يتأكد أن توهج طبقات التعديل يظهر فوق الصورة ما دام يتوهج.
+
 ## الجديد في 2.1.0
 
 - **فحص شامل لكل الأدوات:** «فحص الأدوات» (أدوات مساعدة › الفحص والتشخيص) يجرّب الآن كل أدوات اللوحة الـ195، أو مجموعة واحدة، أو الفحص السريع (11 أداة). تُجرَّب كل أداة في تركيبة اختبار بمقاس تركيبتك ومعدّل إطاراتها، فيها ما تحتاجه الأداة: نص عربي وإنجليزي، أو بطاقات، أو مفاتيح محددة، أو صوت، أو فيديو تجريبي عليه بيانات تتبع، أو تركيبة فارغة.
@@ -137,7 +154,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.0.zip`](dist/SaaSFlow-2.1.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.1.zip`](dist/SaaSFlow-2.1.1.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -293,6 +310,23 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.1.1
+
+From the first full check report: 196 cases, with a picture of each tool from your machine.
+
+- **Bloom:** it showed nothing at all; After Effects' measurements matched the scene without it. Its glow was On Top, where the layer stays over its own glow, so the glow hides under any opaque picture. The glow now shows over the picture while it glows, and adds nothing at 0. The same fix is in CRT Screen, Flash Transition and Shake + Flash. In 2.0.9 we wrote that On Top shows the glow of adjustment layers; the check showed the opposite.
+- **Pixel sizes follow the comp:** the tools' pixel values are set for a comp 1080 pixels on its short side, so on your 2160x3840 comp they came out half size. Examples: progress bars and loaders, confetti and sparkles, shake strength, Magnet, the tracked blur's region. The panel now multiplies them by (short side ÷ 1080) and shows the real pixels, slider ranges included. It saves them for 1080, so they follow a comp of another size. The Cursor's 100% is now right for any comp.
+- **The check itself (self check 10):**
+  - **Sounds:** 19 sound cases failed. When After Effects loads the host script from the panel, the script does not know where the extension is, so it did not find the built-in sounds. The panel now tells it, and the report's first lines say whether the sounds were found. The check uses longer sounds (typing, a riser) that cover the moments it measures.
+  - **Stagger Keys and Randomize Keys:** they found selected keys on one layer of three, because making a new layer deselects the keys of the others. The check now makes the layers first, then keys and selects them, and selects them again just before the tool runs.
+  - **Export to Premiere and Master Controls:** the check stopped on them with Object is invalid, because the tool replaces the comp or moves the text into a precomp. The check now finds them again and goes on. Any error while measuring is written in the tool's line and no longer stops the check.
+  - **Picture moments:** keyframe tools are pictured just after the first, the middle and the last key (0.8, 2.15 and 4.6 s), so overshoot, bounce, loops and go-and-back show. Page Curl is pictured at the end of the layer, where it happens.
+  - **Clearer scenes:** Harakat on a text with diacritics, Arabic Digits on a text with digits, Shine on a coloured text, glass over a backdrop. Shadows on light cells, 3D cameras in front of a far backdrop, Motion Streak on a fast move, Glitch with close bursts.
+  - **Tone, Sound Library and Sound Designer:** checked without a picture, since they make sound only; the report names the sound each one added.
+  - **"Nothing shows"** no longer flags small things in a big frame (Loader, Confetti, Sparkles, Arrow, Callout).
+  - **A new measurement:** Glow's composite modes on an opaque square, all three values, so we can confirm the Bloom fix on your machine.
+- **New tests:** the mock now behaves like After Effects when layers and keys are selected, and makes objects that a command replaces invalid. With it, the previous version fails Stagger Keys as it did for you, and this one passes. Another test checks that adjustment-layer glows show over the picture while they glow.
+
 ### What's new in 2.1.0
 
 - **A check of every tool:** Self Check (Utilities › Diagnostics) now tries all 195 tools of the panel, one group, or the quick set of 11. Each tool runs in a test comp the size and frame rate of yours, holding what it needs: an Arabic and English text, cards, selected keys, a sound, test footage with tracking data, or nothing at all.
@@ -412,7 +446,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.0.zip`](dist/SaaSFlow-2.1.0.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.1.zip`](dist/SaaSFlow-2.1.1.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

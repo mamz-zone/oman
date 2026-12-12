@@ -32,15 +32,21 @@
     loading = evalScript('typeof SaaSFlow === "object" ? SaaSFlow.version() : "none"').then(function (r) {
       var ok = false;
       try { var v = JSON.parse(r); ok = v.ok === true && (!window.SF_HOST_VERSION || v.v === window.SF_HOST_VERSION); } catch (e) { ok = false; }
-      if (ok) { return true; }
       var path = extensionPath();
+      if (ok) { return tellExt(path); }
       if (!path) { return false; }
       return evalScript('try { $.evalFile(File(' + asciiLiteral(path + '/jsx/host.jsx') + ')); "ok"; } catch (e) { "fail: " + e; }').then(function (r2) {
-        return r2 === 'ok';
+        return r2 === 'ok' ? tellExt(path) : false;
       });
     });
     loading.then(function (ok) { if (!ok) { loading = null; } });
     return loading;
+  }
+  // the host learns where the extension is: loaded through the manifest's ScriptPath it may not know its own
+  // file, and the built-in sounds and the self check need the folder
+  function tellExt(path) {
+    if (!path) { return true; }
+    return evalScript('(typeof SaaSFlow === "object" && SaaSFlow.ext) ? SaaSFlow.ext(' + asciiLiteral(path) + ') : ""').then(function () { return true; });
   }
   var queue = Promise.resolve();
   // calls SaaSFlow.<fn>(args...) in After Effects; resolves with the parsed JSON reply

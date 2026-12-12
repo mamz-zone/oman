@@ -344,8 +344,9 @@
         var ex = rigFx(A, d, 'ADBE Brightness & Contrast 2', 'Exposure FX');
         wire(ex, [[['ADBE Brightness & Contrast 2-0001', 1], env + '((sfSt == 3) ? 150 : 30) * sfK;']]);
         var gw = rigFx(A, d, 'ADBE Glo2', 'Bloom FX');
-        // On Top (GLOW_ON_TOP): Behind, the bloom lay under the picture the adjustment layer covers
-        wire(gw, [[['ADBE Glo2-0003', 3], 80], [['ADBE Glo2-0004', 4], env + 'clamp(' + K('Bloom') + ', 0, 100) / 100 * 2.5 * sfK;'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
+        // over the picture while it glows (glowOver): On Top the bloom stayed behind the opaque frame
+        wire(gw, [[['ADBE Glo2-0003', 3], 80], [['ADBE Glo2-0004', 4], env + 'clamp(' + K('Bloom') + ', 0, 100) / 100 * 2.5 * sfK;'],
+            [['ADBE Glo2-0005', 5], env + glowOver('clamp(' + K('Bloom') + ', 0, 100) / 100 * 2.5 * sfK')]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '50');
     });
 

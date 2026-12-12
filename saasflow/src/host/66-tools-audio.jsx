@@ -7,8 +7,20 @@
     // ==================================================================
     var AUDIO_EXT = /\.(wav|mp3|aif|aiff|aifc|m4a|aac)$/i;
     var SND_BIN = 'SaaSFlow Sounds';
-    // the extension's folder (host.jsx lives in <extension>/jsx), for the built-in sounds
-    var EXT_ROOT = (function () { try { return new File($.fileName).parent.parent.fsName; } catch (e) { return ''; } })();
+    // the extension's folder (host.jsx lives in <extension>/jsx), for the built-in sounds. After Effects loading
+    // host.jsx through the manifest's ScriptPath may leave its own file name unknown ($.fileName empty, 2.1.0's
+    // check on Windows found no sounds), so a folder is only taken when it holds the sounds; the panel tells the
+    // host the folder too (SaaSFlow.ext, see extSet)
+    function extOk(D) { try { return !!D && D.exists && new Folder(D.fsName + '/sounds').exists; } catch (e) { return false; } }
+    var EXT_ROOT = (function () {
+        try { var D = $.fileName ? new File($.fileName).parent.parent : null; return extOk(D) ? D.fsName : ''; } catch (e) { return ''; }
+    })();
+    function extSet(path) {
+        var D = null;
+        try { D = path ? new Folder(String(path)) : null; } catch (e) { D = null; }
+        if (extOk(D)) { EXT_ROOT = D.fsName; }
+        return EXT_ROOT;
+    }
     function hasAud(L) { try { return !!L.hasAudio; } catch (e) { return false; } }
     function audioOnly(L) { try { return !!L.hasAudio && !L.hasVideo; } catch (e) { return false; } }
     function audSel(ctx) {

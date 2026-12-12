@@ -144,7 +144,7 @@
     CK.lines = []; CK.results = []; CK.run = null; CK.dir = ''; CK.report = ''; CK.sheets = []; CK.viewer = false; CK.sheetN = 0; CK.sheeting = false; CK.pend = [];
     api.refresh();
     var call = function (o) { return api.call('check', o).then(function (r) { return r || { ok: false, code: 'error', msg: 'no answer' }; }); };
-    call({ op: 'start', scope: CK.scope, count: list.length, size: CK.size, keep: keep }).then(function (r) {
+    call({ op: 'start', scope: CK.scope, count: list.length, size: CK.size, keep: keep, ext: SF.host.extPath ? SF.host.extPath() : '' }).then(function (r) {
       if (!r.ok) { CK.running = false; api.showErr(r); api.refresh(); return null; }
       CK.run = r.run; CK.dir = r.run.dir || ''; CK.lines = (r.lines || []).slice();
       return step(0);

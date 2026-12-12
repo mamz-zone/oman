@@ -15,10 +15,22 @@
     var CHECK_TIMES = [0.25, 1, 2.5, 4.5];
     // the three moments of a strip (seconds into the case)
     var CHECK_SHOTS = [0.3, 1, 3];
-    var CHECK_SHOTS_FOR = { gridBuilder: [1, 2.5, 4.5] };
+    // the keys are at 0.5, 2 and 3.5 s: a moment just after the first key, one just after the middle one
+    // (overshoot, bounce) and one after the last (loops, go and back). 2.1.0's moments showed several keyframe
+    // tools the same as the keys they were given.
+    var CHECK_SHOTS_KIND = { keys: [0.8, 2.15, 4.6], keysMany: [0.8, 2.15, 4.6] };
+    // a page curl leaves at the end of the layer (its default); the fast move of the streak is at 0.9-1 s
+    var CHECK_SHOTS_FOR = { gridBuilder: [1, 2.5, 4.5], pageCurl: [4.9, 5.4, 5.9], motionStreak: [0.85, 0.95, 1.2] };
     var CHECK_LEN = 6;
     var CHECK_TXT = '\u0627\u0646\u0637\u0644\u0642 Go';
+    // the tools that work on something in the text get it: diacritics to reveal, digits to turn Arabic
+    var CHECK_TXT_FOR = { harakat: '\u0627\u0650\u0646\u0652\u0637\u064E\u0644\u0650\u0642\u0652 Go', arabicDigits: '\u0627\u0646\u0637\u0644\u0642 2026' };
+    // a coloured text where a white light on the white text would not show
+    var CHECK_FILL_FOR = { shine: [0.55, 0.36, 0.97] };
     var CHECK_BG = [0.07, 0.05, 0.12];
+    // light cells behind the shadows: a dark shadow does not show on the dark cells
+    var CHECK_BG_LIGHT = [0.74, 0.73, 0.78];
+    var CHECK_LIGHT = { shadow: 1, castShadow: 1, longShadow: 1, contactShadow: 1 };
     // settings a case runs with besides the panel's defaults: what is off by default switched on, and the
     // exports kept out of your way (no dialogs, no renders, no windows)
     var CHECK_PARAMS = {
@@ -30,7 +42,11 @@
         socialSizes: { queue: false },
         soundLibrary: { rel: 'sounds/pop.wav', at: 'playhead' },
         soundDesigner: { rel: 'sounds/chime.wav', at: 'playhead' },
-        effectOrder: { op: 'auto' }
+        effectOrder: { op: 'auto' },
+        // a burst in every quarter second (the default, one a second at a random moment, missed all three)
+        glitch: { frequency: 4, length: 0.25 },
+        // the streak's full length: at a high frame rate one frame of motion is short
+        motionStreak: { shutter: 400 }
     };
     // settings a case needs when the panel sends none (a script run): what the panel fills in by default
     var CHECK_FALLBACK = { wordRotator: { words: 'Design|Motion|Story' } };
@@ -42,14 +58,19 @@
     // scenes that the panel's 'need' does not tell
     var CHECK_KIND = {
         plain: 'text', gridBuilder: 'cards', gridKey: 'cards', carouselKey: 'cards', copyRig: 'cards', uiSequence: 'cards',
-        squashStretch: 'keys', staggerKeys: 'keysMany', randomKeys: 'keysMany', bakeKeys: 'exprText',
+        squashStretch: 'keys', staggerKeys: 'keysMany', randomKeys: 'keysMany', bakeKeys: 'exprText', motionStreak: 'keysFast',
+        glass: 'glassText', liquidGlass: 'glassText', toneGen: 'out', soundLibrary: 'out', soundDesigner: 'out',
         colorPop: 'picture', posterize: 'picture',
         audioReact: 'textSound', beatPulse: 'textSound', audioVisualizer: 'sound0', autoDuck: 'sounds', audioCrossfade: 'soundPair',
         lockOn: 'tracked', attachToTrack: 'trackedText', trackCornerPin: 'trackedText', trackNull: 'tracked0', trackCensor: 'tracked0', trackSmooth: 'tracked0',
         camRig: 'stage3d', orbitCam: 'stage3d', dollyZoom: 'stage3d'
     };
-    // scenes without a picture worth saving
-    var CHECK_NOPIC = { sound: 1, sounds: 1, soundPair: 1 };
+    // scenes without a picture worth saving ('out': a tool that makes a sound in an empty comp)
+    var CHECK_NOPIC = { sound: 1, sounds: 1, soundPair: 1, out: 1 };
+    // scenes measured where the text sits
+    var CHECK_BOX = { text: 1, keys: 1, textSound: 1, trackedText: 1, glassText: 1 };
+    // scenes on an opaque stage (the frame is full): the text's place is measured, and the frame in nine parts
+    var CHECK_STAGE = { stage: 1, stage3d: 1, picture: 1 };
     function chkKind(id, need, sec) {
         if (CHECK_KIND.hasOwnProperty(id)) { return CHECK_KIND[id]; }
         var s = String(sec || ''), top = s.split('.')[0];
@@ -170,14 +191,14 @@
     }
 
     // ---------------- scenes ----------------
-    function checkText(c, name, str, pos) {
+    function checkText(c, name, str, pos, fill) {
         var L = c.layers.addText(str);
         try { L.name = name; } catch (e0) {}
         try {
             var P = L.property('ADBE Text Properties').property('ADBE Text Document'), td = P.value;
             td.fontSize = Math.round(Math.min(c.width, c.height) * 0.09);
             try { td.applyFill = true; } catch (eF) {}
-            td.fillColor = [1, 1, 1];
+            td.fillColor = fill || [1, 1, 1];
             td.justification = ParagraphJustification.CENTER_JUSTIFY;
             P.setValue(td);
         } catch (e1) {}
@@ -202,13 +223,56 @@
         return S;
     }
     function isBackdrop(X) { return /^Check Backdrop/.test(X.name); }
-    // Position keys at 0.5, 2 and 3.5 s, all of them selected (the keyframe tools work on selected keys)
-    function chkKeysOn(L, pts) {
-        var P = tr(L).property('ADBE Position'), ts = [0.5, 2, 3.5], k;
+    // Position keys (at 0.5, 2 and 3.5 s unless told), all of them selected (the keyframe tools work on selected
+    // keys)
+    function chkKeysOn(L, pts, ts) {
+        var P = tr(L).property('ADBE Position'), k;
+        ts = ts || [0.5, 2, 3.5];
         for (k = 0; k < ts.length; k++) { P.setValueAtTime(ts[k], pts[k]); }
-        try { P.selected = true; } catch (e1) {}
-        for (k = 1; k <= P.numKeys; k++) { try { P.setSelectedAtKey(k, true); } catch (e0) {} }
+        chkSelKeysOf(L);
         return P;
+    }
+    function chkSelKeysOf(L) {
+        var P = null, k;
+        try { L.selected = true; P = tr(L).property('ADBE Position'); } catch (e0) { return; }
+        try { P.selected = true; } catch (e1) {}
+        for (k = 1; k <= P.numKeys; k++) { try { P.setSelectedAtKey(k, true); } catch (e2) {} }
+    }
+    // the keys of a case selected again just before its tool runs: in After Effects making a layer deselects the
+    // others, and a layer that is deselected loses its selected keys (2.1.0: Stagger Keys found keys on one layer
+    // of three)
+    function chkSelKeys(S) {
+        var i, k;
+        if (!S.keyLayers || !S.keyLayers.length) { return; }
+        for (i = 0; i < S.sel.length; i++) { try { S.sel[i].selected = true; } catch (e0) {} }
+        for (k = 0; k < S.keyLayers.length; k++) { chkSelKeysOf(S.keyLayers[k]); }
+    }
+    // is an After Effects object still usable? One that a tool's work replaced says 'Object is invalid'
+    function chkAlive(x) {
+        if (!x) { return false; }
+        try { var v = x.name; if (x instanceof CompItem) { v = x.numLayers; } return v !== undefined; } catch (e) { return false; }
+    }
+    function chkNameOf(x) { try { return String(x.name); } catch (e) { return ''; } }
+    // the names of the layers of a case, taken before its tool runs ...
+    function chkNames(S) {
+        var f = function (a) { var o = [], i; for (i = 0; a && i < a.length; i++) { o.push(chkNameOf(a[i])); } return o; };
+        return { target: S.target ? chkNameOf(S.target) : '', sel: f(S.sel), cards: f(S.cards), sounds: f(S.sounds), keyLayers: f(S.keyLayers), footage: S.footage ? chkNameOf(S.footage) : '' };
+    }
+    // ... to find them again when the tool replaced them (2.1.0: Master Controls moves the text into a precomp
+    // that takes its name; Export to Premiere renews the comp)
+    function chkRefind(c, S, nm) {
+        var one = function (L, n) {
+            if (chkAlive(L)) { return L; }
+            if (!n) { return null; }
+            try { return c.layer(n) || null; } catch (e) { return null; }
+        };
+        var all = function (a, ns) { var o = [], i, L; for (i = 0; a && i < a.length; i++) { L = one(a[i], ns[i]); if (L) { o.push(L); } } return o; };
+        if (S.target) { S.target = one(S.target, nm.target); }
+        S.sel = all(S.sel, nm.sel);
+        S.sounds = all(S.sounds, nm.sounds);
+        if (S.cards) { S.cards = all(S.cards, nm.cards); }
+        if (S.keyLayers) { S.keyLayers = all(S.keyLayers, nm.keyLayers); }
+        if (S.footage) { S.footage = one(S.footage, nm.footage); }
     }
     // a sound from the panel's own library, imported once per run into the run's bin
     function chkSoundItem(rel, bin) {
@@ -310,10 +374,12 @@
         } catch (e0) { S.notes.push('path: ' + e0); }
         S.target = L; S.sel.push(L);
     }
-    function chkScene(c, kind, bin) {
-        var W = c.width, H = c.height, at = [W * 0.5, H * 0.58], S = { kind: kind, sel: [], target: null, notes: [], sounds: [] }, i, L;
-        var text = function (sel, name, str, pos) { var T0 = checkText(c, name || 'Check text', str || CHECK_TXT, pos || at); if (!S.target) { S.target = T0; } if (sel) { S.sel.push(T0); } return T0; };
-        if (kind === 'text' || kind === 'keys') { text(true); }
+    function chkScene(c, kind, bin, id) {
+        var W = c.width, H = c.height, at = [W * 0.5, H * 0.58], S = { kind: kind, sel: [], target: null, notes: [], sounds: [], keyLayers: [] }, i, L;
+        var str0 = CHECK_TXT_FOR[id] || CHECK_TXT, fill0 = CHECK_FILL_FOR[id] || null;
+        var text = function (sel, name, str, pos) { var T0 = checkText(c, name || 'Check text', str || str0, pos || at, fill0); if (!S.target) { S.target = T0; } if (sel) { S.sel.push(T0); } return T0; };
+        var keys = function (L0, pts, ts) { chkKeysOn(L0, pts, ts); S.keyLayers.push(L0); };
+        if (kind === 'text' || kind === 'keys' || kind === 'keysFast') { text(true); }
         else if (kind === 'text0') { text(false); }
         else if (kind === 'exprText') {
             // a text turned by an expression (what Bake Keys turns into keys)
@@ -324,34 +390,46 @@
             var B0 = checkBackdrop(c);
             text(false);
             S.target = B0; S.sel.push(B0);
-        }
-        else if (kind === 'stage' || kind === 'stage3d') {
+        } else if (kind === 'glassText') {
+            // glass bends and frosts what is behind it: the striped backdrop under the selected text
+            checkBackdrop(c);
+            text(true);
+        } else if (kind === 'stage' || kind === 'stage3d') {
             checkBackdrop(c);
             text(false);
-            if (kind === 'stage3d') { for (i = 1; i <= c.numLayers; i++) { try { c.layer(i).threeDLayer = true; } catch (e0) {} } }
-        } else if (kind === 'keysMany') {
-            var names = ['Key A', 'Key B', 'Key C'];
-            for (i = 0; i < 3; i++) {
-                L = text(true, names[i], i === 1 ? 'Two' : (i ? '\u062B\u0627\u0644\u062B' : '\u0623\u0648\u0644'), [W * 0.5, H * (0.4 + i * 0.12)]);
-                chkKeysOn(L, [[W * 0.3, H * (0.4 + i * 0.12)], [W * 0.7, H * (0.4 + i * 0.12)], [W * 0.5, H * (0.34 + i * 0.12)]]);
+            if (kind === 'stage3d') {
+                // depth for the camera to show: the backdrop far behind the text (scaled up to fill the frame again)
+                for (i = 1; i <= c.numLayers; i++) {
+                    L = c.layer(i);
+                    try { L.threeDLayer = true; } catch (e0) {}
+                    if (!isBackdrop(L)) { continue; }
+                    try { tr(L).property('ADBE Position').setValue([W / 2, H / 2, Math.max(W, H) * 1.5]); tr(L).property('ADBE Scale').setValue([320, 320, 100]); } catch (eZ) {}
+                }
             }
+        } else if (kind === 'keysMany') {
+            // the three layers first, then their keys: making a layer deselects the others (and their keys)
+            var names = ['Key A', 'Key B', 'Key C'], made = [];
+            for (i = 0; i < 3; i++) { made.push(text(true, names[i], i === 1 ? 'Two' : (i ? '\u062B\u0627\u0644\u062B' : '\u0623\u0648\u0644'), [W * 0.5, H * (0.4 + i * 0.12)])); }
+            for (i = 0; i < 3; i++) { try { made[i].selected = true; } catch (eS) {} }
+            for (i = 0; i < 3; i++) { keys(made[i], [[W * 0.3, H * (0.4 + i * 0.12)], [W * 0.7, H * (0.4 + i * 0.12)], [W * 0.5, H * (0.34 + i * 0.12)]]); }
         } else if (kind === 'cards') { chkCards(c, S); }
         else if (kind === 'shape') { chkShape(c, S); }
         else if (kind === 'sound' || kind === 'sound0') {
-            var A0 = chkSound(c, S, 'sounds/heartbeat.wav', 'Check Sound', 0.2, bin);
+            // a rhythmic sound for the effects and the beats; a long one for the visualizer (sound at all three moments)
+            var A0 = kind === 'sound0' ? chkSound(c, S, 'sounds/riser-dark.wav', 'Check Sound', 0, bin) : chkSound(c, S, 'sounds/typing.wav', 'Check Sound', 0.2, bin);
             if (A0) { S.sounds.push(A0); if (kind === 'sound') { S.sel.push(A0); } }
         } else if (kind === 'textSound') {
             text(true);
-            var A1 = chkSound(c, S, 'sounds/heartbeat.wav', 'Check Sound', 0.2, bin);
+            var A1 = chkSound(c, S, 'sounds/typing.wav', 'Check Sound', 0.2, bin);
             if (A1) { S.sounds.push(A1); }
         } else if (kind === 'sounds') {
             // music (selected) under a voice (the other sound): the voice ducks the music
-            var M = chkSound(c, S, 'sounds/riser.wav', 'Check Music', 0, bin), V = chkSound(c, S, 'sounds/heartbeat.wav', 'Check Voice', 0.4, bin);
+            var M = chkSound(c, S, 'sounds/riser-dark.wav', 'Check Music', 0, bin), V = chkSound(c, S, 'sounds/typing.wav', 'Check Voice', 0.4, bin);
             if (M) { S.sounds.push(M); S.sel.push(M); }
             if (V) { S.sounds.push(V); }
         } else if (kind === 'soundPair') {
             // two sounds that overlap for a moment
-            var A2 = chkSound(c, S, 'sounds/riser.wav', 'Check Sound A', 0, bin), B2 = chkSound(c, S, 'sounds/heartbeat.wav', 'Check Sound B', 0, bin);
+            var A2 = chkSound(c, S, 'sounds/riser.wav', 'Check Sound A', 0, bin), B2 = chkSound(c, S, 'sounds/impact.wav', 'Check Sound B', 0, bin);
             if (A2 && B2) { try { B2.startTime = Math.max(0.1, A2.outPoint - Math.min(0.6, (A2.outPoint - A2.inPoint) / 2)); } catch (e1) {} }
             if (A2) { S.sounds.push(A2); S.sel.push(A2); }
             if (B2) { S.sounds.push(B2); S.sel.push(B2); }
@@ -362,7 +440,10 @@
             if (kind === 'trackedText') { text(true, 'Check text', CHECK_TXT, [W * 0.5, H * 0.45]); }
             else if (kind === 'footage' || kind === 'tracked') { S.sel.push(F); S.target = F; }
         }
-        if (kind === 'keys') { chkKeysOn(S.target, [[W * 0.3, H * 0.5], [W * 0.7, H * 0.5], [W * 0.5, H * 0.38]]); }
+        // 'out' and 'empty': nothing (the tool makes what there is)
+        if (kind === 'keys') { keys(S.target, [[W * 0.3, H * 0.5], [W * 0.7, H * 0.5], [W * 0.5, H * 0.38]]); }
+        // a fast move (half the frame in a tenth of a second), so a streak has motion to follow
+        if (kind === 'keysFast') { keys(S.target, [[W * 0.3, H * 0.5], [W * 0.7, H * 0.5]], [0.9, 1]); }
         for (i = 0; i < S.sel.length; i++) { try { S.sel[i].selected = true; } catch (e2) {} }
         // where the text is before the tool: the box the probes look at
         if (S.target && isText(S.target)) {
@@ -570,6 +651,34 @@
         try { c.remove(); } catch (e2) {}
         return 'units (script value/max/expression per script unit): ' + out.join(' | ');
     }
+    // Glow's Composite Original measured on an opaque square: with which value the glow's light shows over the
+    // square (2.1.0: Bloom over the whole frame showed nothing), and which leaves a dark edge round it at
+    // intensity 0 (2.0.9). over = on the square, beside = where only glow can be, edge = just outside the square
+    function checkGlowDiag(fps) {
+        var c = null, V = null, out = [], v;
+        try {
+            c = app.project.items.addComp('Check glow', 120, 120, 1, 1, fps);
+            var L = c.layers.addSolid([0.4, 0.4, 0.4], 'Check Glow', 60, 60, 1, 1);
+            fxGroup(L).addProperty('ADBE Glo2');
+            V = app.project.items.addComp('Check glow view', 120, 120, 1, 1, fps);
+            var VL = V.layers.add(c);
+            try { VL.name = 'Glow Case'; } catch (e0) {}
+            var PV = checkProbe(V);
+            var par = function (mn, i) { return fxParam(fxGroup(L).property(1), [mn, i], 'n'); };
+            var ink = function (x, y, r) { return vtxt(probeInk(PV, 'Glow Case', [x, y], [r, r], 0)); };
+            // all of the grey glows (threshold 0), a wide glow
+            try { par('ADBE Glo2-0002', 2).setValue(0); par('ADBE Glo2-0003', 3).setValue(20); } catch (e1) { out.push('set-up ERR ' + e1); }
+            for (v = 1; v <= 3; v++) {
+                try { par('ADBE Glo2-0005', 5).setValue(v); par('ADBE Glo2-0004', 4).setValue(2); } catch (e2) { out.push(v + ' ERR ' + e2); continue; }
+                var s = v + ': over ' + ink(60, 60, 20) + ' beside ' + ink(60, 20, 6);
+                try { par('ADBE Glo2-0004', 4).setValue(0); } catch (e3) {}
+                out.push(s + ', at 0: over ' + ink(60, 60, 20) + ' edge ' + ink(60, 27, 2));
+            }
+        } catch (e) { out.push('ERR ' + e); }
+        try { if (V) { V.remove(); } } catch (e4) {}
+        try { if (c) { c.remove(); } } catch (e5) {}
+        return 'glow composite (a 40% grey square with Glow, intensity 2 then 0): ' + out.join(' | ');
+    }
 
     // ---------------- the strip: the case at three moments, with the probes ----------------
     function chkLabel(V, s, pos, size, centre) {
@@ -589,7 +698,7 @@
     function chkSetText(L, s) {
         try { var P = L.property('ADBE Text Properties').property('ADBE Text Document'), td = P.value; td.text = s; P.setValue(td); } catch (e) {}
     }
-    function chkStrip(c, tag, shots, bin) {
+    function chkStrip(c, tag, shots, bin, light) {
         var W = c.width, H = c.height, LONG = 440, fw, fh, k;
         if (W >= H) { fw = LONG; fh = Math.max(2, Math.round(LONG * H / W)); } else { fh = LONG; fw = Math.max(2, Math.round(LONG * W / H)); }
         var gap = 10, band = 46, foot = 30, SW = 3 * fw + 4 * gap, SH = band + fh + foot;
@@ -599,7 +708,7 @@
         var sc = fh / H * 100;
         for (k = 0; k < 3; k++) {
             var x = gap + fw / 2 + k * (fw + gap), y = band + fh / 2;
-            var cell = V.layers.addSolid(CHECK_BG, 'Cell ' + (k + 1), fw, fh, 1);
+            var cell = V.layers.addSolid(light ? CHECK_BG_LIGHT : CHECK_BG, 'Cell ' + (k + 1), fw, fh, 1);
             try { tr(cell).property('ADBE Position').setValue([x, y]); } catch (e1) {}
             var L = V.layers.add(c);
             try { L.name = 'Case ' + (k + 1); L.startTime = -chkFrame(shots[k], c.frameRate); } catch (e2) {}
@@ -613,14 +722,29 @@
     // ---------------- one case ----------------
     // the settings a tool runs with: the panel's (its defaults as it sends them), else the tool's own defaults,
     // then the check's own
-    function chkParams(def, given, id, S) {
+    function chkParams(def, given, id, S, f) {
         var o = {}, k, x = CHECK_PARAMS[id] || {};
         if (given && typeof given === 'object') { for (k in given) { if (given.hasOwnProperty(k)) { o[k] = given[k]; } } }
-        else if (def && def.controls) { o = withDefaults(def, {}); }
+        else if (def && def.controls) { o = chkPx(def, withDefaults(def, {}), f || 1); }
         for (k in x) { if (x.hasOwnProperty(k)) { o[k] = x[k]; } }
         x = CHECK_FALLBACK[id] || {};
         for (k in x) { if (x.hasOwnProperty(k) && (o[k] === undefined || o[k] === null || o[k] === '')) { o[k] = x[k]; } }
         if (id === 'lookLibrary' && S.look) { o.file = S.look; }
+        // a built-in sound: its file in the extension's folder (the panel sends the file of the sound you picked)
+        if (CHECK_PARAMS[id] && CHECK_PARAMS[id].rel) { o.file = chkExt() ? chkExt() + '/' + CHECK_PARAMS[id].rel : ''; }
+        return o;
+    }
+    // the tool's sizes in pixels for a comp of this size, as the panel sends them (set for a comp 1080 pixels on
+    // its short side; f = short side / 1080)
+    function chkPx(def, o, f) {
+        var i, c, r, st;
+        if (f === 1) { return o; }
+        for (i = 0; i < def.controls.length; i++) {
+            c = def.controls[i]; r = c[3];
+            if (c[1] !== 'sl' || !r || r.unit !== 'px' || typeof o[c[0]] !== 'number') { continue; }
+            st = r.step || 1;
+            o[c[0]] = Math.round(o[c[0]] * f / st) * st;
+        }
         return o;
     }
     function chkApplyTool(tid, c, sel) {
@@ -714,10 +838,10 @@
         if (id !== 'plain' && !def) { out.status = 'fail'; lines.push(head + ' | NOT A TOOL OF THIS VERSION'); chkAppend(run, lines); return out; }
         if (CHECK_SKIP[id]) { out.status = 'skip'; lines.push(head + ' | skipped: ' + CHECK_SKIP[id]); chkAppend(run, lines); return out; }
         var t0 = new Date().getTime(), W = run.W, H = run.H, fps = run.fps, bin = run.bin ? chkItem(run.bin) : null, i, k;
-        var kind = chkKind(id, p.need, p.sec), shots = CHECK_SHOTS_FOR[id] || CHECK_SHOTS, before = chkItemIds();
-        var c = app.project.items.addComp('Check ' + tag, W, H, 1, CHECK_LEN, fps);
+        var kind = chkKind(id, p.need, p.sec), shots = CHECK_SHOTS_FOR[id] || CHECK_SHOTS_KIND[kind] || CHECK_SHOTS, before = chkItemIds();
+        var c = app.project.items.addComp('Check ' + tag, W, H, 1, CHECK_LEN, fps), cid = c.id;
         try { c.comment = 'saasflow:check'; c.time = 0; if (bin) { c.parentFolder = bin; } } catch (e0) {}
-        var S = chkScene(c, kind, bin), notes = S.notes, warn = [], res = { ok: true }, errs = [];
+        var S = chkScene(c, kind, bin, id), notes = S.notes, warn = [], res = { ok: true }, errs = [], made1 = 'layers ?', detail = [], ink = [], step = 'setting up';
         if (S.viewer) { out.viewer = true; }
         // a menu command acts on the comp in the viewer: this one, or the tool is not run
         var skip = '';
@@ -729,9 +853,11 @@
         }
         var prep = (def && !skip) ? chkPrep(id, c, S) : '';
         if (prep) { notes.push(prep); }
-        var ids0 = chkLayerIds(c), fx0 = S.target ? chkFxNames(S.target) : [], prm = def ? chkParams(def, p.p, id, S) : {};
+        var ids0 = chkLayerIds(c), fx0 = S.target ? chkFxNames(S.target) : [], prm = def ? chkParams(def, p.p, id, S, Math.min(W, H) / 1080) : {};
         if (def && !skip) {
-            var w0 = lastWarn.length, ctx = { comp: c, sel: S.sel };
+            var w0 = lastWarn.length, names = chkNames(S);
+            chkSelKeys(S);
+            var ctx = { comp: c, sel: S.sel };
             exprLog = [];
             try {
                 res = def.apply(ctx, prm);
@@ -739,125 +865,157 @@
             } catch (eA) { res = { ok: false, code: 'error', msg: String(eA) + (eA && eA.line ? ' (line ' + eA.line + ')' : '') }; }
             exprLog = [];
             warn = uniq(lastWarn.slice(w0));
+            // what the tool's work replaced is found again: the comp by its id, the layers by their names
+            if (!chkAlive(c)) { c = chkItem(cid); notes.push('the test comp was replaced by the tool\'s work (found again by its id)'); }
+            if (c) { chkRefind(c, S, names); }
         }
         if (skip) { out.status = 'skip'; }
         else if (!res || !res.ok) { out.status = 'fail'; }
-        // what the tool made
-        var newL = chkLayerNames(c, ids0), fx1 = S.target ? chkFxNames(S.target) : [], addFx = [];
-        for (i = fx0.length; i < fx1.length; i++) { addFx.push(shortFx(fx1[i])); }
-        var made1 = 'layers ' + c.numLayers + (newL.length ? ' (+' + newL.length + ': ' + newL.slice(0, 6).join(', ') + (newL.length > 6 ? ', ..' : '') + ')' : '');
-        var detail = [];
-        if (addFx.length) { detail.push('effects +' + addFx.length + ': ' + addFx.slice(0, 8).join(', ') + (addFx.length > 8 ? ', ..' : '')); }
-        if (kind === 'keys' || kind === 'keysMany' || kind === 'exprText') {
-            for (i = 0; i < S.sel.length && i < 3; i++) { var kk = chkKeysOf(S.sel[i]); if (kk.length) { detail.push('"' + S.sel[i].name + '" ' + kk.join('; ')); } }
+        if (!c) {
+            out.status = 'fail';
+            lines.push(head + ' | ' + kind + ' | FAIL' + (res && !res.ok ? ' ' + res.code : '') + ' | the test comp is gone after the tool ran');
+            if (notes.length) { lines.push('  note: ' + notes.join(' | ')); }
+            chkAppend(run, lines);
+            return out;
         }
-        if (S.sounds.length) {
+        try {
+            step = 'listing what the tool made';
+            var newL = chkLayerNames(c, ids0), fx1 = S.target ? chkFxNames(S.target) : [], addFx = [];
+            for (i = fx0.length; i < fx1.length; i++) { addFx.push(shortFx(fx1[i])); }
+            made1 = 'layers ' + c.numLayers + (newL.length ? ' (+' + newL.length + ': ' + newL.slice(0, 6).join(', ') + (newL.length > 6 ? ', ..' : '') + ')' : '');
+            if (addFx.length) { detail.push('effects +' + addFx.length + ': ' + addFx.slice(0, 8).join(', ') + (addFx.length > 8 ? ', ..' : '')); }
+            if (kind === 'keys' || kind === 'keysMany' || kind === 'keysFast' || kind === 'exprText') {
+                for (i = 0; i < S.sel.length && i < 3; i++) { var kk = chkKeysOf(S.sel[i]); if (kk.length) { detail.push('"' + S.sel[i].name + '" ' + kk.join('; ')); } }
+            }
+            // the sounds of the case and the ones the tool made (a tone, a sound from the library)
+            for (k = 1; k <= c.numLayers; k++) {
+                var D1 = c.layer(k);
+                if (idxOf(ids0, D1.id) < 0 && hasAud(D1) && idxOf(S.sounds, D1) < 0) { S.sounds.push(D1); }
+            }
             for (i = 0; i < S.sounds.length; i++) {
                 var A = S.sounds[i], lv = [];
                 for (k = 0; k < shots.length; k++) { try { lv.push(chkSec(shots[k]) + ' ' + chkR(A.property('ADBE Audio Group').property('ADBE Audio Levels').valueAtTime(shots[k], false)[0])); } catch (eL) {} }
-                var afx = [], ga = chkFxNames(A);
+                var afx = [], ga = chkFxNames(A), mk = 0;
                 for (k = 0; k < ga.length; k++) { afx.push(shortFx(ga[k])); }
-                detail.push('"' + A.name + '" ' + chkR(A.inPoint) + '-' + chkR(A.outPoint) + 's' + (afx.length ? ' fx ' + afx.join(', ') : '') + (lv.length ? ' | dB ' + lv.join(' ') : '') + (A.property('ADBE Marker').numKeys ? ' | markers ' + A.property('ADBE Marker').numKeys : ''));
+                try { mk = A.property('ADBE Marker').numKeys; } catch (eK) { mk = 0; }
+                detail.push('"' + A.name + '" ' + chkR(A.inPoint) + '-' + chkR(A.outPoint) + 's' + (afx.length ? ' fx ' + afx.join(', ') : '') + (lv.length ? ' | dB ' + lv.join(' ') : '') + (mk ? ' | markers ' + mk : ''));
             }
-        }
-        if (S.footage) {
-            var tl = [], tn = trackCount(S.footage);
-            for (k = 1; k <= tn; k++) { try { tl.push('"' + trackerAt(S.footage, k).name + '" ' + pointCount(S.footage, k) + (pointCount(S.footage, k) === 1 ? ' point' : ' points')); } catch (eK) {} }
-            detail.push('trackers on the footage: ' + (tl.length ? tl.join(', ') : 'none'));
-        }
-        // where the layers are (in the case comp)
-        var P0 = checkProbe(c);
-        if (S.box) {
-            var c0 = [S.box.cx, S.box.cy], mv = [], pos = [];
-            for (k = 0; k < shots.length; k++) {
-                var ck = vnum(probeCentre(P0, S.target, shots[k]));
-                mv.push(chkSec(shots[k]) + ' ' + (ck ? chkR(ck[0] - c0[0]) + ',' + chkR(ck[1] - c0[1]) : '?'));
+            if (S.footage) {
+                var tl = [], tn = trackCount(S.footage);
+                for (k = 1; k <= tn; k++) { try { tl.push('"' + trackerAt(S.footage, k).name + '" ' + pointCount(S.footage, k) + (pointCount(S.footage, k) === 1 ? ' point' : ' points')); } catch (eK2) {} }
+                detail.push('trackers on the footage: ' + (tl.length ? tl.join(', ') : 'none'));
             }
-            detail.push('text moves ' + mv.join(' '));
-            for (k = 1; k <= c.numLayers && pos.length < 6; k++) {
-                var D = c.layer(k);
-                if (D === S.target || D.name === 'Check Probe' || isBackdrop(D) || D.nullLayer || audioOnly(D) || idxOf(newL, D.name) < 0) { continue; }
-                var cd = probeCentre(P0, D, shots[1]);
-                if (vnum(cd)) { pos.push('"' + D.name + '" ' + chkR(cd.v[0] - c0[0]) + ',' + chkR(cd.v[1] - c0[1])); }
-                else if (cd.err) { pos.push('"' + D.name + '" ERR ' + cd.err); }
-            }
-            if (pos.length) { detail.push('offsets @' + shots[1] + 's: ' + pos.join('; ')); }
-        }
-        if (S.cards) {
-            var cs = [];
-            for (k = 0; k < S.cards.length; k++) {
-                var cc = vnum(probeCentre(P0, S.cards[k], shots[1]));
-                cs.push(cc ? Math.round(cc[0] / W * 100) + '%,' + Math.round(cc[1] / H * 100) + '%' : '?');
-            }
-            detail.push('cards @' + shots[1] + 's ' + cs.join(' '));
-        }
-        // the picture and the ink
-        var ink = [];
-        if (!CHECK_NOPIC[kind] && !skip) {
-            var SP = chkStrip(c, tag, shots, bin), V = SP.V, PV = SP.PV, whole = [], wn = [];
-            var at = function (j, ctr, rad) { return probeInk(PV, 'Case ' + (j + 1), ctr, rad, 0); };
-            for (k = 0; k < 3; k++) { var wk = at(k, [W / 2, H / 2], [W / 2, H / 2]); whole.push(chkSec(shots[k]) + ' ' + vtxt(wk)); wn.push(vnum(wk)); }
-            if (S.box && (kind === 'text' || kind === 'keys' || kind === 'textSound' || kind === 'trackedText')) {
-                var b = S.box, m = Math.max(Math.min(W, H) * 0.0108, 6), bx = [], bn = [];
-                for (k = 0; k < 3; k++) { var bk = at(k, [b.cx, b.cy], [b.hw, b.hh]); bx.push(chkSec(shots[k]) + ' ' + vtxt(bk)); bn.push(vnum(bk)); }
-                ink.push('ink box ' + bx.join(' ') + ' | whole ' + whole.join(' '));
-                ink.push('  ring L ' + vtxt(at(1, [b.cx - b.hw - m, b.cy], [m / 2, b.hh])) + ' R ' + vtxt(at(1, [b.cx + b.hw + m, b.cy], [m / 2, b.hh])) + ' T ' + vtxt(at(1, [b.cx, b.cy - b.hh - m], [b.hw, m / 2])) +
-                    ' | below ' + vtxt(at(1, [b.cx, b.cy + b.h * 1.05], [b.hw, b.hh])) + ' | far ' + vtxt(at(1, [W / 2, H * 0.12], [W * 0.4, H * 0.08])));
-                if (id === 'plain') { out.base = { box: bn, whole: wn }; }
-                else if (run.base && kind === 'text' && chkSame(bn, run.base.box) && chkSame(wn, run.base.whole)) { notes.push('looks the same as the plain text at all three moments'); }
-                var hid = true;
-                for (k = 0; k < 3; k++) { if (!bn[k] || bn[k][0] > 0.5 || !wn[k] || wn[k][0] > 0.5) { hid = false; } }
-                if (hid) { notes.push('NOTHING SHOWS: the text is gone at all three moments'); }
-                // the looks that follow a layer, taken apart
-                var one = function () { return at(1, [b.cx, b.cy], [b.hw, b.hh]); };
-                if (id === 'liquidGlass') { ink.push('  ' + checkGlassDiag(c, one)); }
-                if (id === 'proGradient') {
-                    ink.push('  box with one effect off: ' + checkFxDiag(S.target, one));
-                    // the radiance (0 by default) turned up: light round the text, not a dark ring
-                    ink.push('  ' + checkWith(S.target, def, { 'Radiance': 60 }, function () {
-                        return 'box ' + vtxt(one()) + ' | ring L ' + vtxt(at(1, [b.cx - b.hw - m, b.cy], [m / 2, b.hh])) +
-                            ' R ' + vtxt(at(1, [b.cx + b.hw + m, b.cy], [m / 2, b.hh])) + ' T ' + vtxt(at(1, [b.cx, b.cy - b.hh - m], [b.hw, m / 2]));
-                    }));
+            // where the layers are (in the case comp)
+            step = 'measuring where the layers are';
+            var P0 = checkProbe(c);
+            if (S.box && S.target) {
+                var c0 = [S.box.cx, S.box.cy], mv = [], pos = [];
+                for (k = 0; k < shots.length; k++) {
+                    var ck = vnum(probeCentre(P0, S.target, shots[k]));
+                    mv.push(chkSec(shots[k]) + ' ' + (ck ? chkR(ck[0] - c0[0]) + ',' + chkR(ck[1] - c0[1]) : '?'));
                 }
-                if (id === 'lightRays') { ink.push('  above the text with one effect off: ' + checkFxDiag(S.target, function () { return at(1, [b.cx, b.cy - b.hh - b.h], [b.hw, b.h]); })); }
-                if (id === 'reflection' || id === 'waterReflect' || id === 'castShadow') {
-                    // just under the edge it is flipped about, where the copy is strongest
-                    ink.push('  copy under the text: ' + checkFlipDiag(c, S.target, function () { return at(1, [b.cx, b.cy + b.hh + b.h * 0.3], [b.hw, b.h * 0.3]); }, shots[1]));
+                detail.push('text moves ' + mv.join(' '));
+                for (k = 1; k <= c.numLayers && pos.length < 6; k++) {
+                    var D = c.layer(k);
+                    if (D === S.target || D.name === 'Check Probe' || isBackdrop(D) || D.nullLayer || audioOnly(D) || idxOf(newL, D.name) < 0) { continue; }
+                    var cd = probeCentre(P0, D, shots[1]);
+                    if (vnum(cd)) { pos.push('"' + D.name + '" ' + chkR(cd.v[0] - c0[0]) + ',' + chkR(cd.v[1] - c0[1])); }
+                    else if (cd.err) { pos.push('"' + D.name + '" ERR ' + cd.err); }
                 }
-                if (id === 'castShadow') {
-                    // which way it leans: past the text's left and right ends, in the shadow's band
-                    var bw = b.h * 0.25, by = b.cy + b.hh + b.h * 0.3, bh = b.h * 0.3;
-                    ink.push('  shadow past the ends: L ' + vtxt(at(1, [b.cx - b.hw - bw, by], [bw, bh])) + ' R ' + vtxt(at(1, [b.cx + b.hw + bw, by], [bw, bh])));
+                if (pos.length) { detail.push('offsets @' + shots[1] + 's: ' + pos.join('; ')); }
+            }
+            if (S.cards) {
+                var cs = [];
+                for (k = 0; k < S.cards.length; k++) {
+                    var cc = vnum(probeCentre(P0, S.cards[k], shots[1]));
+                    cs.push(cc ? Math.round(cc[0] / W * 100) + '%,' + Math.round(cc[1] / H * 100) + '%' : '?');
+                }
+                detail.push('cards @' + shots[1] + 's ' + cs.join(' '));
+            }
+            // the picture and the ink
+            if (!CHECK_NOPIC[kind] && !skip) {
+                step = 'drawing the picture';
+                var SP = chkStrip(c, tag, shots, bin, CHECK_LIGHT[id]), V = SP.V, PV = SP.PV, whole = [], wn = [];
+                var at = function (j, ctr, rad) { return probeInk(PV, 'Case ' + (j + 1), ctr, rad, 0); };
+                step = 'measuring the picture';
+                for (k = 0; k < 3; k++) { var wk = at(k, [W / 2, H / 2], [W / 2, H / 2]); whole.push(chkSec(shots[k]) + ' ' + vtxt(wk)); wn.push(vnum(wk)); }
+                if (S.box && CHECK_BOX[kind]) {
+                    var b = S.box, m = Math.max(Math.min(W, H) * 0.0108, 6), bx = [], bn = [];
+                    for (k = 0; k < 3; k++) { var bk = at(k, [b.cx, b.cy], [b.hw, b.hh]); bx.push(chkSec(shots[k]) + ' ' + vtxt(bk)); bn.push(vnum(bk)); }
+                    ink.push('ink box ' + bx.join(' ') + ' | whole ' + whole.join(' '));
+                    ink.push('  ring L ' + vtxt(at(1, [b.cx - b.hw - m, b.cy], [m / 2, b.hh])) + ' R ' + vtxt(at(1, [b.cx + b.hw + m, b.cy], [m / 2, b.hh])) + ' T ' + vtxt(at(1, [b.cx, b.cy - b.hh - m], [b.hw, m / 2])) +
+                        ' | below ' + vtxt(at(1, [b.cx, b.cy + b.h * 1.05], [b.hw, b.hh])) + ' | far ' + vtxt(at(1, [W / 2, H * 0.12], [W * 0.4, H * 0.08])));
+                    if (id === 'plain') { out.base = { box: bn, whole: wn }; }
+                    else if (run.base && kind === 'text' && !CHECK_TXT_FOR[id] && !CHECK_FILL_FOR[id] && chkSame(bn, run.base.box) && chkSame(wn, run.base.whole)) { notes.push('looks the same as the plain text at all three moments'); }
+                    var hid = true;
+                    for (k = 0; k < 3; k++) { if (!bn[k] || bn[k][0] > 0.5 || !wn[k] || wn[k][0] > 0.5) { hid = false; } }
+                    if (hid) { notes.push('NOTHING SHOWS: the text is gone at all three moments'); }
+                    // the looks that follow a layer, taken apart
+                    var one = function () { return at(1, [b.cx, b.cy], [b.hw, b.hh]); };
+                    if (id === 'liquidGlass') { ink.push('  ' + checkGlassDiag(c, one)); }
+                    if (id === 'proGradient') {
+                        ink.push('  box with one effect off: ' + checkFxDiag(S.target, one));
+                        // the radiance (0 by default) turned up: light round the text, not a dark ring
+                        ink.push('  ' + checkWith(S.target, def, { 'Radiance': 60 }, function () {
+                            return 'box ' + vtxt(one()) + ' | ring L ' + vtxt(at(1, [b.cx - b.hw - m, b.cy], [m / 2, b.hh])) +
+                                ' R ' + vtxt(at(1, [b.cx + b.hw + m, b.cy], [m / 2, b.hh])) + ' T ' + vtxt(at(1, [b.cx, b.cy - b.hh - m], [b.hw, m / 2]));
+                        }));
+                    }
+                    if (id === 'lightRays') { ink.push('  above the text with one effect off: ' + checkFxDiag(S.target, function () { return at(1, [b.cx, b.cy - b.hh - b.h], [b.hw, b.h]); })); }
+                    if (id === 'reflection' || id === 'waterReflect' || id === 'castShadow') {
+                        // just under the edge it is flipped about, where the copy is strongest
+                        ink.push('  copy under the text: ' + checkFlipDiag(c, S.target, function () { return at(1, [b.cx, b.cy + b.hh + b.h * 0.3], [b.hw, b.h * 0.3]); }, shots[1]));
+                    }
+                    if (id === 'castShadow') {
+                        // which way it leans: past the text's left and right ends, in the shadow's band
+                        var bw = b.h * 0.25, by = b.cy + b.hh + b.h * 0.3, bh = b.h * 0.3;
+                        ink.push('  shadow past the ends: L ' + vtxt(at(1, [b.cx - b.hw - bw, by], [bw, bh])) + ' R ' + vtxt(at(1, [b.cx + b.hw + bw, by], [bw, bh])));
+                    }
+                } else {
+                    // on a stage the whole frame is opaque: where the text sits shows a shake or a camera move
+                    if (S.box && CHECK_STAGE[kind]) {
+                        var sb = [];
+                        for (k = 0; k < 3; k++) { sb.push(chkSec(shots[k]) + ' ' + vtxt(at(k, [S.box.cx, S.box.cy], [S.box.hw, S.box.hh]))); }
+                        ink.push('ink where the text was ' + sb.join(' '));
+                    }
+                    // the frame in nine parts at the middle moment
+                    var gr = [], gn = [], r3, c3;
+                    for (r3 = 0; r3 < 3; r3++) {
+                        var row = [];
+                        for (c3 = 0; c3 < 3; c3++) { var g3 = at(1, [W * (c3 + 0.5) / 3, H * (r3 + 0.5) / 3], [W / 6, H / 6]); row.push(vtxt(g3)); gn.push(vnum(g3)); }
+                        gr.push(row.join(' '));
+                    }
+                    ink.push('ink whole ' + whole.join(' ') + ' | nine parts @' + shots[1] + 's: ' + gr.join(' / '));
+                    // nothing at all: no cover and no colour anywhere (sampleImage gives the colour unmultiplied, so
+                    // a small thing in a big frame reads as alpha 0.0 but with its colour, as 2.1.0's loader did)
+                    var blank = true, all9 = wn.concat(gn);
+                    for (k = 0; k < all9.length; k++) { if (!all9[k] || all9[k][0] >= 0.05 || all9[k][1] >= 0.5) { blank = false; } }
+                    if (blank && kind === 'empty') { notes.push('NOTHING SHOWS: the frame is empty at all three moments'); }
+                }
+                // the expressions, once After Effects has drawn the case (a text selector is worked out as it draws)
+                step = 'reading the expressions';
+                errs = checkExprs(c, CHECK_TIMES);
+                if (errs.length) { out.status = 'fail'; }
+                if (out.status === 'ok' && (warn.length || /NOTHING SHOWS|FAILED/.test(notes.join(' ')))) { out.status = 'warn'; }
+                chkSetText(SP.title, tag + '   ' + nm + '   ' + out.status.toUpperCase() + (res && !res.ok ? ' ' + res.code : ''));
+                step = 'saving the picture';
+                if (run.dir && V.saveFrameToPng) {
+                    var f = new File(run.dir + '/tools/' + tag + '.png');
+                    try { V.saveFrameToPng(0, f); } catch (eS) { notes.push('picture: ' + eS); }
+                    if (chkWaitFile(f, 1500)) { out.strip = f.fsName; } else { out.strip = f.fsName; notes.push('picture not written yet'); }
                 }
             } else {
-                // the frame in nine parts at the middle moment
-                var gr = [], r3, c3;
-                for (r3 = 0; r3 < 3; r3++) {
-                    var row = [];
-                    for (c3 = 0; c3 < 3; c3++) { row.push(vtxt(at(1, [W * (c3 + 0.5) / 3, H * (r3 + 0.5) / 3], [W / 6, H / 6]))); }
-                    gr.push(row.join(' '));
-                }
-                ink.push('ink whole ' + whole.join(' ') + ' | nine parts @' + shots[1] + 's: ' + gr.join(' / '));
-                var blank = true;
-                for (k = 0; k < 3; k++) { if (!wn[k] || wn[k][0] > 0.05) { blank = false; } }
-                if (blank && kind === 'empty') { notes.push('NOTHING SHOWS: the frame is empty at all three moments'); }
+                step = 'reading the expressions';
+                errs = checkExprs(c, CHECK_TIMES);
+                if (errs.length) { out.status = 'fail'; }
+                if (out.status === 'ok' && (warn.length || /FAILED/.test(notes.join(' ')))) { out.status = 'warn'; }
             }
-            // the expressions, once After Effects has drawn the case (a text selector is worked out as it draws)
-            errs = checkExprs(c, CHECK_TIMES);
-            if (errs.length) { out.status = 'fail'; }
-            if (out.status === 'ok' && (warn.length || /NOTHING SHOWS|FAILED/.test(notes.join(' ')))) { out.status = 'warn'; }
-            chkSetText(SP.title, tag + '   ' + nm + '   ' + out.status.toUpperCase() + (res && !res.ok ? ' ' + res.code : ''));
-            if (run.dir && V.saveFrameToPng) {
-                var f = new File(run.dir + '/tools/' + tag + '.png');
-                try { V.saveFrameToPng(0, f); } catch (eS) { notes.push('picture: ' + eS); }
-                if (chkWaitFile(f, 1500)) { out.strip = f.fsName; } else { out.strip = f.fsName; notes.push('picture not written yet'); }
-            }
-        } else {
-            errs = checkExprs(c, CHECK_TIMES);
-            if (errs.length) { out.status = 'fail'; }
-            if (out.status === 'ok' && (warn.length || /FAILED/.test(notes.join(' ')))) { out.status = 'warn'; }
+        } catch (eM) {
+            // the case's line is written all the same, with what the check got to
+            out.status = 'fail';
+            notes.push('CHECK ERROR while ' + step + ': ' + eM + (eM && eM.line ? ' (line ' + eM.line + ')' : ''));
         }
-        notes = notes.concat(chkPost(id, c, S, res));
+        try { notes = notes.concat(chkPost(id, c, S, res)); } catch (eP) { notes.push('clean-up: ' + eP); }
         try { chkTidy(before, bin); } catch (eT) {}
         var ms = new Date().getTime() - t0;
         lines.push(head + ' | ' + kind + ' | ' + out.status.toUpperCase() +
@@ -867,7 +1025,7 @@
         for (i = 0; i < ink.length; i++) { lines.push(/^  /.test(ink[i]) ? ink[i] : '  ' + ink[i]); }
         if (notes.length) { lines.push('  note: ' + notes.join(' | ')); }
         if (errs.length) { lines.push('  EXPRESSION ERRORS:\n    ' + errs.join('\n    ')); }
-        if (!run.keep) { chkDrop(before); }
+        if (!run.keep) { try { chkDrop(before); } catch (eD) {} }
         chkAppend(run, lines);
         out.ms = ms;
         return out;
@@ -876,18 +1034,20 @@
     // ---------------- the run ----------------
     function chkStart(p) {
         var src = activeComp(), W = 1080, H = 1920, fps = 30, note = '';
+        if (p.ext) { extSet(p.ext); }
         if (src) { W = src.width; H = src.height; fps = src.frameRate; } else { note = ' (no comp open: a 1080x1920 test size)'; }
         if (p.size === 'half') { W = Math.max(2, Math.round(W / 4) * 2); H = Math.max(2, Math.round(H / 4) * 2); }
         var stamp = chkStamp(), root = checkDir(), D = null;
         if (root) { D = ensureDir(new Folder(root.fsName + '/' + stamp)); }
         if (D) { ensureDir(new Folder(D.fsName + '/tools')); ensureDir(new Folder(D.fsName + '/sheets')); }
         var top = projBin('SaaSFlow Check'), bin = top ? chkSubBin(top, 'Run ' + stamp) : null;
-        var run = { v: 1, stamp: stamp, dir: D ? D.fsName : '', bin: bin ? bin.id : 0, W: W, H: H, fps: fps, keep: p.keep !== false, src: src ? src.id : 0, srcSig: src ? chkSig(src) : '' };
+        var run = { v: 1, stamp: stamp, dir: D ? D.fsName : '', bin: bin ? bin.id : 0, W: W, H: H, fps: fps, keep: p.keep !== false, src: src ? src.id : 0, srcSig: src ? chkSig(src) : '', ext: chkExt() };
         var lines = [
-            'SaaSFlow ' + VERSION + ' self check 9 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
-            'scope: ' + String(p.scope || 'core') + ', ' + Math.round(num(p.count, 0)) + ' tools | started ' + stamp,
+            'SaaSFlow ' + VERSION + ' self check 10 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
+            'scope: ' + String(p.scope || 'core') + ', ' + Math.round(num(p.count, 0)) + ' tools | started ' + stamp + ' | built-in sounds: ' + (chkExt() ? 'found' : 'NOT FOUND (the extension folder is unknown)'),
             'ink = alpha%/brightness% of the rendered case (.3 1 3 = seconds): box = where the text sits, below = under it, ring = just outside it, far = top of the frame, whole = the whole frame',
-            checkUnits(fps)
+            checkUnits(fps),
+            checkGlowDiag(fps)
         ];
         chkAppend(run, lines);
         return { ok: true, run: run, lines: lines };
@@ -973,7 +1133,7 @@
         var r = p.run;
         if (!r || !r.W || !r.H || !r.fps) { return null; }
         return { v: 1, stamp: String(r.stamp || ''), dir: String(r.dir || ''), bin: Math.round(num(r.bin, 0)), W: Math.round(num(r.W, 1080)), H: Math.round(num(r.H, 1920)),
-            fps: num(r.fps, 30), keep: r.keep !== false, src: Math.round(num(r.src, 0)), srcSig: String(r.srcSig || ''), base: r.base || null };
+            fps: num(r.fps, 30), keep: r.keep !== false, src: Math.round(num(r.src, 0)), srcSig: String(r.srcSig || ''), base: r.base || null, ext: String(r.ext || '') };
     }
     // SaaSFlow.check(op): start | case | sheet | finish | clean | reveal
     function checkOp(p) {
@@ -987,6 +1147,8 @@
             return { ok: true };
         }
         if (!run) { return fail('noRun'); }
+        // the extension's folder for the built-in sounds, should the host have been loaded again since the start
+        if (run.ext && !EXT_ROOT) { extSet(run.ext); }
         if (op === 'case') { return chkCase(run, p); }
         if (op === 'sheet') { return chkSheet(run, p); }
         if (op === 'finish') { return chkFinish(run, p); }

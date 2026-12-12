@@ -393,6 +393,8 @@
 
     return {
         version: function () { return js({ ok: true, v: VERSION }); },
+        // the panel tells the host where the extension is (for the built-in sounds and the self check)
+        ext: function (s) { return js({ ok: true, ext: extSet(s) }); },
         state: apiState,
         apply: apiApply,
         update: apiUpdate,

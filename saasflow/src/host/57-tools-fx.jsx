@@ -169,8 +169,9 @@
         wire(bl, [[['ADBE Channel Blur-0001', 1], 'Math.max(' + K('Color Bleed') + ', 0) * ' + amt + ';'],
             [['ADBE Channel Blur-0003', 3], 'Math.max(' + K('Color Bleed') + ', 0) * 0.7 * ' + amt + ';'], [['ADBE Channel Blur-0005', 5], 1], [['ADBE Channel Blur-0006', 6], 2]]);
         var gw = rigFx(A, d, 'ADBE Glo2', 'Glow FX');
-        // On Top (GLOW_ON_TOP): Behind, the glow lay under the picture the adjustment layer covers
-        wire(gw, [[['ADBE Glo2-0003', 3], 24], [['ADBE Glo2-0004', 4], 'Math.max(' + K('Phosphor Glow') + ', 0) / 100 * ' + amt + ';'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
+        // over the picture while it glows (glowOver): On Top it stayed behind the opaque frame
+        wire(gw, [[['ADBE Glo2-0003', 3], 24], [['ADBE Glo2-0004', 4], 'Math.max(' + K('Phosphor Glow') + ', 0) / 100 * ' + amt + ';'],
+            [['ADBE Glo2-0005', 5], glowOver('Math.max(' + K('Phosphor Glow') + ', 0) / 100 * ' + amt)]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '55');
         var fk = rigFx(A, d, 'ADBE Brightness & Contrast 2', 'Flicker FX');
         wire(fk, [[['ADBE Brightness & Contrast 2-0001', 1], [X_HASH, 'var sfF = clamp(' + K('Flicker') + ', 0, 100) / 100, sfS = Math.floor((time - inPoint) * 24);',

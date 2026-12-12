@@ -1708,6 +1708,31 @@ test('every tool: no glow left Behind at intensity 0 (a black halo in After Effe
   check(!bad.length, () => bad.slice(0, 12).join('\n  '));
 });
 
+// 2.1.0's check in After Effects: Bloom (Composite Original 1, the layer over its glow) on its adjustment layer
+// over the opaque stage changed not a pixel. A glow over the whole frame is over the picture (2) while it glows.
+test('frame-wide glows: over the picture while they glow', () => {
+  for (const id of ['bloom', 'crt', 'flashTrans', 'shakeFlash']) {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, defs = call('defs');
+    c.select([]);
+    const r = call('apply', id, asciiJSON(defaultsOf(defs[id])));
+    if (!check(r && r.ok, () => id + ' applied: ' + JSON.stringify(r))) { continue; }
+    const glows = [];
+    for (const L of c._layers) {
+      const g = !L._removed && L.property('ADBE Effect Parade');
+      for (let i = 1; g && i <= g.numProperties; i++) { if (g.property(i).matchName === 'ADBE Glo2') { glows.push(g.property(i)); } }
+    }
+    let over = 0, lit = 0;
+    for (const e of glows) {
+      for (let t = 0; t <= 4; t += 0.05) {
+        const it = e.property('ADBE Glo2-0004')._post(t), cm = Math.round(e.property('ADBE Glo2-0005')._post(t));
+        if (it > 0.01) { lit++; if (cm === 2) { over++; } }
+      }
+    }
+    check(glows.length && lit && over === lit, () => id + ': ' + glows.length + ' glows, lit at ' + lit + ' moments, over the picture at ' + over);
+  }
+});
+
 // ---------------------------------------------------------------- carousel v2
 function carouselScene(params) {
   const { ae, call } = boot();
@@ -1921,14 +1946,44 @@ function panelTools() {
   return win.SF.tools;
 }
 // the extension's own sounds, where the host looks for them
-const CHECK_SOUNDS = [['heartbeat', 2], ['riser', 2.5], ['pop', 0.4], ['chime', 1.2]];
-function checkBoot() {
+const CHECK_SOUNDS = [['typing', 1.68], ['riser-dark', 4.72], ['riser', 3.36], ['impact', 2.02], ['pop', 0.28], ['chime', 1.18]];
+// the extension's folder with its sounds; fileName '' is the host loaded through ScriptPath, not knowing its file
+function extFiles(ae) {
+  ['/ext', '/ext/jsx', '/ext/sounds'].forEach((d) => ae.fsys.dirs.add(d));
+  for (const [n, d] of CHECK_SOUNDS) { ae.fsys.files.set('/ext/sounds/' + n + '.wav', { size: 100, duration: d }); }
+}
+function checkBoot(fileName) {
   return boot({ pre: (ae) => {
-    ae.globals.$.fileName = '/ext/jsx/host.jsx';
-    for (const [n, d] of CHECK_SOUNDS) { ae.fsys.files.set('/ext/sounds/' + n + '.wav', { size: 100, duration: d }); }
+    ae.globals.$.fileName = fileName === undefined ? '/ext/jsx/host.jsx' : fileName;
+    extFiles(ae);
   } });
 }
 const inBin = (ae, F) => ae.globals.app.project.items.filter((it) => it.parentFolder === F);
+
+// 2.1.0 on Windows: loaded through the manifest's ScriptPath, the host did not know its own file, so the
+// built-in sounds were not found (19 audio cases failed). The panel tells it the extension's folder.
+test('extension folder: told by the panel when the host does not know its own file', () => {
+  const { ae, call } = checkBoot('');
+  const P = ae.globals.app.project;
+  const c = ae.newComp('Comp', 1080, 1920, 10, 30);
+  P.items.push(c); P.activeItem = c;
+  const chk = (o) => call('check', asciiJSON(o));
+  const st0 = chk({ op: 'start', scope: 'x', count: 1, size: 'comp', keep: false });
+  check(/built-in sounds: NOT FOUND/.test(st0.lines[1]), () => 'no folder at first: ' + st0.lines[1]);
+  const r0 = chk({ op: 'case', run: st0.run, id: 'soundLibrary', n: 1, need: 'comp', sec: 'audio.library', name: 'Sound Library' });
+  check(r0.status === 'fail' && /FAIL (fileMissing|noSound)/.test(r0.lines[0]), () => 'no sound without the folder: ' + r0.lines[0]);
+  // a folder without the sounds is not taken; the extension's folder is
+  check(call('ext', '/docs').ext === '' && call('ext', '/ext').ext === '/ext', 'only a folder with the sounds');
+  const st = chk({ op: 'start', scope: 'x', count: 1, size: 'comp', keep: false });
+  check(/built-in sounds: found/.test(st.lines[1]) && st.run.ext === '/ext', () => 'found: ' + st.lines[1]);
+  const r = chk({ op: 'case', run: st.run, id: 'soundLibrary', n: 1, need: 'comp', sec: 'audio.library', name: 'Sound Library' });
+  check(r.status === 'ok' && /\| out \| OK/.test(r.lines[0]) && /"pop[^"]*" 0-0\.3s/.test(r.lines.join('\n')), () => 'the library sound placed\n' + r.lines.join('\n'));
+  // the start can tell it too (the panel sends the folder with it)
+  const b = checkBoot('');
+  b.ae.globals.app.project.items.push(c);
+  const st2 = b.call('check', asciiJSON({ op: 'start', scope: 'x', count: 1, size: 'comp', keep: false, ext: '/ext' }));
+  check(/built-in sounds: found/.test(st2.lines[1]), () => 'told by the start: ' + st2.lines[1]);
+});
 
 test('self check: the quick check (a script run), test comps the size of the active one, a report', () => {
   const { ae, call } = checkBoot();
@@ -1939,7 +1994,8 @@ test('self check: the quick check (a script run), test comps the size of the act
   const r = call('apply', 'selfCheck', '{"keep": false}');
   check(r.ok && typeof r.report === 'string', () => 'ran ' + JSON.stringify(r).slice(0, 300));
   const rep = r.report || '';
-  check(/self check 9 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 9, at the size and rate of the active comp');
+  check(/self check 10 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 10, at the size and rate of the active comp');
+  check(/built-in sounds: found/.test(rep) && /glow composite \(a 40% grey square[^\n]*1: over [^\n]*\| 2: over [^\n]*\| 3: over /.test(rep), () => 'sounds found, glow composite measured\n' + (rep.match(/^glow composite.*$/m) || [''])[0]);
   ['plain', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder'].forEach((id, i) => {
     check(new RegExp('^\\[' + String(i).padStart(3, '0') + ' ' + id + '\\] [^\\n]*\\| OK \\|', 'm').test(rep), () => id + ' ran in the check\n' + (rep.match(new RegExp('^\\[\\d+ ' + id + '\\].*', 'm')) || [''])[0]);
   });
@@ -2020,6 +2076,9 @@ test('self check: every tool of the panel, one by one, each with its scene, pict
   const user = ae.newComp('My Comp', 2160, 3840, 10, 100);
   P.items.push(user); P.activeItem = user;
   user.layers.addText('mine');
+  // as in After Effects (2.1.0 on Windows): a new layer deselects the others and their keys; Master Controls
+  // and Export to Premiere leave objects invalid
+  ae.prefs.aeSelect = true; ae.prefs.aeInvalidate = true;
   const n0 = P.items.length;
   const tools = TL.list.filter((id) => id !== 'selfCheck');
   check(tools.length >= 195, () => 'the panel lists ' + tools.length + ' tools');
@@ -2044,7 +2103,7 @@ test('self check: every tool of the panel, one by one, each with its scene, pict
     if (!r.lines) { return; }
     check(new RegExp('^\\[' + String(r.n).padStart(3, '0') + ' ' + r.id + '\\] ').test(r.lines[0]), () => 'report line of ' + r.id + ': ' + r.lines[0]);
     const kind = (r.lines[0].split(' | ')[2] || '').trim();
-    if (!/^sounds?$|^soundPair$/.test(kind)) { check(r.file && /\/tools\/\d{3} \w+\.png$/.test(r.file), () => 'a picture of ' + r.id + ' (' + kind + '): ' + r.file); }
+    if (!/^sounds?$|^soundPair$|^out$/.test(kind)) { check(r.file && /\/tools\/\d{3} \w+\.png$/.test(r.file), () => 'a picture of ' + r.id + ' (' + kind + '): ' + r.file); }
   });
   const strips = ae.log.frames.filter((f) => /\/tools\/\d{3} \w+\.png$/.test(f.path));
   check(strips.length === res.filter((r) => r.file).length && strips.every((f) => /^Check \d{3} \w+ view$/.test(f.comp)), () => 'strips saved ' + strips.length + ' of ' + res.filter((r) => r.file).length);
@@ -2055,6 +2114,15 @@ test('self check: every tool of the panel, one by one, each with its scene, pict
   check(/trackers on the footage: "Check Track" 4 points/.test(line('lockOn')), () => 'tracked footage\n' + line('lockOn'));
   check(/set up: Beat Markers on the sound/.test(line('beatPulse')), () => 'beats before the pulse\n' + line('beatPulse'));
   check(/\| picture \| OK/.test(line('colorPop')), () => 'colour looks on a picture\n' + line('colorPop'));
+  // keys selected on all three layers (2.1.0: on the last one made only)
+  check(/"Key B" Position 0\.(?!5 2 3\.5)/.test(line('staggerKeys')) && /"Key C" Position 0\.(?!5 2 3\.5)/.test(line('staggerKeys')), () => 'Stagger Keys moved the keys of B and C\n' + line('staggerKeys'));
+  // a tool that replaces the comp or the text (Master Controls, Export to Premiere): measured all the same
+  check(['masterControls', 'mogrtExport'].every((id) => /\| OK \|/.test(line(id)) && /text moves/.test(line(id))), () => 'invalid objects found again\n' + line('masterControls') + '\n' + line('mogrtExport'));
+  // the built-in sounds: the library's and the designer's placed, the tone made, the audio effects on a sound
+  check(['soundLibrary', 'soundDesigner', 'toneGen'].every((id) => /\| out \| OK/.test(line(id)) && /\n  "[^"]+" [\d.]+-[\d.]+s/.test(line(id))), () => 'sounds made\n' + ['soundLibrary', 'soundDesigner', 'toneGen'].map(line).join('\n'));
+  check(['audioReverb', 'audioEcho', 'audioCrossfade', 'autoDuck'].every((id) => /\| OK \|/.test(line(id)) && !/no test sound/.test(line(id))), () => 'audio scenes\n' + ['audioReverb', 'autoDuck'].map(line).join('\n'));
+  // the scenes made for a tool: diacritics, digits, a coloured text, glass over a backdrop, a fast move
+  check(/\| glassText \| OK/.test(line('liquidGlass')) && /\| glassText \| OK/.test(line('glass')) && /\| keysFast \| OK/.test(line('motionStreak')), () => 'scenes\n' + line('glass') + '\n' + line('motionStreak'));
   // the menu commands ran on the test comp, in the viewer
   check(viewer && ['motionTrack', 'cameraTrack', 'stabilize', 'audioReact', 'beatPulse', 'beatMarkers', 'audioVisualizer', 'autoDuck'].every((id) => res.find((r) => r.id === id).status === 'ok'), 'menu-command tools ran on their test comp');
   // nothing left behind outside the check: exports deleted, the render queue as it was, analyses removed
@@ -2079,7 +2147,7 @@ test('self check: every tool of the panel, one by one, each with its scene, pict
   check(P.activeItem === user, () => 'your comp back in the viewer: ' + (P.activeItem && P.activeItem.name));
   const txt = ae.fsys.files.get(run.dir + '/report.txt');
   const text = txt ? txt.text : '';
-  check(/self check 9/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
+  check(/self check 10/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
   // all of it in one bin, gone again with Remove Test Comps
   const top = P.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
   const outside = P.items.filter((it) => it !== user && it !== top && !(function up(x) { return x && (x === top || up(x.parentFolder)); })(it.parentFolder));

@@ -166,7 +166,8 @@
         // the flash colour over the frame (see tintFx: a Fill at the flash amount blanked the frame between flashes)
         tintFx(A, d, 'Flash FX', K('Flash Color'), 'sfFl * 100', flash);
         var g = rigFx(A, d, 'ADBE Glo2', 'Flash Glow FX');
-        wire(g, [[['ADBE Glo2-0003', 3], 90], [['ADBE Glo2-0005', 5], 1],
+        // over the picture while it flashes (glowOver): On Top the glow stayed behind the opaque frame
+        wire(g, [[['ADBE Glo2-0003', 3], 90], [['ADBE Glo2-0005', 5], flash + '\n' + glowOver(K('Glow') + ' / 100 * sfFl * 2')],
             [['ADBE Glo2-0004', 4], flash + '\n' + K('Glow') + ' / 100 * sfFl * 2;']]);
         wirePct(g, ['ADBE Glo2-0002', 2], '45');
     });

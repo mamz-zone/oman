@@ -37,12 +37,17 @@
         try { if (ch) { ch.setValue(4); } } catch (e1) {}
         return e;
     }
-    // Glow's Composite Original for a glow that adds light: On Top. Behind, After Effects' default, keeps the
-    // glow's blurred alpha whatever its intensity, so a glow at 0 drew a black halo round the layer (self check
-    // 7: Pro Gradient's radiance at 0, a dark ring round the text). And on an adjustment layer over opaque
-    // footage a glow Behind lies hidden under the picture. On Top, a glow of 0 adds nothing (the outline's
-    // glow at 0 in self checks 2 to 6).
-    var GLOW_ON_TOP = 1;
+    // Glow's Composite Original. 1 ('On Top': the layer itself over its glow): a glow of 0 adds nothing (self
+    // checks 2 to 8: Behind at its default 0, Pro Gradient's radiance drew a black halo round the text), but
+    // the glow stays behind the layer's opaque pixels, so a glow on an adjustment layer over the whole frame
+    // does not show (2.1.0's check: Bloom over the stage, not a pixel changed). 2 ('Behind', After Effects'
+    // default: the layer behind its glow): the light shows over the picture. A layer with transparency round it
+    // (a text, a shape) glows round its edges with 1; a frame-wide adjustment layer needs 2 while it glows
+    // (glowOver). The check measures all three on an opaque square (checkGlowDiag).
+    var GLOW_ON_TOP = 1, GLOW_OVER = 2;
+    // the Composite Original of a glow over a full frame: over the picture while it glows (amount, an expression,
+    // above nothing), inert at 0
+    function glowOver(amount) { return '(' + amount + ') > 0.0001 ? ' + GLOW_OVER + ' : ' + GLOW_ON_TOP + ';'; }
     // [[keys, value], ...] on effect e: a string is written as an expression, anything else as a value
     function wire(e, pairs) {
         if (!e) { return; }
