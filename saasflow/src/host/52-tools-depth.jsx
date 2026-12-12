@@ -12,27 +12,15 @@
         var axis = ['var sfR = parent.sourceRectAtTime(time, false), sfSd = clamp(Math.round(' + cfg.side + '), 1, 4);',
             'var sfAx = sfSd == 1 ? sfR.top + sfR.height : (sfSd == 2 ? sfR.top : (sfSd == 3 ? sfR.left : sfR.left + sfR.width));',
             'var sfV = sfSd <= 2, sfFw = (sfSd == 1 || sfSd == 4) ? 1 : -1;'].join('\n');
-        // On text and shape layers the copy keeps its plain transform and a Transform effect flips it: After
-        // Effects 2027 drew nothing at all of a text copy with a negative layer scale and effects on it (self
-        // check 2.0.4: visible with its effects off, gone with them on).
+        // On text and shape layers the copy keeps its plain transform and a Transform effect, the last of its
+        // effects, flips it (see flipLast). After Effects 2027 drew nothing of a text copy flipped by a negative
+        // layer scale with effects on it (self check 2.0.4), nor of one moved out of the text's own box by a
+        // first Transform effect with Fill and Blur after it (2.0.5): those effects worked only inside that box.
         var vec = isVectorLayer(D), t = tr(D);
-        if (vec) {
-            var fl = rigFx(D, def, 'ADBE Geometry2', 'Flip FX');
-            var fp = fxSpace(D) + axis + '\nvar sfMid = sfV ? sfR.left + sfR.width / 2 : sfR.top + sfR.height / 2;\n';
-            var kk = axis + '\nvar k = Math.max(' + cfg.stretch + ', 0.1);\n';
-            wire(fl, [[['ADBE Geometry2-0001', 1], fp + 'sfFx(sfV ? [sfMid, sfAx] : [sfAx, sfMid]);'],
-                [['ADBE Geometry2-0002', 2], fp + 'var g = ' + cfg.gap + ';\nsfFx(sfV ? [sfMid, sfAx + sfFw * g] : [sfAx + sfFw * g, sfMid]);'],
-                [['ADBE Geometry2-0011', 3], 0],
-                [['ADBE Geometry2-0003', 4], kk + 'sfV ? -k : 100;'], [['ADBE Geometry2-0004', 5], kk + 'sfV ? 100 : -k;'],
-                [['ADBE Geometry2-0005', 6], cfg.skew ? 'clamp(' + cfg.skew + ', -85, 85);' : 0],
-                [['ADBE Geometry2-0006', 7], axis + '\nsfV ? 0 : 90;'],
-                // a mirror across the layer's own edge on a turned layer: the flip, then a turn by twice its angle
-                [['ADBE Geometry2-0007', 8], fxSpace(D) + 'var sfA0 = sfFx([0, 0]), sfA1 = sfFx([100, 0]);\nMath.atan2(sfA1[1] - sfA0[1], sfA1[0] - sfA0[0]) * 360 / Math.PI;']]);
-        }
         if (!vec) {
-        setExpr(t.property('ADBE Anchor Point'), axis + '\nvar a = sfV ? [0, sfAx] : [sfAx, 0];\nvalue.length > 2 ? [a[0], a[1], 0] : a;');
-        setExpr(t.property('ADBE Position'), axis + '\nvar g = ' + cfg.gap + ';\nvar p = sfV ? [0, sfAx + sfFw * g] : [sfAx + sfFw * g, 0];\nvalue.length > 2 ? [p[0], p[1], 0] : p;');
-        setExpr(t.property('ADBE Scale'), axis + '\nvar k = -Math.max(' + cfg.stretch + ', 0.1);\nvar s = sfV ? [100, k] : [k, 100];\nvalue.length > 2 ? [s[0], s[1], 100] : s;');
+            setExpr(t.property('ADBE Anchor Point'), axis + '\nvar a = sfV ? [0, sfAx] : [sfAx, 0];\nvalue.length > 2 ? [a[0], a[1], 0] : a;');
+            setExpr(t.property('ADBE Position'), axis + '\nvar g = ' + cfg.gap + ';\nvar p = sfV ? [0, sfAx + sfFw * g] : [sfAx + sfFw * g, 0];\nvalue.length > 2 ? [p[0], p[1], 0] : p;');
+            setExpr(t.property('ADBE Scale'), axis + '\nvar k = -Math.max(' + cfg.stretch + ', 0.1);\nvar s = sfV ? [100, k] : [k, 100];\nvalue.length > 2 ? [s[0], s[1], 100] : s;');
         }
         setExpr(t.property('ADBE Opacity'), '(' + liveCode('parent.') + ' && ' + onX(def, 'parent.') + ') ? parent.transform.opacity * clamp(' + cfg.op + ', 0, 100) / 100 : 0;');
         // fade: a mask in the copy's own space, opaque at the edge it is flipped about, gone at len
@@ -67,7 +55,28 @@
         }
         var b = rigFx(D, def, 'ADBE Gaussian Blur 2', 'Blur FX');
         wire(b, [[['ADBE Gaussian Blur 2-0001', 1], 'Math.max(' + cfg.blur + ', 0);'], [['ADBE Gaussian Blur 2-0003', 3], 0]]);
+        if (vec) {
+            var fl = rigFx(D, def, 'ADBE Geometry2', 'Flip FX');
+            var fp = fxSpace(D) + axis + '\nvar sfMid = sfV ? sfR.left + sfR.width / 2 : sfR.top + sfR.height / 2;\n';
+            var kk = axis + '\nvar k = Math.max(' + cfg.stretch + ', 0.1);\n';
+            wire(fl, [[['ADBE Geometry2-0001', 1], fp + 'sfFx(sfV ? [sfMid, sfAx] : [sfAx, sfMid]);'],
+                [['ADBE Geometry2-0002', 2], fp + 'var g = ' + cfg.gap + ';\nsfFx(sfV ? [sfMid, sfAx + sfFw * g] : [sfAx + sfFw * g, sfMid]);'],
+                [['ADBE Geometry2-0011', 3], 0],
+                [['ADBE Geometry2-0003', 4], kk + 'sfV ? -k : 100;'], [['ADBE Geometry2-0004', 5], kk + 'sfV ? 100 : -k;'],
+                [['ADBE Geometry2-0005', 6], cfg.skew ? 'clamp(' + cfg.skew + ', -85, 85);' : 0],
+                [['ADBE Geometry2-0006', 7], axis + '\nsfV ? 0 : 90;'],
+                // a mirror across the layer's own edge on a turned layer: the flip, then a turn by twice its angle
+                [['ADBE Geometry2-0007', 8], fxSpace(D) + 'var sfA0 = sfFx([0, 0]), sfA1 = sfFx([100, 0]);\nMath.atan2(sfA1[1] - sfA0[1], sfA1[0] - sfA0[0]) * 360 / Math.PI;']]);
+        }
         return m;
+    }
+    // the flip after every other effect of the copy (the layer's own looks, the fill, the blur, water's waves):
+    // they work on the copy where the layer is, and the flip moves what they made (self check 2.0.5: the
+    // copy showed with only its flip on)
+    function flipLast(D, def) {
+        var fe = def ? findFx(D, def.prefix + 'Flip FX') : null;
+        if (!fe) { return; }
+        try { var n = fxGroup(D).numProperties; if (fe.propertyIndex < n) { fe.moveTo(n); } } catch (e) {}
     }
     function mirrorTool(def, tag, suffix, build) {
         def.mirror = true;
@@ -76,6 +85,7 @@
         layerTool(def, function (L, p, ctx) {
             var D = mirrorLayer(ctx.comp, L, tag, suffix, TOOLS[def.id]);
             build(L, D, p, ctx);
+            flipLast(D, TOOLS[def.id] || def);
         });
     }
 

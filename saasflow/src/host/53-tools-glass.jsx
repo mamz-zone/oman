@@ -20,10 +20,11 @@
         'var sfH = length(sfT.toComp([sfR.left + sfR.width / 2, sfR.top]), sfT.toComp([sfR.left + sfR.width / 2, sfR.top + sfR.height]));'].join('\n');
 
     // ---------------- Liquid Glass: the layer becomes refracting glass with lit edges ----------------
-    // A linked copy of the layer (the surface) draws the lit rims in Screen mode and is the matte of an
-    // adjustment layer right under it, which refracts, frosts, tints and splits what is behind. Both follow
-    // the layer in 3D (the matte is the layer as the camera sees it). The layer itself hides while the
-    // rig is on and comes back when it is switched off or removed.
+    // A linked copy of the layer (the surface) draws the lit rims and the gloss in Screen mode over an
+    // adjustment layer right under it (the body), which refracts, frosts, tints and splits what is behind,
+    // inside a hidden plain copy of the layer (its matte). All follow the layer in 3D (the matte is the layer
+    // as the camera sees it). The layer itself fades while the rig is on and comes back when it is switched
+    // off or removed.
     MIRROR_TAGS.liquidGlass = 'liquidGlass';
     layerTool({
         id: 'liquidGlass', title: 'Liquid Glass', prefix: 'Liquid Glass - ', helpers: ['liquidGlass', 'liquidGlassFx', 'liquidGlassMatte'], stack: 30, mirror: true,
@@ -71,6 +72,21 @@
         wire(b2, [[['ADBE Bevel Alpha-0001', 1], 'Math.max(' + KP('Edge Width') + ' * 0.6, 0);'], [['ADBE Bevel Alpha-0002', 2], KP('Light Angle') + ' + 180;'],
             [['ADBE Bevel Alpha-0003', 3], KP('Light Color') + ';']]);
         wirePct(b2, ['ADBE Bevel Alpha-0004', 4], 'clamp(' + KP('Edge Light') + ' * ' + KP('Back Rim') + ' / 100, 0, 100)');
+        // the gloss: a light band across the surface (lit in Screen mode like the rims). It was on the body
+        // until 2.0.5, where After Effects 2027 left the glass empty (self check: the body erased what was under
+        // the letters); its Light Reception stays After Effects' own default
+        var gs = rigFx(E, d, 'CC Light Sweep', 'Gloss FX');
+        var gp = fxSpace(E) + 'var sfR = parent.sourceRectAtTime(time, false), sfA = ' + KP('Light Angle') + ' * Math.PI / 180, sfS = ' + KP('Gloss Sweep') + ';\n' +
+            'var sfU = sfS > 0 ? ((time - parent.inPoint) * sfS % 1) * 2.4 - 1.2 : ' + KP('Gloss Position') + ' / 100;\n';
+        wire(gs, [
+            [['CC Light Sweep-0001', 1], gp + 'sfFx([sfR.left + sfR.width / 2 + Math.cos(sfA) * sfU * sfR.width / 2, sfR.top + sfR.height / 2 + Math.sin(sfA) * sfU * sfR.height / 2]);'],
+            [['CC Light Sweep-0002', 2], KP('Light Angle') + ' + 90;'],
+            [['CC Light Sweep-0003', 3], 2],
+            [['CC Light Sweep-0004', 4], 'Math.max(' + KP('Gloss Width') + ', 1);'],
+            [['CC Light Sweep-0005', 5], 'clamp(' + KP('Gloss') + ', 0, 100);'],
+            [['CC Light Sweep-0006', 6], 0],
+            [['CC Light Sweep-0008', 8], KP('Light Color') + ';']
+        ]);
         var sb = rigFx(E, d, 'ADBE Gaussian Blur 2', 'Edge Soft FX');
         wire(sb, [[['ADBE Gaussian Blur 2-0001', 1], 'Math.max(' + KP('Edge Softness') + ', 0);']]);
         var gl = rigFx(E, d, 'ADBE Glo2', 'Edge Bloom FX');
@@ -131,19 +147,6 @@
         wirePct(ti, ['ADBE Fill-0005', 7], onA + ' ? clamp(' + K('Tint Amount') + ', 0, 100) : 0', T0);
         var br = rigFx(A, d, 'ADBE Brightness & Contrast 2', 'Light FX');
         wire(br, [[['ADBE Brightness & Contrast 2-0001', 1], T0 + onA + ' ? ' + K('Brightness') + ' : 0;']]);
-        var gs = rigFx(A, d, 'CC Light Sweep', 'Gloss FX');
-        wire(gs, [
-            [['CC Light Sweep-0001', 1], G + 'var sfA = ' + K('Light Angle') + ' * Math.PI / 180, sfS = ' + K('Gloss Sweep') + ';\n' +
-                'var sfU = sfS > 0 ? ((time - sfT.inPoint) * sfS % 1) * 2.4 - 1.2 : ' + K('Gloss Position') + ' / 100;\n' +
-                '[sfC[0] + Math.cos(sfA) * sfU * sfW / 2, sfC[1] + Math.sin(sfA) * sfU * sfH / 2];'],
-            [['CC Light Sweep-0002', 2], T0 + K('Light Angle') + ' + 90;'],
-            [['CC Light Sweep-0003', 3], 2],
-            [['CC Light Sweep-0004', 4], T0 + 'Math.max(' + K('Gloss Width') + ', 1);'],
-            [['CC Light Sweep-0005', 5], T0 + onA + ' ? clamp(' + K('Gloss') + ', 0, 100) : 0;'],
-            [['CC Light Sweep-0006', 6], 0],
-            [['CC Light Sweep-0008', 8], T0 + K('Light Color') + ';'],
-            [['CC Light Sweep-0009', 9], 1]
-        ]);
         // the layer itself fades to Layer Through Glass while the glass is on (an effect, so its own opacity still
         // drives the glass): seen through the body, refracted and frosted, so the glass reads even over a flat
         // background, and on thin text
@@ -213,7 +216,7 @@
             [['CC Light Sweep-0002', 2], K('Light Angle') + ' + 90;'], [['CC Light Sweep-0003', 3], 2],
             [['CC Light Sweep-0004', 4], 'Math.max(' + K('Shine Width') + ', 1);'],
             [['CC Light Sweep-0005', 5], onX(d) + ' ? clamp(' + K('Shine') + ', 0, 100) : 0;'],
-            [['CC Light Sweep-0006', 6], 0], [['CC Light Sweep-0009', 9], 1]
+            [['CC Light Sweep-0006', 6], 0]
         ]);
         var bc = rigFx(L, d, 'ADBE Brightness & Contrast 2', 'Contrast FX');
         wire(bc, [[['ADBE Brightness & Contrast 2-0002', 2], onX(d) + ' ? ' + K('Contrast') + ' : 0;']]);

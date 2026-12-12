@@ -84,8 +84,10 @@
         for (var j = 1; j <= c.numLayers; j++) { walk(c.layer(j), c.layer(j), ''); }
         return out;
     }
-    // a striped gradient behind the text, so glass has something to bend (in the case comp, under everything)
+    // a striped gradient behind the text, so glass has something to bend (in the case comp, under everything),
+    // on an opaque base: glass lit in Screen mode shows its black body where nothing is under it
     function checkBackdrop(c) {
+        var B = c.layers.addSolid([0.16, 0.12, 0.3], 'Check Backdrop Base', c.width, c.height, 1);
         var S = c.layers.addSolid([0.2, 0.15, 0.35], 'Check Backdrop', c.width, c.height, 1);
         try {
             var fx = S.property('ADBE Effect Parade');
@@ -96,30 +98,53 @@
             v.property(1).setValue(50); v.property(2).setValue(45); v.property(3).setValue(Math.round(Math.min(c.width, c.height) / 24));
         } catch (e0) {}
         try { S.moveToEnd(); } catch (e1) {}
+        try { B.moveToEnd(); } catch (e2) {}
         return S;
+    }
+    function isBackdrop(X) { return /^Check Backdrop/.test(X.name); }
+    function shortFx(nm) { return String(nm).replace(/^.* - /, ''); }
+    // the effects of a layer that draw (not its controls), enabled ones only unless all is set
+    function drawingFx(X, all) {
+        var g = null, out = [], i;
+        try { g = X.property('ADBE Effect Parade'); } catch (e0) { return out; }
+        for (i = 1; g && i <= g.numProperties; i++) { var e = g.property(i); if (e && !isCtrlMN(e.matchName) && (all || e.enabled)) { out.push(e); } }
+        return out;
+    }
+    // ink with each effect of fx switched off in turn, then all of them
+    function inkEachOff(fx, ink, allLabel) {
+        var out = [], i;
+        for (i = 0; i < fx.length; i++) {
+            try { fx[i].enabled = false; } catch (e1) {}
+            out.push(shortFx(fx[i].name) + ' off ' + ink());
+            try { fx[i].enabled = true; } catch (e2) {}
+        }
+        if (fx.length > 1) {
+            for (i = 0; i < fx.length; i++) { try { fx[i].enabled = false; } catch (e3) {} }
+            out.push(allLabel + ' ' + ink());
+            for (i = 0; i < fx.length; i++) { try { fx[i].enabled = true; } catch (e4) {} }
+        }
+        return out;
     }
     // a flipped copy (reflection, water, cast shadow) measured with one part of it switched off at a time, to
     // show which part hides it
     function checkFlipDiag(c, L0, PV, ctr, rad, t) {
-        var D = null, k, out = [];
+        var D = null, k, out = [], i, m, ms = [];
         for (k = 1; k <= c.numLayers; k++) { try { if (c.layer(k).parent === L0) { D = c.layer(k); break; } } catch (e0) {} }
         if (!D) { return 'no copy found'; }
-        out.push('as built ' + vtxt(probeInk(PV, 'Case', ctr, rad, t)));
-        var ms = [], fx = [], m, i;
+        var ink = function () { return vtxt(probeInk(PV, 'Case', ctr, rad, t)); };
+        out.push('as built ' + ink());
         try { m = D.property('ADBE Mask Parade'); for (i = 1; i <= m.numProperties; i++) { ms.push([m.property(i), m.property(i).maskMode]); } } catch (e1) {}
         for (i = 0; i < ms.length; i++) { try { ms[i][0].maskMode = MaskMode.NONE; } catch (e2) {} }
-        out.push('masks off ' + vtxt(probeInk(PV, 'Case', ctr, rad, t)));
+        out.push('masks off ' + ink());
         for (i = 0; i < ms.length; i++) { try { ms[i][0].maskMode = ms[i][1]; } catch (e3) {} }
-        try {
-            var g = D.property('ADBE Effect Parade');
-            for (i = 1; i <= g.numProperties; i++) { var e = g.property(i); if (e && !isCtrlMN(e.matchName) && e.enabled && !/Flip FX$/.test(e.name)) { fx.push(e); } }
-        } catch (e4) {}
-        for (i = 0; i < fx.length; i++) { try { fx[i].enabled = false; } catch (e5) {} }
-        out.push('effects off ' + vtxt(probeInk(PV, 'Case', ctr, rad, t)));
-        for (i = 0; i < ms.length; i++) { try { ms[i][0].maskMode = MaskMode.NONE; } catch (e6) {} }
-        out.push('both off ' + vtxt(probeInk(PV, 'Case', ctr, rad, t)));
-        for (i = 0; i < ms.length; i++) { try { ms[i][0].maskMode = ms[i][1]; } catch (e7) {} }
-        for (i = 0; i < fx.length; i++) { try { fx[i].enabled = true; } catch (e8) {} }
+        // the copy's effects in their order, then each one but the flip switched off in turn, then all of them
+        var all = drawingFx(D, true), names = [], fx = [];
+        for (i = 0; i < all.length; i++) {
+            names.push(shortFx(all[i].name) + (all[i].enabled ? '' : ' (off)'));
+            if (all[i].enabled && !/Flip FX$/.test(all[i].name)) { fx.push(all[i]); }
+        }
+        out.push('effects ' + names.join(' > '));
+        out = out.concat(inkEachOff(fx, ink, 'all but the flip off'));
         // the copy's opacity as After Effects computes it
         try { out.push('copy opacity ' + chkR(D.property('ADBE Transform Group').property('ADBE Opacity').valueAtTime(t, false))); } catch (e9) {}
         try { var ff = D.property('ADBE Effect Parade'), fe = null; for (i = 1; i <= ff.numProperties; i++) { if (/Flip FX$/.test(ff.property(i).name)) { fe = ff.property(i); } }
@@ -129,31 +154,37 @@
     }
     // the effects on a layer, and the rendered pixels with each one switched off in turn
     function checkFxDiag(L, PV, ctr, rad, t) {
-        var g = null, fx = [], i, out = [];
-        try { g = L.property('ADBE Effect Parade'); } catch (e0) { return 'no effects'; }
-        for (i = 1; i <= g.numProperties; i++) { var e = g.property(i); if (e && !isCtrlMN(e.matchName) && e.enabled) { fx.push(e); } }
+        var fx = drawingFx(L, false), i, out = [];
         if (!fx.length) { return 'no effects'; }
         for (i = 0; i < fx.length; i++) {
-            var nm = String(fx[i].name).replace(/^.* - /, '');
             try { fx[i].enabled = false; } catch (e1) {}
-            out.push(nm + ' (' + fx[i].matchName + ') off ' + vtxt(probeInk(PV, 'Case', ctr, rad, t)));
+            out.push(shortFx(fx[i].name) + ' (' + fx[i].matchName + ') off ' + vtxt(probeInk(PV, 'Case', ctr, rad, t)));
             try { fx[i].enabled = true; } catch (e2) {}
         }
         return out.join(' | ');
     }
-    // the glass: each of its layers hidden in turn, and the surface's blending mode
+    // the glass: each of its layers hidden in turn (and its blending mode), then the body's effects switched
+    // off one at a time and all together (the body is the adjustment layer)
     function checkGlassDiag(c, L0, PV, ctr, rad, t) {
-        var out = [], k, X;
+        var out = [], k, X, A = null;
+        var ink = function () { return vtxt(probeInk(PV, 'Case', ctr, rad, t)); };
         for (k = 1; k <= c.numLayers; k++) {
             X = c.layer(k);
-            if (X === L0 || X.name === 'Check Probe' || X.name === 'Check Backdrop' || !X.enabled) { continue; }
+            if (X.name === 'Check Probe' || isBackdrop(X) || !X.enabled) { continue; }
+            try { if (X.adjustmentLayer) { A = X; } } catch (eA) {}
             var bm = '';
             try { bm = ' mode ' + X.blendingMode + (X.blendingMode === BlendingMode.SCREEN ? '=screen' : ''); } catch (e0) {}
             try { X.enabled = false; } catch (e1) {}
-            out.push('"' + X.name + '"' + bm + ' hidden ' + vtxt(probeInk(PV, 'Case', ctr, rad, t)));
+            out.push('"' + X.name + '"' + bm + ' hidden ' + ink());
             try { X.enabled = true; } catch (e2) {}
         }
-        return 'glass layers: ' + out.join(' | ');
+        var s = 'glass layers: ' + out.join(' | ');
+        if (A) {
+            var mt = '';
+            try { mt = 'matte "' + (A.trackMatteLayer ? A.trackMatteLayer.name : '') + '" type ' + A.trackMatteType + ' | '; } catch (eM) {}
+            s += '\n  glass body: ' + mt + inkEachOff(drawingFx(A, false), ink, 'all its effects off').join(' | ');
+        }
+        return s;
     }
     function checkDir() {
         try { return ensureDir(new Folder(Folder.myDocuments.fsName + '/SaaSFlow/Check')); } catch (e) { return null; }
@@ -167,7 +198,7 @@
             var src = activeComp(), W = 1080, H = 1920, fps = 30, keep = !(p && p.keep === false);
             if (src) { W = src.width; H = src.height; fps = src.frameRate; }
             var lines = [], i, k, n = 0, bad = 0, made = [], bin = keep ? projBin('SaaSFlow Check') : null, dir = keep ? checkDir() : null, frames = 0;
-            lines.push('SaaSFlow ' + VERSION + ' self check 4 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps));
+            lines.push('SaaSFlow ' + VERSION + ' self check 5 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps));
             lines.push('ink = alpha%/brightness% of the rendered case; box = the text, below = under it, ring = just outside it, far = top of the frame');
             var at = [W * 0.5, H * 0.58], fs = Math.round(Math.min(W, H) * 0.09);
             for (i = 0; i < CHECK_TOOLS.length; i++) {
@@ -200,7 +231,7 @@
                 var P0 = checkProbe(c), L0 = sel[0], c0 = probeCentre(P0, L0, 1), pos = [];
                 for (k = 1; k <= c.numLayers; k++) {
                     var D = c.layer(k);
-                    if (D === L0 || D.name === 'Check Probe' || D.name === 'Check Backdrop' || D.nullLayer && id !== 'gridBuilder') { continue; }
+                    if (D === L0 || D.name === 'Check Probe' || isBackdrop(D) || D.nullLayer && id !== 'gridBuilder') { continue; }
                     var cd = probeCentre(P0, D, 1);
                     if (cd.v && c0.v && !cd.err && !c0.err) { pos.push('"' + D.name + '" ' + chkR(cd.v[0] - c0.v[0]) + ',' + chkR(cd.v[1] - c0.v[1])); }
                     else if (cd.err) { pos.push('"' + D.name + '" ERR ' + cd.err); }

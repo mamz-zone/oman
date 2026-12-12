@@ -366,6 +366,7 @@ export function createAE(opts = {}) {
   // after a structural change, the live tree is reachable again through fresh lookups:
   // we model that by handing out *new* wrapper objects; simplest equivalent: mark nodes invalid,
   // then rebuild node identities so later lookups return valid objects.
+  let pseudoSeq = 1;
   function revalidate(top) {
     const fresh = (node, parent) => {
       const n = Object.create(Object.getPrototypeOf(node));
@@ -529,6 +530,8 @@ export function createAE(opts = {}) {
       this._value = 1;
       const fxg = this._parent;
       fxg._name = fxg._name; // AE keeps the effect, but references go stale
+      // After Effects 2027: once its menu is set, the effect is a pseudo effect of its own (self check 2.0.5)
+      fxg.matchName = 'Pseudo/@@sf' + (pseudoSeq++).toString(36);
       const top = this._topGroup();
       for (const k of top._kids) { k._invalidateSubtree(); }
       revalidate(top);
@@ -695,7 +698,7 @@ export function createAE(opts = {}) {
     let n;
     if (src._kids) {
       n = new Group(Object.assign({}, src._def, { kids: [] }), parent, layer);
-      n._def = src._def; n._name = src._name; n._maskMode = src._maskMode; n._inverted = src._inverted;
+      n._def = src._def; n._name = src._name; n._maskMode = src._maskMode; n._inverted = src._inverted; n.matchName = src.matchName;
       n._kids = src._kids.map((k) => cloneProp(k, n, layer));
     } else {
       n = new Leaf(src._def, parent, layer);

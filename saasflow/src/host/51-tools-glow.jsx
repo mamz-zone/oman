@@ -106,7 +106,8 @@
         var d = TOOLS.lightRays, K = kx(d), R = kr(d);
         // text and shape layers draw effects only inside the layer's own box: Grow Bounds gives the rays room
         if (isVectorLayer(L)) {
-            var gb = addFxAny(L, ['ADBE Grow Bounds', 'Grow Bounds'], d.prefix + 'Room FX');
+            // 'Red Giant GrowBounds' in After Effects 2027 (self check 2.0.5)
+            var gb = addFxAny(L, ['Red Giant GrowBounds', 'ADBE Grow Bounds', 'Grow Bounds'], d.prefix + 'Room FX');
             if (!gb) { lastWarn.push('fxMissing'); }
             wire(gb, [[['ADBE Grow Bounds-0001', 1], 'Math.max(thisComp.width, thisComp.height);']]);
         }

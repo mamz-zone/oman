@@ -268,6 +268,8 @@ export function register(h) {
 
   // ---------------------------------------------------------------- depth: reflections, shadows, outlines
   const mirrorOf = (c, L, tag) => c._layers.find((H) => H.comment === 'saasflow:' + tag && H.parent === L);
+  const fxList = (X) => { const g = X.property('ADBE Effect Parade'), out = []; for (let i = 1; i <= g.numProperties; i++) { out.push(g.property(i).name); } return out; };
+  const lastFx = (X) => { const n = fxList(X); return n[n.length - 1]; };
   // where a point of the layer's own space lands in the comp, through the copy's flip: its transform, then on
   // text and shape layers (effects in comp space) its Flip FX (Transform effect: scale about the anchor, turn,
   // then to the position)
@@ -317,18 +319,43 @@ export function register(h) {
     // a shape layer: flipped by its Flip FX, not by a negative layer scale (After Effects drew nothing of that)
     const fl = flipFx(D);
     check(fl && fl.property('ADBE Geometry2-0003')._post(0) < 0 && prop(D, 'ADBE Scale')._post(0)[1] > 0, 'flipped by the Flip FX');
+    // the flip is the copy's last effect: the glow, fill and blur work where the layer is, then it is flipped
+    check(lastFx(D) === 'Reflection - Flip FX' && fxList(D).indexOf('Glow - Pass 1') < fxList(D).indexOf('Reflection - Fill FX'), () => 'the flip comes last: ' + fxList(D).join(', '));
     // a rig added after the reflection is carried into it too
     c.select([L]);
     check(call('apply', 'gradient', '{}').ok, 'gradient');
     const D2 = mirrorOf(c, L, 'reflect');
     check(D2 && D2 !== D, 'the reflection was rebuilt');
+    check(D2 && lastFx(D2) === 'Reflection - Flip FX', () => 'rebuilt: the flip still comes last: ' + (D2 ? fxList(D2).join(', ') : ''));
     // selecting the copy links the panel to the layer's rig
     c.select([D2]);
     check(call('read', 'reflection').found, 'reading through the copy');
     c.select([L]);
     check(call('remove', 'reflection').ok && !mirrorOf(c, L, 'reflect'), 'removed');
   });
-  toolTest('waterReflect', { sel: (s) => [s.en], params: { waveHeight: 8 }, update: { turbulence: 20 }, created: 1, t2: 1.3 });
+  test('a menu After Effects turned into a pseudo effect is still a control', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c, L = s.en;
+    c.select([L]);
+    check(call('apply', 'proGradient', '{}').ok, 'pro gradient');
+    const dd = fxOf(L, 'Pro Gradient - Shape');
+    check(dd && /^Pseudo\//.test(dd.matchName), () => 'the menu is a pseudo effect, as in After Effects 2027: ' + (dd && dd.matchName));
+    c.select([L]);
+    check(call('apply', 'reflection', '{}').ok, 'reflection');
+    const D = mirrorOf(c, L, 'reflect'), dc = D && fxOf(D, 'Pro Gradient - Shape');
+    check(dc && /parent\.effect\("Pro Gradient - Shape"\)/.test(dc.property(1).expression), "the copy's menu follows the layer's");
+    c.select([L]);
+    check(call('apply', 'liquidGlass', '{}').ok, 'glass');
+    const E = mirrorOf(c, L, 'liquidGlass');
+    check(E && fxOf(E, 'Pro Gradient - Shape') && !fxOf(E, 'Pro Gradient - Ramp FX'), 'the glass surface keeps the controls, not the looks');
+  });
+  toolTest('waterReflect', {
+    sel: (s) => [s.en], params: { waveHeight: 8 }, update: { turbulence: 20 }, created: 1, t2: 1.3,
+    after: ({ s, c }) => {
+      const D = mirrorOf(c, s.en, 'waterReflect'), n = D ? fxList(D) : [];
+      check(D && lastFx(D) === 'Water - Flip FX' && n.indexOf('Water - Waves FX') >= 0 && n.indexOf('Water - Ripple FX') >= 0, () => 'the flip after the waves: ' + n.join(', '));
+    }
+  });
   toolTest('castShadow', {
     sel: (s) => [s.cards[2]], params: { angle: 30, length: 50 }, update: { fade: 60 }, created: 1, animated: false,
     after: ({ s, c }) => {
@@ -336,6 +363,7 @@ export function register(h) {
       const F = fxOf(D, 'Cast Shadow - Flip FX');
       check(D && F && near(F.property('ADBE Geometry2-0005')._post(0), 30), 'skewed by the light');
       check(near(F.property('ADBE Geometry2-0003')._post(0), -50), 'flattened to half');
+      check(lastFx(D) === 'Cast Shadow - Flip FX', () => 'the flip comes last: ' + fxList(D).join(', '));
     }
   });
   toolTest('longShadow', {
@@ -432,6 +460,10 @@ export function register(h) {
         check(near(prop(E, 'ADBE Opacity')._post(1), 100) && near(prop(A, 'ADBE Opacity')._post(1), 100), `${L._name}: glass on`);
         const r = L.sourceRectAtTime(1), ctr = ae.toComp(L, [r.left + r.width / 2, r.top + r.height / 2], 1);
         check(near(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0003', 1), [ctr[0], ctr[1]], 0.6), () => `${L._name}: lens on the layer ${r2(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0003', 1))} vs ${r2(ctr)}`);
+        // the gloss: on the surface (lit in Screen mode), not on the body; -30 % along the light from the centre
+        const ga = -45 * Math.PI / 180, gw = ae.toComp(L, [r.left + r.width / 2 - 0.3 * Math.cos(ga) * r.width / 2, r.top + r.height / 2 - 0.3 * Math.sin(ga) * r.height / 2], 1);
+        check(fxOf(E, 'Liquid Glass - Gloss FX') && !fxOf(A, 'Liquid Glass - Gloss FX'), `${L._name}: the gloss is on the surface`);
+        check(fxOf(E, 'Liquid Glass - Gloss FX') && near(at(E, 'Liquid Glass - Gloss FX', 'CC Light Sweep-0001', 1), [gw[0], gw[1]], 0.6), () => `${L._name}: the gloss crosses the layer ${r2(at(E, 'Liquid Glass - Gloss FX', 'CC Light Sweep-0001', 1))} vs ${r2(gw)}`);
         check(near(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0001', 1), r.width / 2 * 1.1, 0.6), `${L._name}: lens as wide as the layer`);
         check(near(at(A, 'Liquid Glass - Frost FX', 'ADBE Gaussian Blur 2-0001', 1), 14), `${L._name}: frost`);
         check(at(A, 'Liquid Glass - Refract FX', 'ADBE Bulge-0004', 1) > 1, `${L._name}: convex lens`);

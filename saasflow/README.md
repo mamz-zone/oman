@@ -18,6 +18,16 @@
 
 <div dir="rtl">
 
+## الجديد في 2.0.6
+
+من تقرير الفحص الثالث (التدرج الاحترافي وأشعة الضوء والشبكة صارت تعمل في أفتر إفكتس الحقيقي):
+
+- **الانعكاس والانعكاس على الماء والظل الساقط:** النسخة كانت تظهر حين يعمل مؤثر القلب وحده، وتختفي حين يأتي بعده Fill وBlur، لأن أفتر إفكتس لا يطبّق هذه المؤثرات إلا داخل صندوق النص الأصلي. الآن مؤثر القلب هو آخر مؤثر على النسخة: تعمل المؤثرات الأخرى والنسخة في مكان النص، ثم تُقلب النتيجة.
+- **الزجاج السائل:** طبقة الجسم كانت تمسح ما تحت الحروف، فيظهر السطح الأسود. نقلنا اللمعة (CC Light Sweep) من الجسم إلى السطح، وتركنا خيار Light Reception على قيمة أفتر إفكتس الافتراضية (وكذلك في الكروم). والفحص يطفئ مؤثرات الجسم واحدًا تلو الآخر، حتى نعرف السبب بالضبط إن بقيت المشكلة.
+- **قوائم الاختيار:** في أفتر إفكتس 2027 تتحول Dropdown Menu Control إلى مؤثر من نوع Pseudo. صارت تُعامل كأداة تحكم، فتتبع نسخ الانعكاس والزجاج قوائم الطبقة الأصلية.
+- **أشعة الضوء:** يُضاف Grow Bounds باسمه في 2027 أولًا (Red Giant GrowBounds).
+- **الفحص:** تحت خلفية الزجاج المخططة طبقة معتمة، وكل مؤثر على النسخة المقلوبة يُطفأ وحده.
+
 ## الجديد في 2.0.5
 
 من تقرير الفحص الثاني (أرقام التشخيص حددت الأسباب):
@@ -88,7 +98,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.5.zip`](dist/SaaSFlow-2.0.5.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.6.zip`](dist/SaaSFlow-2.0.6.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -244,6 +254,16 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.0.6
+
+From the third self check report (Pro Gradient, Light Rays and the grid now work in a real After Effects):
+
+- **Reflection, Water Reflection, Cast Shadow:** the copy showed with only its flip on and vanished with Fill and Blur after it: After Effects ran those effects only inside the text's own box. The flip is now the copy's last effect: the other effects work where the text is, then their result is flipped.
+- **Liquid Glass:** the glass body erased what was under the letters, so the black surface showed. The gloss (CC Light Sweep) moved from the body to the surface, and its Light Reception stays at After Effects' default (Chrome too). The self check switches the body's effects off one at a time, to find the cause if it stays.
+- **Menus:** in After Effects 2027 a Dropdown Menu Control becomes a pseudo effect. It now counts as a control, so reflection and glass copies follow the layer's menus.
+- **Light Rays:** Grow Bounds is added by its 2027 name (Red Giant GrowBounds) first.
+- **Self Check:** an opaque base under the glass backdrop; each effect of a flipped copy is switched off on its own.
+
 ### What's new in 2.0.5
 
 From the second self check report (its diagnosis found the causes):
@@ -314,7 +334,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.5.zip`](dist/SaaSFlow-2.0.5.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.6.zip`](dist/SaaSFlow-2.0.6.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

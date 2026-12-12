@@ -71,7 +71,10 @@
     // expression body that is `code` while the rig is on and `off` otherwise
     function onOr(def, px, code, off) { return onX(def, px) + ' ? (' + code + ') : (' + off + ');'; }
 
+    // a control effect (draws nothing). A Dropdown Menu Control whose menu was set is a pseudo effect of its
+    // own in After Effects 2027 (match name 'Pseudo/@@...'), as are the controls of animation presets
     function isCtrlMN(mn) {
+        if (/^Pseudo\//.test(String(mn))) { return true; }
         for (var k in CTRL_MN) { if (CTRL_MN.hasOwnProperty(k) && CTRL_MN[k] === mn) { return true; } }
         return false;
     }
