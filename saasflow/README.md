@@ -18,6 +18,16 @@
 
 <div dir="rtl">
 
+## الجديد في 2.0.8
+
+من تقرير الفحص الخامس (الانعكاس والانعكاس على الماء والزجاج السائل صارت تعمل في أفتر إفكتس الحقيقي، وسطر الوحدات أكّد سبب Fill):
+
+- **الظل الساقط:** كان يظهر شريطًا مائلًا يرتفع فوق النص بدل أن يمتد على الأرض. السبب أن مؤثر Transform في أفتر إفكتس يحرّك النقاط للأعلى والأسفل، لا للجانبين، حين تكون Skew Axis صفرًا. الآن يُمال الظل حول المحور 90 حين يُقلب للأعلى أو للأسفل، فيبقى على الأرض. والزاوية الموجبة تميله إلى اليسار كما في المعاينة. وعلى الصور والفيديو يُحسب الميل قبل قلب الطبقة، فيميل بالقدر نفسه.
+- **الظل والنيون والتوهج:** أكّد سطر الوحدات أن شفافية Drop Shadow وعتبة Glow وحدتهما في السكربت 0 إلى 255، وفي التعبيرات 0 إلى 100. فحص الوحدات الذي أضفناه في 2.0.7 يصحّح ذلك، فتصل القيمة التي تختارها كما هي ولا تتشبّع عند 100%.
+- **المعاينة:** مصدر الضوء في معاينة الظل الساقط صار في الجهة المعاكسة لميل الظل.
+- **الزجاج السائل:** شفافية النص الظاهر خلف الزجاج تمر هي أيضًا بفحص الوحدات.
+- **الفحص (self check 7):** يعرض زاوية ميل الظل ومحوره، وكمية الظل بعد طرفي النص يمينًا ويسارًا. ويجرّب الحدّ الخارجي والتوهج شغّال، ويضيف شفافية مؤثر Transform إلى سطر الوحدات.
+
 ## الجديد في 2.0.7
 
 من تقرير الفحص الرابع (حين أطفأ الفحص كل مؤثر وحده ظهر السبب):
@@ -108,7 +118,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.7.zip`](dist/SaaSFlow-2.0.7.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.8.zip`](dist/SaaSFlow-2.0.8.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -264,6 +274,16 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.0.8
+
+From the fifth self check report (Reflection, Water Reflection and Liquid Glass now work in a real After Effects, and the units line confirmed the Fill cause):
+
+- **Cast Shadow:** it showed as a diagonal band rising above the text instead of lying on the floor. After Effects' Transform effect moves points up and down, not sideways, when Skew Axis is 0. A copy flipped up or down now leans about axis 90, so the shadow stays on the floor. A positive angle leans it to the left, as in the preview. On footage the lean is worked out before the layer is flipped, so it leans by the same amount.
+- **Shadow, Neon, Glow:** the units line showed that Drop Shadow's Opacity and Glow's Threshold are 0-255 to scripts and 0-100 to expressions. The unit check added in 2.0.7 corrects this, so the value you set comes through instead of saturating at 100%.
+- **Preview:** the light in the Cast Shadow preview now sits on the side opposite the lean.
+- **Liquid Glass:** the opacity of the text seen through the glass goes through the unit check too.
+- **Self Check (self check 7):** reports the shadow's skew and axis and how much shadow lies past each end of the text. It runs Outline with its glow on, and adds the Transform effect's Opacity to the units line.
+
 ### What's new in 2.0.7
 
 From the fourth self check report (switching each effect off on its own found the cause):
@@ -354,7 +374,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.7.zip`](dist/SaaSFlow-2.0.7.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.8.zip`](dist/SaaSFlow-2.0.8.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

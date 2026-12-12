@@ -10,6 +10,8 @@
     // in Documents/SaaSFlow/Check. The comps stay in a 'SaaSFlow Check' bin to look at (undo removes them).
     var CHECK_TOOLS = ['plain', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder'];
     var CHECK_TIMES = [0.25, 1, 2.5, 4.5];
+    // settings a case runs with besides the defaults (the outline's glow is off by default)
+    var CHECK_PARAMS = { outline: { glow: 150 } };
     function chkR(v) { return Math.round(v * 10) / 10; }
     function checkText(c, name, str, pos) {
         var L = c.layers.addText(str);
@@ -148,7 +150,8 @@
         // the copy's opacity as After Effects computes it
         try { out.push('copy opacity ' + chkR(D.property('ADBE Transform Group').property('ADBE Opacity').valueAtTime(t, false))); } catch (e9) {}
         try { var ff = D.property('ADBE Effect Parade'), fe = null; for (i = 1; i <= ff.numProperties; i++) { if (/Flip FX$/.test(ff.property(i).name)) { fe = ff.property(i); } }
-            if (fe) { out.push('flip effect scale ' + chkR(fe.property('ADBE Geometry2-0004').valueAtTime(t, false)) + ',' + chkR(fe.property('ADBE Geometry2-0003').valueAtTime(t, false))); } } catch (eF) { out.push('flip effect ERR ' + eF); }
+            if (fe) { out.push('flip effect scale ' + chkR(fe.property('ADBE Geometry2-0004').valueAtTime(t, false)) + ',' + chkR(fe.property('ADBE Geometry2-0003').valueAtTime(t, false)) +
+                ' skew ' + chkR(fe.property('ADBE Geometry2-0005').valueAtTime(t, false)) + ' axis ' + chkR(fe.property('ADBE Geometry2-0006').valueAtTime(t, false))); } } catch (eF) { out.push('flip effect ERR ' + eF); }
         try { out.push('flip scale ' + D.property('ADBE Transform Group').property('ADBE Scale').valueAtTime(t, false).join(',')); } catch (eA) {}
         return out.join(' | ');
     }
@@ -190,7 +193,8 @@
     // an expression sees per script unit (see exprUnit; 2.0.6: Fill's Opacity read 0-1 here, 0-100 there)
     function checkUnits(fps) {
         var c = null, L = null, out = [], P = [['ADBE Fill', 'ADBE Fill-0005', 7, 'Fill Opacity'], ['ADBE Tint', 'ADBE Tint-0003', 3, 'Amount to Tint'],
-            ['ADBE Drop Shadow', 'ADBE Drop Shadow-0002', 2, 'Shadow Opacity'], ['ADBE Glo2', 'ADBE Glo2-0002', 2, 'Glow Threshold']];
+            ['ADBE Drop Shadow', 'ADBE Drop Shadow-0002', 2, 'Shadow Opacity'], ['ADBE Glo2', 'ADBE Glo2-0002', 2, 'Glow Threshold'],
+            ['ADBE Geometry2', 'ADBE Geometry2-0008', 8, 'Transform Opacity']];
         var f4 = function (v) { return Math.round(v * 10000) / 10000; };
         try { c = app.project.items.addComp('Check units', 100, 100, 1, 1, fps); L = c.layers.addSolid([0, 0, 0], 'Check Units', 100, 100, 1, 1); } catch (e) {
             try { if (c) { c.remove(); } } catch (e0) {}
@@ -219,7 +223,7 @@
             var src = activeComp(), W = 1080, H = 1920, fps = 30, keep = !(p && p.keep === false);
             if (src) { W = src.width; H = src.height; fps = src.frameRate; }
             var lines = [], i, k, n = 0, bad = 0, made = [], bin = keep ? projBin('SaaSFlow Check') : null, dir = keep ? checkDir() : null, frames = 0;
-            lines.push('SaaSFlow ' + VERSION + ' self check 6 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps));
+            lines.push('SaaSFlow ' + VERSION + ' self check 7 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps));
             lines.push('ink = alpha%/brightness% of the rendered case; box = the text, below = under it, ring = just outside it, far = top of the frame');
             lines.push(checkUnits(fps));
             var at = [W * 0.5, H * 0.58], fs = Math.round(Math.min(W, H) * 0.09);
@@ -241,7 +245,7 @@
                 exprLog = [];
                 if (def) {
                     var w0 = lastWarn.length;
-                    try { res = def.apply({ comp: c, sel: sel }, {}); } catch (eA) { res = { ok: false, code: 'error', msg: String(eA) + (eA && eA.line ? ' (line ' + eA.line + ')' : '') }; }
+                    try { res = def.apply({ comp: c, sel: sel }, CHECK_PARAMS[id] || {}); } catch (eA) { res = { ok: false, code: 'error', msg: String(eA) + (eA && eA.line ? ' (line ' + eA.line + ')' : '') }; }
                 }
                 if (def && res && lastWarn.length > w0) { res.warn = lastWarn.slice(w0).join(','); }
                 exprLog = [];
@@ -282,6 +286,11 @@
                     if (id === 'reflection' || id === 'waterReflect' || id === 'castShadow') {
                         // just under the edge it is flipped about, where the copy is strongest
                         lines.push('  copy under the text: ' + checkFlipDiag(c, L0, PV, [cx, cy + hh + r.height * 0.3], [hw, r.height * 0.3], ts));
+                    }
+                    if (id === 'castShadow') {
+                        // which way it leans: past the text's left and right ends, in the shadow's band
+                        var bw = r.height * 0.25, by = cy + hh + r.height * 0.3, bh = r.height * 0.3;
+                        lines.push('  shadow past the ends: L ' + vtxt(probeInk(PV, 'Case', [cx - hw - bw, by], [bw, bh], ts)) + ' R ' + vtxt(probeInk(PV, 'Case', [cx + hw + bw, by], [bw, bh], ts)));
                     }
                 } else {
                     lines.push('  @' + ts + 's ink whole ' + vtxt(probeInk(PV, 'Case', [W / 2, H / 2], [W / 2, H / 2], ts)) + ' | grid row ' + vtxt(probeInk(PV, 'Case', [W / 2, (c0.v && !c0.err) ? c0.v[1] : H * 0.4], [W * 0.45, fs], ts)));

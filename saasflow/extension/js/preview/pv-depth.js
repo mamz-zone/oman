@@ -71,8 +71,8 @@
       var F = flipped(env, tl.L, R, { side: 'bottom', gap: num(p.gap, 0) * s, stretch: num(p.length, 45) / 100, skew: num(p.angle, 40), len: 1, soft: num(p.fade, 85) / 100 });
       fillOver(F, p.color || '#05020c', 1);
       env.blit(g, F, { a: clamp(num(p.opacity, 55), 0, 100) / 100, blur: num(p.blur, 6) * s });
-      // the light source
-      var lx = W / 2 - Math.sin(num(p.angle, 40) * Math.PI / 180) * 220;
+      // the light source, on the side the shadow leans away from (a positive angle leans it to the left)
+      var lx = W / 2 + Math.sin(num(p.angle, 40) * Math.PI / 180) * 220;
       g.save(); var lg = g.createRadialGradient(lx, 24, 0, lx, 24, 60); lg.addColorStop(0, 'rgba(250,204,21,.55)'); lg.addColorStop(1, 'rgba(250,204,21,0)'); g.fillStyle = lg; g.fillRect(lx - 60, 0, 120, 90); g.restore();
       env.blit(g, tl.L);
     }

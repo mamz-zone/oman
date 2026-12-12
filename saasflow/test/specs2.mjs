@@ -272,16 +272,32 @@ export function register(h) {
   const fxList = (X) => { const g = X.property('ADBE Effect Parade'), out = []; for (let i = 1; i <= g.numProperties; i++) { out.push(g.property(i).name); } return out; };
   const lastFx = (X) => { const n = fxList(X); return n[n.length - 1]; };
   // where a point of the layer's own space lands in the comp, through the copy's flip: its transform, then on
-  // text and shape layers (effects in comp space) its Flip FX (Transform effect: scale about the anchor, turn,
-  // then to the position)
+  // text and shape layers (effects in comp space) its Flip FX (Transform effect: scale about the anchor, skew,
+  // turn, then to the position). The skew as After Effects 2027 draws it (self check 2.0.7): a point moves
+  // across the Skew Axis by tan(Skew) times its distance along it, so at axis 0 it moves up and down
   const flipFx = (D) => D.property('ADBE Effect Parade')._kids.find((e) => /Flip FX$/.test(e._name));
+  const skewed = (x, y, sk, ax) => {
+    const k = Math.tan(sk * Math.PI / 180), b = ax * Math.PI / 180, u = x * Math.cos(b) + y * Math.sin(b);
+    return [x - k * u * Math.sin(b), y + k * u * Math.cos(b)];
+  };
   const viaCopy = (ae, D, p, t) => {
     const q = ae.toComp(D, p, t).slice(0, 2), fl = flipFx(D);
     if (!fl || D.threeDLayer) { return q; }
     const g = (k) => fl.property('ADBE Geometry2-' + k)._post(t);
     const A = g('0001'), P = g('0002'), sh = g('0003') / 100, sw = g('0004') / 100, a = g('0007') * Math.PI / 180;
-    const x = (q[0] - A[0]) * sw, y = (q[1] - A[1]) * sh;
+    const [x, y] = skewed((q[0] - A[0]) * sw, (q[1] - A[1]) * sh, g('0005'), g('0006'));
     return [P[0] + x * Math.cos(a) - y * Math.sin(a), P[1] + x * Math.sin(a) + y * Math.cos(a)];
+  };
+  // footage and solids: the Skew FX in the layer's own space, then the copy's flipped transform
+  const viaSkewFx = (ae, D, p, t) => {
+    const e = D.property('ADBE Effect Parade')._kids.find((x) => /Skew FX$/.test(x._name));
+    let v = p;
+    if (e) {
+      const g = (k) => e.property('ADBE Geometry2-' + k)._post(t), A = g('0001'), P = g('0002');
+      const [x, y] = skewed(p[0] - A[0], p[1] - A[1], g('0005'), g('0006'));
+      v = [P[0] + x, P[1] + y];
+    }
+    return ae.toComp(D, v, t).slice(0, 2);
   };
   toolTest('reflection', {
     sel: (s) => [s.cards[0], s.en], params: { opacity: 50, gap: 10 }, update: { side: 'top', stretch: 80 }, animated: false, created: 2,
@@ -394,9 +410,32 @@ export function register(h) {
     after: ({ s, c }) => {
       const D = mirrorOf(c, s.cards[2], 'castShadow');
       const F = fxOf(D, 'Cast Shadow - Flip FX');
-      check(D && F && near(F.property('ADBE Geometry2-0005')._post(0), 30), 'skewed by the light');
+      check(D && F && near(F.property('ADBE Geometry2-0005')._post(0), 30) && near(F.property('ADBE Geometry2-0006')._post(0), 90), 'skewed by the light, across a vertical axis');
       check(near(F.property('ADBE Geometry2-0003')._post(0), -50), 'flattened to half');
       check(lastFx(D) === 'Cast Shadow - Flip FX', () => 'the flip comes last: ' + fxList(D).join(', '));
+    }
+  });
+  // self check 2.0.7: at Skew Axis 0 After Effects moved the shadow's columns up and down, so it stood on end
+  // as a diagonal. It lies on the floor and leans: its far end (the layer's top) half the height below the
+  // floor and tan(30) of that to the left, as the panel preview draws it, on shapes, text and footage alike
+  test('cast shadow: lies on the floor and leans the way the preview does, on shapes, text and footage', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c;
+    for (const L of [s.cards[2], s.en, s.img]) {
+      c.select([L]);
+      const r = call('apply', 'castShadow', asciiJSON({ angle: 30, length: 50, gap: 0 }));
+      if (!check(r.ok, () => `${L._name}: apply ${JSON.stringify(r)}`)) { continue; }
+      const D = mirrorOf(c, L, 'castShadow'), R = L.sourceRectAtTime(0, false), mx = R.left + R.width / 2;
+      const via = flipFx(D) ? viaCopy : viaSkewFx;
+      const base = ae.toComp(L, [mx, R.top + R.height], 0).slice(0, 2), top = ae.toComp(L, [mx, R.top], 0).slice(0, 2);
+      const h = Math.hypot(top[0] - base[0], top[1] - base[1]);
+      const near0 = via(ae, D, [mx, R.top + R.height], 0), far0 = via(ae, D, [mx, R.top], 0);
+      check(near(near0, base, 0.6), () => `${L._name}: the shadow starts at the layer's foot ${r2(near0)} vs ${r2(base)}`);
+      const want = [base[0] - h * 0.5 * Math.tan(30 * Math.PI / 180), base[1] + h * 0.5];
+      check(near(far0, want, 0.8), () => `${L._name}: its far end ${r2(far0)}, wanted ${r2(want)} (on the floor, leaning left)`);
+      // a point beside the foot stays on the floor line: nothing stands on end
+      const side = via(ae, D, [R.left, R.top + R.height], 0), sideB = ae.toComp(L, [R.left, R.top + R.height], 0).slice(0, 2);
+      check(near(side, sideB, 0.6), () => `${L._name}: the foot's left end stays on the floor ${r2(side)} vs ${r2(sideB)}`);
     }
   });
   toolTest('longShadow', {

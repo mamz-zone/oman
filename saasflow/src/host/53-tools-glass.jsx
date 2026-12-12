@@ -151,7 +151,7 @@
         // drives the glass): seen through the body, refracted and frosted, so the glass reads even over a flat
         // background, and on thin text
         var hide = rigFx(L, d, 'ADBE Geometry2', 'Hide FX');
-        wire(hide, [[['ADBE Geometry2-0008', 8], onX(d) + ' ? clamp(' + kx(d)('Layer Through Glass') + ', 0, 100) : 100;']]);
+        wirePct(hide, ['ADBE Geometry2-0008', 8], onX(d) + ' ? clamp(' + kx(d)('Layer Through Glass') + ', 0, 100) : 100');
     });
 
     // ---------------- Chrome: polished metal (chrome, gold, rose gold, silver, copper) ----------------

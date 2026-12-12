@@ -40,13 +40,18 @@
         setExpr(m.property('ADBE Mask Feather'), [axis,
             'var sz = sfV ? sfR.height : sfR.width, F = Math.max(sz * clamp(' + cfg.len + ', 0, 100) / 100, 0.5) * clamp(' + cfg.soft + ', 0, 100) / 100;',
             'sfV ? [0, F] : [F, 0];'].join('\n'));
-        // lean: a skew about the flip edge
+        // lean: a skew about the flip edge. The Transform effect's Skew moves points across its Skew Axis: at
+        // axis 0 it shifts them up and down (self check 2.0.7: the cast shadow stood on end as a diagonal), so a
+        // copy flipped up or down leans with axis 90 and one flipped sideways with axis 0. A positive skew leans
+        // the far end of a bottom copy to the left, as the panel preview draws it. Here the skew
+        // comes before the layer's flip, which squashes it by the stretch and turns it over
         if (cfg.skew && !vec) {
             var e = rigFx(D, def, 'ADBE Geometry2', 'Skew FX');
             var piv = fxSpace(D) + axis + '\nsfFx(sfV ? [sfR.left + sfR.width / 2, sfAx] : [sfAx, sfR.top + sfR.height / 2]);';
             wire(e, [[['ADBE Geometry2-0001', 1], piv], [['ADBE Geometry2-0002', 2], piv],
-                [['ADBE Geometry2-0005', 6], 'clamp(' + cfg.skew + ', -85, 85);'],
-                [['ADBE Geometry2-0006', 7], axis + '\nsfV ? 0 : 90;']]);
+                [['ADBE Geometry2-0005', 6], axis + '\nvar k = Math.max(' + cfg.stretch + ', 0.1) / 100, s = clamp(' + cfg.skew + ', -85, 85) * Math.PI / 180;\n' +
+                    'Math.atan((sfV ? -sfFw : sfFw) * k * Math.tan(s)) * 180 / Math.PI;'],
+                [['ADBE Geometry2-0006', 7], axis + '\nsfV ? 90 : 0;']]);
         }
         // the flat colour of a shadow or a tinted copy (see tintFx: a wired Fill faded the whole copy)
         if (cfg.fill) { tintFx(D, def, 'Tint FX', cfg.color, cfg.fill); }
@@ -60,8 +65,9 @@
                 [['ADBE Geometry2-0002', 2], fp + 'var g = ' + cfg.gap + ';\nsfFx(sfV ? [sfMid, sfAx + sfFw * g] : [sfAx + sfFw * g, sfMid]);'],
                 [['ADBE Geometry2-0011', 3], 0],
                 [['ADBE Geometry2-0003', 4], kk + 'sfV ? -k : 100;'], [['ADBE Geometry2-0004', 5], kk + 'sfV ? 100 : -k;'],
-                [['ADBE Geometry2-0005', 6], cfg.skew ? 'clamp(' + cfg.skew + ', -85, 85);' : 0],
-                [['ADBE Geometry2-0006', 7], axis + '\nsfV ? 0 : 90;'],
+                // the lean (see Skew FX above); here the skew comes after the flip's own scale
+                [['ADBE Geometry2-0005', 6], cfg.skew ? axis + '\nclamp(' + cfg.skew + ', -85, 85) * (sfV ? sfFw : -sfFw);' : 0],
+                [['ADBE Geometry2-0006', 7], axis + '\nsfV ? 90 : 0;'],
                 // a mirror across the layer's own edge on a turned layer: the flip, then a turn by twice its angle
                 [['ADBE Geometry2-0007', 8], fxSpace(D) + 'var sfA0 = sfFx([0, 0]), sfA1 = sfFx([100, 0]);\nMath.atan2(sfA1[1] - sfA0[1], sfA1[0] - sfA0[0]) * 360 / Math.PI;']]);
         }
