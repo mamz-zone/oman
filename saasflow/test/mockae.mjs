@@ -1028,6 +1028,8 @@ export function createAE(opts = {}) {
       this._layers = []; this.layers = new LayerCollection(this); this.id = nextId++; this._selection = [];
       this.motionBlur = false; this.motionGraphicsTemplateName = '';
       this.workAreaStart = 0; this.workAreaDuration = dur;
+      // Item.remove(): out of the project
+      this.remove = () => { const i = app.project.items.indexOf(this); if (i >= 0) { app.project.items.splice(i, 1); } this._removed = true; };
       this._markers = new Leaf({ mn: 'ADBE Marker', name: 'Marker', dims: 'marker', value: null, noExpr: true }, null, null);
       // After Effects takes integers in these ranges only
       const intProp = (key, lo, hi, v0) => {

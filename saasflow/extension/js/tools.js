@@ -649,7 +649,7 @@
     ['audio.library', 'Sound Library', 'مكتبة الأصوات'], ['audio.fx', 'Audio Effects', 'مؤثرات صوتية'], ['audio.react', 'Audio Reactive', 'التفاعل مع الصوت'],
     ['3d.objects', '3D Objects', 'مجسمات ثلاثية الأبعاد'], ['3d.scene', '3D Scene', 'المشهد ثلاثي الأبعاد'],
     ['util.layout', 'Layout', 'التخطيط والمحاذاة'], ['util.layers', 'Layers', 'الطبقات'], ['util.fxstack', 'Effect Stack', 'ترتيب التأثيرات'],
-    ['util.export', 'Export', 'التصدير']
+    ['util.export', 'Export', 'التصدير'], ['util.check', 'Diagnostics', 'الفحص والتشخيص']
   ];
   var SEC_NAME = {};
   SECTIONS.forEach(function (s) { SEC_NAME[s[0]] = [s[1], s[2]]; });

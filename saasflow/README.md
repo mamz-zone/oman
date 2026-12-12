@@ -18,6 +18,15 @@
 
 <div dir="rtl">
 
+## الجديد في 2.0.2
+
+- **زر كيفريم بجانب كل إعداد:** معين (◆) بجانب كل سلايدر وزاوية ولون ومفتاح في كل أداة. اضغطه لإضافة كيفريم عند مؤشر الوقت، ومرة ثانية لحذفه، والأسهم تنقلك للكيفريم السابق والتالي، والزر الأيمن يحذف كل كيفريمات الإعداد. بعد أول كيفريم، أي تعديل من اللوحة يضيف كيفريم عند المؤشر (مثل أفتر إفكتس). والكيفريمات تبقى إذا أعدت تطبيق الأداة.
+- **فحص الأدوات (الأدوات المساعدة › الفحص والتشخيص):** يجرّب الانعكاسات والظلال والحد والزجاج والأشعة والتدرج والتوهج والشبكة على تركيبة اختبار بمقاس تركيبتك، ويقيس أفتر إفكتس نفسه موقع كل جزء وكم يظهر منه، ويعطيك تقريرًا تنسخه وترسله.
+- **بناء الشبكة:** إعادة كتابة جزء ترتيب الظهور الذي كان يعطي «Internal error» على السطر 59. ومفاتيح الشبكة اليدوية صارت تقرّب الكاميرا تلقائيًا (كان التقريب 0 فما يظهر أي انتقال). تحريك الـ Null يحرك الشبكة كلها، وهذا مقصود.
+- **الحد الخارجي:** التوهج أقوى بمرتين، يصل إلى 500%، ومعه «حجم التوهج».
+- **الزجاج السائل:** خيار «ظهور الطبقة عبر الزجاج» (30%) عشان يبان الزجاج على الخلفيات السادة والنصوص الرفيعة، وحواف ولون أقوى.
+- **التدرج الاحترافي:** النص ما يختفي بعد التطبيق.
+
 ## الجديد في 2.0.1
 
 إصلاحات من تجربة حقيقية على طبقات النص:
@@ -57,7 +66,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.1.zip`](dist/SaaSFlow-2.0.1.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.2.zip`](dist/SaaSFlow-2.0.2.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -213,6 +222,15 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.0.2
+
+- **A keyframe button beside every setting:** a diamond next to every slider, angle, colour and switch in every tool. Click it for a key at the playhead, again to remove it; the arrows step to the previous and next key, and right-click clears the setting's keys. Once a setting has a key, every change from the panel keys the playhead (as After Effects does). Keys stay when you apply the tool again.
+- **Self Check (Utilities › Diagnostics):** tries reflections, shadows, outline, glass, rays, gradient, glow and the grid on a test comp the size of yours, lets After Effects measure where each part lands and how much shows, and gives you a report to copy and send.
+- **Grid Builder:** the build-order code that raised "Internal error" at line 59 is rewritten. Grid Focus Keys now zoom in by themselves (with Zoom at 0 a key showed no move). Moving the null moves the whole grid, by design.
+- **Outline:** glow twice as strong, up to 500%, with Glow Size.
+- **Liquid Glass:** Layer Through Glass (30%) so the glass shows over flat backgrounds and thin text, with stronger edges and tint.
+- **Pro Gradient:** text no longer disappears.
+
 ### What's new in 2.0.1
 
 Fixes from real use on text layers:
@@ -252,7 +270,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.1.zip`](dist/SaaSFlow-2.0.1.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.2.zip`](dist/SaaSFlow-2.0.2.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

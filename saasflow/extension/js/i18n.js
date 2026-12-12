@@ -109,6 +109,7 @@
     'need.keys': ['Select keyframes', 'حدّد المفاتيح'],
     'need.textOrNone': ['Text layer, or nothing to create one', 'طبقة نص، أو بدون تحديد لإنشاء واحدة'],
     'need.none': ['Creates its own layer', 'تنشئ طبقتها الخاصة'],
+    'check.done': ['Check finished: copy the report below and send it', 'انتهى الفحص: انسخ التقرير بالأسفل وأرسله'],
     'need.comp': ['Works on the open composition', 'تعمل على التركيبة المفتوحة'],
     'need.footage': ['Works on video / footage layers', 'تعمل على طبقات الفيديو'],
     'need.audio': ['Works on layers with audio', 'تعمل على الطبقات التي فيها صوت'],

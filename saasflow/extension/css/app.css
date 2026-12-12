@@ -572,3 +572,7 @@ html[dir='rtl'] .check .switch.on::after { transform: translateX(-12px); }
   .tcard { min-height: 70px; }
 }
 @media (prefers-reduced-motion: reduce) { .view, .tcard, .tcell, .qa { transition: none; } .palette, .pal-box, .qa.busy { animation: none; } }
+
+/* self check report */
+.check-report { width: 100%; min-height: 220px; font: 10.5px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; resize: vertical; text-align: left; }
+.check-actions { display: flex; justify-content: flex-end; margin-top: 8px; }

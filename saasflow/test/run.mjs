@@ -1846,6 +1846,24 @@ registerUI({ test, check, toolTest, boot, scene, prop, near, r2, asciiJSON, eval
 registerGen({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 registerData({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 
+test('self check: a test comp the size of the active one, every listed tool, a report, nothing left behind', () => {
+  const { ae, call } = boot();
+  const c = ae.newComp('Tall', 1080, 1920, 10, 25);
+  ae.globals.app.project.activeItem = c;
+  const n0 = ae.globals.app.project.items.length;
+  const r = call('apply', 'selfCheck', '{}');
+  check(r.ok && typeof r.report === 'string', () => 'ran ' + JSON.stringify(r).slice(0, 300));
+  const rep = r.report || '';
+  check(/comp 1080x1920 @25/.test(rep), 'the size and rate of the active comp');
+  for (const id of ['reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder']) {
+    check(rep.includes('[' + id + '] applied'), id + ' applied in the check');
+  }
+  check(/SUMMARY: 10\/10/.test(rep), () => 'summary ' + (rep.match(/SUMMARY.*/) || [''])[0]);
+  check(!/EXPRESSION ERRORS/.test(rep), 'no expression errors');
+  check(/made "outline text Outline" \(outline\)/.test(rep) && /made "reflection text Reflection" \(reflect\)/.test(rep), 'lists the layers each tool made');
+  check(ae.globals.app.project.items.length === n0, 'the test comp is removed');
+  check(c.numLayers === 0, 'the active comp untouched');
+});
 // every tool with a slider: a key added from the panel works, and stays through applying the tool again
 test('every tool: slider keys from the panel stay through a re-apply', () => {
   const defs = boot().call('defs');

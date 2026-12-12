@@ -26,6 +26,17 @@
       runLabel: ['Copy to the other layers', 'انسخ إلى بقية الطبقات'],
       c: {}
     },
+    selfCheck: {
+      sec: 'util.check', need: 'none', preview: 'ui', action: true, widget: 'checkReport',
+      icon: '<path d="M9 3.5h6M10 3.5v5.2L5 18a2 2 0 0 0 1.8 2.9h10.4A2 2 0 0 0 19 18l-5-9.3V3.5"/><path d="M7.5 14h9" opacity=".55"/>',
+      name: ['Self Check', 'فحص الأدوات'],
+      kw: ['self check test diagnose report debug problem bug after effects', 'فحص اختبار تشخيص تقرير مشكلة خطأ تجربة'],
+      desc: ['Tries the looks that follow a layer (reflections, shadows, outline, glass, rays, gradient, glow, grid) on a test comp the size of yours, and lets After Effects measure where each part lands and how much of it shows. Copy the report and send it with your bug report.',
+        'يجرّب الأدوات التي تتبع الطبقة (الانعكاسات والظلال والحد والزجاج والأشعة والتدرج والتوهج والشبكة) على تركيبة اختبار بنفس مقاس تركيبتك، ويجعل أفتر إفكتس يقيس موقع كل جزء وكم يظهر منه. انسخ التقرير وأرسله مع وصف المشكلة.'],
+      runLabel: ['Run Check', 'ابدأ الفحص'],
+      onResult: function (r, api) { if (r && r.report) { SF.checkReport = r.report; api.refresh(); } },
+      c: { keep: 'أبقِ تركيبة الاختبار مفتوحة' }
+    },
     cleanup: {
       sec: 'util.layers', need: 'layers', preview: 'ui', action: true,
       icon: '<path d="M4 20l7-7"/><path d="M11 13l6-9 3 2-6 9z"/><path d="M3 21h7" opacity=".5"/>',
@@ -36,6 +47,28 @@
       c: {}
     }
   });
+
+  // ------------------------------------------------------------------ self check report
+  if (SF.host && SF.host.demoA) {
+    SF.host.demoA.selfCheck = function () { return { ok: true, code: 'applied', n: 1, msgKey: 'check.done', report: 'Preview mode: run the check inside After Effects to measure the tools.' }; };
+  }
+  SF.widgets = SF.widgets || {};
+  SF.widgets.checkReport = function (api) {
+    var el = api.el;
+    if (!SF.checkReport) {
+      return el('div', { class: 'note' }, [el('span', { html: api.icon('info') }), el('span', { text: api.pick(['Press Run Check. A test comp is made and removed again; your comps are not touched.', 'اضغط «ابدأ الفحص». تُصنع تركيبة اختبار ثم تُحذف، ولا تُلمس تركيباتك.']) })]);
+    }
+    var ta = el('textarea', { class: 'text-in check-report', readonly: 'readonly', dir: 'ltr', spellcheck: 'false' });
+    ta.value = SF.checkReport;
+    var copy = el('button', { class: 'btn ghost', text: api.pick(['Copy report', 'انسخ التقرير']), onclick: function () {
+      ta.focus(); ta.select();
+      var done = false;
+      try { done = document.execCommand('copy'); } catch (e) { done = false; }
+      if (navigator.clipboard && !done) { navigator.clipboard.writeText(SF.checkReport).then(function () {}, function () {}); done = true; }
+      api.toast(done ? 'ok' : 'warn', api.pick(done ? ['Report copied', 'نُسخ التقرير'] : ['Select the text and copy it', 'حدّد النص وانسخه']));
+    } });
+    return el('div', { class: 'group' }, [el('div', { class: 'group-title', text: api.pick(['Report', 'التقرير']) }), ta, el('div', { class: 'check-actions' }, [copy])]);
+  };
 
   // ------------------------------------------------------------------ effect stack editor
   var TX = {
