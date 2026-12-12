@@ -104,6 +104,11 @@
         ]
     }, function (L) {
         var d = TOOLS.lightRays, K = kx(d), R = kr(d);
+        // text and shape layers draw effects only inside the layer's own box: Grow Bounds gives the rays room
+        if (isVectorLayer(L)) {
+            var gb = rigFx(L, d, 'ADBE Grow Bounds', 'Room FX');
+            wire(gb, [[['ADBE Grow Bounds-0001', 1], 'Math.max(thisComp.width, thisComp.height);']]);
+        }
         var e = rigFx(L, d, 'CC Light Rays', 'Rays FX');
         wire(e, [
             [['CC Light Rays-0001', 1], onOr(d, '', 'Math.max(' + K('Intensity') + ', 0) * (1 - ' + K('Flicker') + ' / 100 * Math.max(0, noise((time - inPoint) * 7.1)))', '0')],

@@ -19,6 +19,11 @@
         setExpr(t.property('ADBE Opacity'), '(' + liveCode('parent.') + ' && ' + onX(def, 'parent.') + ') ? parent.transform.opacity * clamp(' + cfg.op + ', 0, 100) / 100 : 0;');
         // fade: a mask in the copy's own space, opaque at the edge it is flipped about, gone at len
         var m = addMask(D, def.prefix + 'Fade');
+        // alone on the copy the fade mask is in Add mode: an Intersect mask with no mask above it can leave
+        // nothing at all; after masks the copy carries from the layer it intersects them as before
+        var nMasks = 0;
+        try { nMasks = D.property('ADBE Mask Parade').numProperties; } catch (eN) { nMasks = 1; }
+        if (nMasks <= 1) { try { m.maskMode = MaskMode.ADD; } catch (eM) {} }
         setExpr(m.property('ADBE Mask Shape'), [axis,
             'var sz = sfV ? sfR.height : sfR.width, ln = Math.max(sz * clamp(' + cfg.len + ', 0, 100) / 100, 0.5), F = ln * clamp(' + cfg.soft + ', 0, 100) / 100, B = 2000;',
             'var a0, a1;',

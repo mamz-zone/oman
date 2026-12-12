@@ -18,6 +18,15 @@
 
 <div dir="rtl">
 
+## الجديد في 2.0.4
+
+مبني على تقرير الفحص من أفتر إفكتس 2027 الحقيقي:
+
+- **التدرج الاحترافي والتدرج وخريطة التدرج والكروم:** النص كان يختفي تمامًا. السبب: مؤثر Set Matte كان يأخذ القناع من النص نفسه، لكن أفتر إفكتس يطبّق مؤثرات النص والأشكال بعد وضعها في التركيبة، فيقع القناع في مكان آخر. الآن لا يُستعمل على النصوص والأشكال، والتدرج يبقى داخل الحروف.
+- **أشعة الضوء:** كانت تنقص عند حدود النص. أضفنا قبلها مؤثر Grow Bounds حتى تمتد في التركيبة كلها.
+- **الانعكاس والانعكاس على الماء والظل الساقط:** قناع التلاشي صار في وضع Add بدل Intersect حين يكون وحده على النسخة. والفحص يقيس الآن النسخة وأجزاؤها مطفأة واحدًا تلو الآخر، فيظهر بالضبط ما الذي يخفيها إن بقيت مخفية.
+- **الفحص:** خلفية مخططة خلف الزجاج السائل حتى يظهر الانكسار، والشبكة تُقاس عند 4.5 ثانية بعد اكتمال البناء.
+
 ## الجديد في 2.0.3
 
 - **فحص الأدوات أدق:** كل أداة في تركيبة خاصة، والقياس من البكسلات المرسومة فعلًا (الصندوق، تحت النص، حوله، وبعيدًا عنه). كل التعابير تُفحص في عدة أوقات، وتُحفظ صورة PNG لكل حالة في Documents/SaaSFlow/Check. تركيبات الفحص تبقى في مجلد «SaaSFlow Check» داخل المشروع للمعاينة.
@@ -70,7 +79,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.3.zip`](dist/SaaSFlow-2.0.3.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.4.zip`](dist/SaaSFlow-2.0.4.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -226,6 +235,15 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.0.4
+
+From the self check report of a real After Effects 2027:
+
+- **Pro Gradient, Gradient, Gradient Map and Chrome:** the text vanished. Set Matte took its matte from the text itself, but After Effects runs text and shape effects after placing the layer in the comp, so the matte landed elsewhere. It is no longer used on text and shapes; the gradient stays inside the letters.
+- **Light Rays:** were cut at the text's box. Grow Bounds before them lets them spread over the comp.
+- **Reflection, Water Reflection, Cast Shadow:** the fade mask is in Add mode instead of Intersect when it is the copy's only mask. The check now also measures the copy with each part switched off in turn, to show what hides it if it is still hidden.
+- **Self Check:** a striped backdrop behind Liquid Glass so the refraction shows; the grid is measured at 4.5 s, once it has built.
+
 ### What's new in 2.0.3
 
 - **Self Check, sharper:** each tool in its own comp, measured from the pixels actually drawn (the box, below, a ring round it, far away); every expression checked at several times; a PNG of each case in Documents/SaaSFlow/Check; the comps stay in a 'SaaSFlow Check' bin to look at.
@@ -278,7 +296,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.3.zip`](dist/SaaSFlow-2.0.3.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.4.zip`](dist/SaaSFlow-2.0.4.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

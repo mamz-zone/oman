@@ -624,7 +624,7 @@ toolTest('gradient', {
     // a shape layer's effects run in comp space: the card (at 480, 760) spans x 300..660
     check(near(R.property('ADBE Ramp-0001')._post(0), [300, 760]) && near(R.property('ADBE Ramp-0003')._post(0), [660, 760]), 'ramp spans the card left to right');
     check(near(R.property('ADBE Ramp-0007')._post(0), 0), 'no blend with original');
-    check(fxOf(s.cards[0], 'Gradient - Matte FX').property(1)._ref === s.cards[0], 'matte keeps the layer alpha');
+    check(!fxOf(s.cards[0], 'Gradient - Matte FX'), 'no matte from the shape layer itself (it made it vanish)');
   }
 });
 toolTest('gradient', {
@@ -1380,23 +1380,34 @@ test('effect points land on the layer (text, shape, footage)', () => {
 });
 
 // ---------------------------------------------------------------- generators stay inside the layer
-// Gradient Ramp and 4-Color Gradient paint their whole buffer (the whole comp on text and shape layers):
-// a rig that puts one on a layer cuts it back to the layer's own alpha (Set Matte from the layer itself).
+// On text and shape layers After Effects runs effects after placing the layer in the comp, and Gradient Ramp /
+// 4-Color Gradient there keep the layer's own alpha (the gradient shows inside the letters). Set Matte taking
+// the layer itself reads it unplaced, so there it missed the text and the text vanished (seen in After
+// Effects 2.0.3 self check): no self Set Matte on them, and no generator that fills its buffer. On footage
+// (effects in the layer's own space) a generator is still cut back to the layer with Set Matte.
 const FILLERS = ['ADBE Ramp', 'ADBE 4ColorGradient', 'ADBE Fractal Noise', 'ADBE Cell Pattern', 'ADBE Checkerboard', 'ADBE Grid'];
-test('generators on a layer are cut back to its shape', () => {
+const KEEPS_ALPHA = ['ADBE Ramp', 'ADBE 4ColorGradient'];
+test('generators on a layer stay in its shape', () => {
   for (const id of LAYER_TOOLS) {
-    for (const kind of ['text', 'shape']) {
+    for (const kind of ['text', 'shape', 'footage']) {
       const { ae, call } = boot();
-      const s = scene(ae), c = s.c, L = kind === 'text' ? s.en : s.cards[0];
+      const s = scene(ae), c = s.c, L = kind === 'text' ? s.en : (kind === 'shape' ? s.cards[0] : s.img);
       c.select([L]);
       const r = call('apply', id, id === 'wordRotator' ? asciiJSON({ words: 'Fast|Simple|Free' }) : '{}');
       if (!r.ok) { continue; }
       for (const X of c._layers.filter((x) => x === L || x._parentLayer === L)) {
-        const fx = X.property('ADBE Effect Parade')._kids;
+        const fx = X.property('ADBE Effect Parade')._kids, vector = kind !== 'footage';
         fx.forEach((e, i) => {
+          if (vector && e.matchName === 'ADBE Set Matte3' && e.property(1)._ref === X) {
+            check(false, () => `${id} on ${kind}: ${X._name} / ${e._name} takes its matte from the layer itself (the text vanishes in After Effects)`);
+          }
           if (!FILLERS.includes(e.matchName)) { return; }
-          const m = fx.slice(i + 1).find((f) => f.matchName === 'ADBE Set Matte3' && f.property(1)._ref === X);
-          check(!!m, () => `${id} on ${kind}: ${X._name} / ${e._name} paints the whole buffer and nothing cuts it back to the layer`);
+          if (vector) {
+            check(KEEPS_ALPHA.includes(e.matchName), () => `${id} on ${kind}: ${X._name} / ${e._name} fills the whole buffer`);
+          } else {
+            const m = fx.slice(i + 1).find((f) => f.matchName === 'ADBE Set Matte3' && f.property(1)._ref === X);
+            check(!!m, () => `${id} on ${kind}: ${X._name} / ${e._name} paints the whole buffer and nothing cuts it back to the layer`);
+          }
         });
       }
     }

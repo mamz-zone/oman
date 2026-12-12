@@ -24,7 +24,11 @@
     }
     // a generator that fills its whole buffer (Gradient Ramp, 4-Color Gradient) cut back to the layer's own
     // alpha: Set Matte taking the layer itself (the 1.x Gradient's way)
+    // Not on text and shape layers: their effects run after the layer is placed in the comp, while Set Matte
+    // reads the layer unplaced, so the matte missed the text and the text vanished. There Gradient Ramp,
+    // 4-Color Gradient and CC Toner keep the layer's own alpha anyway.
     function selfMatte(L, def, name) {
+        if (isVectorLayer(L)) { return null; }
         var e = rigFx(L, def, 'ADBE Set Matte3', name);
         if (!e) { return null; }
         var ly = fxParam(e, ['ADBE Set Matte3-0001', 1], 'l');

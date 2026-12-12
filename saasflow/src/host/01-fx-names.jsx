@@ -39,6 +39,7 @@
     fxNames('ADBE Optics Compensation', ['Field Of View (FOV)', 'Reverse Lens Distortion', 'FOV Orientation', 'p:View Center',
         'Optimal Pixels (Invalidates Reversal)', 'Resize']);
     fxNames('ADBE Lens Flare', ['p:Flare Center', 'Flare Brightness', 'Lens Type', 'Blend With Original']);
+    fxNames('ADBE Grow Bounds', ['Number of Pixels']);
     fxNames('CC Light Rays', ['Intensity', 'p:Center', 'Radius', 'Warp Softness', 'Shape', 'Direction', 'Color from Source', 'Allow Brightening',
         'c:Color', 'Transfer Mode']);
     fxNames('CC Composite', ['Opacity', 'Composite Original', 'RGB Only']);

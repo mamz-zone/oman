@@ -151,10 +151,13 @@
                 setExpr(fxParam(g, ['ADBE Ramp-0005', 5]), 'clamp(Math.round(' + fx('Gradient - Shape') + '), 1, 2);');
                 var bl = fxParam(g, ['ADBE Ramp-0007', 7]), sc = pctScale(bl);
                 setExpr(bl, '((' + fx(HDR + 'Gradient') + ' != 0) ? clamp(' + fx('Gradient - Blend') + ', 0, 100) : 100) * ' + sc + ';');
-                // keep the layer's own shape: matte the ramp with the layer's original alpha
-                var mt = addFx(L, 'ADBE Set Matte3', 'Gradient - Matte FX');
-                try { mt.property(1).setValue(L.index); } catch (e1) {}
-                try { mt.property(2).setValue(4); } catch (e2) {}
+                // keep the layer's own shape: on footage matte the ramp with the layer's original alpha (text and
+                // shape layers keep their alpha under the ramp; a matte from themselves made them vanish)
+                if (!isVectorLayer(L)) {
+                    var mt = addFx(L, 'ADBE Set Matte3', 'Gradient - Matte FX');
+                    try { mt.property(1).setValue(L.index); } catch (e1) {}
+                    try { mt.property(2).setValue(4); } catch (e2) {}
+                }
             }
             return ok(Ls.length);
         },

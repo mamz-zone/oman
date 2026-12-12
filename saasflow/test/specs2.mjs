@@ -593,8 +593,7 @@ export function register(h) {
       // text effects run in comp space: the ramp runs from the left edge to the right edge of the text in the comp
       const l = ae.toComp(L, [r.left, r.top + r.height / 2], 0), rr = ae.toComp(L, [r.left + r.width, r.top + r.height / 2], 0);
       check(near(a, l.slice(0, 2), 0.01) && near(b, rr.slice(0, 2), 0.01), () => `left to right ${r2(a)} ${r2(b)} / ${r2(l)} ${r2(rr)}`);
-      const M = fxOf(L, 'Gradient Map - Shape FX');
-      check(M && M.property(1)._ref === L, 'cut back to the text');
+      check(!fxOf(L, 'Gradient Map - Shape FX'), 'no Set Matte from the text itself (it made the text vanish)');
     },
     afterUpdate: ({ s }) => { check(near(at(s.en, 'Gradient Map - Across FX', 'ADBE Ramp-0007', 0), 100), 'brightness: the ramp is off'); }
   });

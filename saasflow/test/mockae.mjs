@@ -142,6 +142,7 @@ const FX = {
   'ADBE Echo': ['Echo', [L1('ADBE Echo-0001', 'Echo Time (seconds)', -0.033), L1('ADBE Echo-0002', 'Number Of Echoes', 1, { min: 0 }), L1('ADBE Echo-0003', 'Starting Intensity', 1, { min: 0, maxv: 1 }),
     L1('ADBE Echo-0004', 'Decay', 1, { min: 0, maxv: 1 }), L1('ADBE Echo-0005', 'Echo Operator', 1, { popup: 7 })]],
   'ADBE Posterize Time': ['Posterize Time', [L1('ADBE Posterize Time-0001', 'Frame Rate', 12, { min: 0.1 })]],
+  'ADBE Grow Bounds': ['Grow Bounds', [L1('ADBE Grow Bounds-0001', 'Number of Pixels', 0, { min: 0 })]],
   'ADBE Venetian Blinds': ['Venetian Blinds', [L1('ADBE Venetian Blinds-0001', 'Transition Completion', 0, { max: 100 }), L1('ADBE Venetian Blinds-0002', 'Direction', 0),
     L1('ADBE Venetian Blinds-0003', 'Width', 10, { min: 1 }), L1('ADBE Venetian Blinds-0004', 'Feather', 0, { min: 0 })]],
   'ADBE Linear Wipe': ['Linear Wipe', [L1('ADBE Linear Wipe-0001', 'Transition Completion', 0, { max: 100 }), L1('ADBE Linear Wipe-0002', 'Wipe Angle', 90), L1('ADBE Linear Wipe-0003', 'Feather', 0, { min: 0 })]],
