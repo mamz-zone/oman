@@ -1846,24 +1846,30 @@ registerUI({ test, check, toolTest, boot, scene, prop, near, r2, asciiJSON, eval
 registerGen({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 registerData({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 
-test('self check: a test comp the size of the active one, every listed tool, a report, nothing left behind', () => {
+test('self check: test comps the size of the active one, every listed tool, a report', () => {
   const { ae, call } = boot();
   const c = ae.newComp('Tall', 1080, 1920, 10, 25);
   ae.globals.app.project.activeItem = c;
   const n0 = ae.globals.app.project.items.length;
-  const r = call('apply', 'selfCheck', '{}');
+  const r = call('apply', 'selfCheck', '{"keep": false}');
   check(r.ok && typeof r.report === 'string', () => 'ran ' + JSON.stringify(r).slice(0, 300));
   const rep = r.report || '';
   check(/comp 1080x1920 @25/.test(rep), 'the size and rate of the active comp');
-  for (const id of ['reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder']) {
+  for (const id of ['plain', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder']) {
     check(rep.includes('[' + id + '] applied'), id + ' applied in the check');
   }
-  check(/SUMMARY: 10\/10/.test(rep), () => 'summary ' + (rep.match(/SUMMARY.*/) || [''])[0]);
-  check(!/EXPRESSION ERRORS/.test(rep), 'no expression errors');
-  check(/made "outline text Outline" \(outline\)/.test(rep) && /made "reflection text Reflection" \(reflect\)/.test(rep), 'lists the layers each tool made');
-  check(ae.globals.app.project.items.length === n0, 'the test comp is removed');
+  check(/SUMMARY: 11\/11/.test(rep), () => 'summary ' + (rep.match(/SUMMARY.*/) || [''])[0] + '\n' + rep.split('\n').filter((l) => /ERR/.test(l)).slice(0, 5).join('\n'));
+  check(/offsets: "Check text Outline" -?[\d.]+,-?[\d.]+/.test(rep), () => 'the outline over its text\n' + rep.split('\n').filter((l) => /offsets/.test(l)).slice(0, 4).join('\n'));
+  check(/ink box /.test(rep), 'pixel probes');
+  check(ae.globals.app.project.items.length === n0, 'keep off: the test comps are removed');
   check(c.numLayers === 0, 'the active comp untouched');
+  // kept: in a bin, a frame of each case
+  const r2 = call('apply', 'selfCheck', '{}');
+  const bin = ae.globals.app.project.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
+  check(r2.ok && bin && ae.globals.app.project.items.filter((it) => it.parentFolder === bin).length === 22, 'kept in the SaaSFlow Check bin');
+  check(/frames: /.test(r2.report) && ae.log.frames.length === 11, () => 'frames saved ' + ae.log.frames.length);
 });
+
 // every tool with a slider: a key added from the panel works, and stays through applying the tool again
 test('every tool: slider keys from the panel stay through a re-apply', () => {
   const defs = boot().call('defs');

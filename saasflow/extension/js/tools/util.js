@@ -35,7 +35,7 @@
         'يجرّب الأدوات التي تتبع الطبقة (الانعكاسات والظلال والحد والزجاج والأشعة والتدرج والتوهج والشبكة) على تركيبة اختبار بنفس مقاس تركيبتك، ويجعل أفتر إفكتس يقيس موقع كل جزء وكم يظهر منه. انسخ التقرير وأرسله مع وصف المشكلة.'],
       runLabel: ['Run Check', 'ابدأ الفحص'],
       onResult: function (r, api) { if (r && r.report) { SF.checkReport = r.report; api.refresh(); } },
-      c: { keep: 'أبقِ تركيبة الاختبار مفتوحة' }
+      c: { keep: 'احتفظ بتركيبات الفحص وصورها' }
     },
     cleanup: {
       sec: 'util.layers', need: 'layers', preview: 'ui', action: true,
@@ -56,7 +56,7 @@
   SF.widgets.checkReport = function (api) {
     var el = api.el;
     if (!SF.checkReport) {
-      return el('div', { class: 'note' }, [el('span', { html: api.icon('info') }), el('span', { text: api.pick(['Press Run Check. A test comp is made and removed again; your comps are not touched.', 'اضغط «ابدأ الفحص». تُصنع تركيبة اختبار ثم تُحذف، ولا تُلمس تركيباتك.']) })]);
+      return el('div', { class: 'note' }, [el('span', { html: api.icon('info') }), el('span', { text: api.pick(['Press Run Check. Test comps go into a SaaSFlow Check bin (Ctrl+Z removes them) and a picture of each into Documents/SaaSFlow/Check; your comps are not touched.', 'اضغط «ابدأ الفحص». تُصنع تركيبات اختبار في مجلد «SaaSFlow Check» داخل المشروع (Ctrl+Z يحذفها) وصورة لكل حالة في Documents/SaaSFlow/Check، ولا تُلمس تركيباتك.']) })]);
     }
     var ta = el('textarea', { class: 'text-in check-report', readonly: 'readonly', dir: 'ltr', spellcheck: 'false' });
     ta.value = SF.checkReport;

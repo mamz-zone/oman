@@ -18,6 +18,10 @@
 
 <div dir="rtl">
 
+## الجديد في 2.0.3
+
+- **فحص الأدوات أدق:** كل أداة في تركيبة خاصة، والقياس من البكسلات المرسومة فعلًا (الصندوق، تحت النص، حوله، وبعيدًا عنه). كل التعابير تُفحص في عدة أوقات، وتُحفظ صورة PNG لكل حالة في Documents/SaaSFlow/Check. تركيبات الفحص تبقى في مجلد «SaaSFlow Check» داخل المشروع للمعاينة.
+
 ## الجديد في 2.0.2
 
 - **زر كيفريم بجانب كل إعداد:** معين (◆) بجانب كل سلايدر وزاوية ولون ومفتاح في كل أداة. اضغطه لإضافة كيفريم عند مؤشر الوقت، ومرة ثانية لحذفه، والأسهم تنقلك للكيفريم السابق والتالي، والزر الأيمن يحذف كل كيفريمات الإعداد. بعد أول كيفريم، أي تعديل من اللوحة يضيف كيفريم عند المؤشر (مثل أفتر إفكتس). والكيفريمات تبقى إذا أعدت تطبيق الأداة.
@@ -66,7 +70,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.2.zip`](dist/SaaSFlow-2.0.2.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.3.zip`](dist/SaaSFlow-2.0.3.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -222,6 +226,10 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.0.3
+
+- **Self Check, sharper:** each tool in its own comp, measured from the pixels actually drawn (the box, below, a ring round it, far away); every expression checked at several times; a PNG of each case in Documents/SaaSFlow/Check; the comps stay in a 'SaaSFlow Check' bin to look at.
+
 ### What's new in 2.0.2
 
 - **A keyframe button beside every setting:** a diamond next to every slider, angle, colour and switch in every tool. Click it for a key at the playhead, again to remove it; the arrows step to the previous and next key, and right-click clears the setting's keys. Once a setting has a key, every change from the panel keys the playhead (as After Effects does). Keys stay when you apply the tool again.
@@ -270,7 +278,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.2.zip`](dist/SaaSFlow-2.0.2.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.3.zip`](dist/SaaSFlow-2.0.3.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 
