@@ -802,9 +802,13 @@
     });
 
     // ---------------- Stagger Keys: each layer's keys start a little later ----------------
+    // a small seed starts this generator on small numbers (seed 7: 0.00006, 0.052, 0.045...), so Randomize Keys
+    // moved every layer by the same -4 frames (self check 10): the first numbers are thrown away
     function rng(seed) {
-        var s = (Math.floor(Math.abs(num(seed, 1))) % 2147483646) + 1;
-        return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+        var s = (Math.floor(Math.abs(num(seed, 1))) % 2147483646) + 1, i;
+        var next = function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+        for (i = 0; i < 12; i++) { next(); }
+        return next;
     }
     function groupByLayer(sets) {
         var out = [], i, j;

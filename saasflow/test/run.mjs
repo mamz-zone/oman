@@ -565,6 +565,9 @@ toolTest('cursor', {
       const hit = maxOver((t) => -Math.hypot(P._post(t)[0] - want[0], P._post(t)[1] - want[1]), 0, 9.9, 0.05);
       check(hit.m > -2, () => `cursor reaches card ${k + 1} (closest ${(-hit.m).toFixed(1)} px)`);
     }
+    // Size 100% is a pointer 1.6 times a desktop one on a 1080 frame (26 px tall was lost in a video: self check 10)
+    const sz = fxVal(C, 'Cursor - Size');
+    check(near(prop(C, 'ADBE Scale')._post(0.5), [sz * 1.6, sz * 1.6], 1e-6), () => 'cursor size ' + JSON.stringify(r2(prop(C, 'ADBE Scale')._post(0.5))));
   }
 });
 toolTest('hover', {
@@ -1334,10 +1337,13 @@ function layerBoxComp(ae, L, t) {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
-// effect points that may sit away from the layer by design: [tool, effect name suffix, param name]
+// effect points that may sit away from the layer by design: [tool, effect name suffix, param name, on these
+// kinds of layer only (all if left out)]
 const FX_POINT_FREE = [['lensFlare', 'Flare FX', 'Flare Center'], ['shine', '', 'Center'], ['chrome', 'Shine FX', 'Center'],
   // Polar Warp fits the layer into the effect buffer and back: those two points are buffer points
-  ['polarWarp', 'Fit FX', 'Position'], ['polarWarp', 'Place FX', 'Anchor Point']];
+  ['polarWarp', 'Fit FX', 'Position'], ['polarWarp', 'Place FX', 'Anchor Point'],
+  // CC Page Turn folds the whole effect area, the frame on text and shape: flat, its corner is the frame's
+  ['pageCurl', 'Curl FX', 'Fold Position', ['text', 'shape']]];
 test('effect points land on the layer (text, shape, footage)', () => {
   for (const id of LAYER_TOOLS) {
     for (const kind of ['text', 'shape', 'footage']) {
@@ -1374,7 +1380,7 @@ test('effect points land on the layer (text, shape, footage)', () => {
             if (p._def.dims !== 2 || !p._def.spatial) { continue; }
             // a noise texture offset moves the texture, not a point on screen
             if (/^Offset \(Turbulence\)$/.test(p._name)) { continue; }
-            if (FX_POINT_FREE.some(([tid, en, pn]) => tid === id && e._name.endsWith(en) && p._name === pn)) { continue; }
+            if (FX_POINT_FREE.some(([tid, en, pn, ks]) => tid === id && e._name.endsWith(en) && p._name === pn && (!ks || ks.includes(kind)))) { continue; }
             let v;
             try { v = p._post(t); } catch (err) { continue; }
             const q = fxPointToComp(ae, X, v, t);
@@ -1665,12 +1671,12 @@ test('every tool: the same animation on layers that start later, slid or trimmed
 });
 
 // ---------------------------------------------------------------- glows that fade to nothing
-// A Glow left on Behind (After Effects' default Composite Original) keeps its blurred alpha whatever its
-// intensity: at 0 it drew a black halo round the layer (self check 7, After Effects 2027: Pro Gradient at its
-// default Radiance 0, the ring round the text dark). Every tool applied with its defaults, then switched off:
-// no glow may be Behind while its intensity is 0, except on a layer in Screen or Add mode, where black adds
-// nothing (the liquid glass surface).
-test('every tool: no glow left Behind at intensity 0 (a black halo in After Effects)', () => {
+// A Glow keeps its blurred alpha whatever its intensity: at 0 it drew a dark ring round the layer (self check 7,
+// After Effects 2027: Pro Gradient at its default Radiance 0), and self check 10 measured it in every Composite
+// Original mode (a ring 38% black just outside an opaque square). Only a radius of 0 leaves the layer as it was.
+// Every tool applied with its defaults, then switched off: no glow may keep a radius while its intensity is 0,
+// except on a layer in Screen or Add mode, where black adds nothing (the liquid glass surface).
+test('every tool: no glow keeps a radius at intensity 0 (a dark ring in After Effects)', () => {
   const sels = [(s) => [s.en], (s) => [s.cards[0]], (s) => [s.img], (s) => s.cards, () => []];
   const ids = Object.keys(boot().call('defs'));
   const bad = [], withGlow = [];
@@ -1690,9 +1696,9 @@ test('every tool: no glow left Behind at intensity 0 (a black halo in After Effe
       if (glows.length) { withGlow.push(id); }
       const look = (state) => {
         for (const [L, e] of glows) {
-          for (const t of [0, 0.4, 1, 2.5]) {
-            const cm = e.property('ADBE Glo2-0005')._post(t), it = e.property('ADBE Glo2-0004')._post(t);
-            if (Math.round(cm) === 2 && !(it > 1e-6) && blackShows(L)) { bad.push(`${id} ${state}: "${e.name}" on "${L.name}" Behind at intensity ${r2(it)} (${t} s)`); return; }
+          for (const t of [0, 0.4, 1, 2.5, 6]) {
+            const rd = e.property('ADBE Glo2-0003')._post(t), it = e.property('ADBE Glo2-0004')._post(t);
+            if (!(it > 1e-6) && rd > 1e-6 && blackShows(L)) { bad.push(`${id} ${state}: "${e.name}" on "${L.name}" radius ${r2(rd)} at intensity ${r2(it)} (${t} s)`); return; }
           }
         }
       };
@@ -1994,7 +2000,7 @@ test('self check: the quick check (a script run), test comps the size of the act
   const r = call('apply', 'selfCheck', '{"keep": false}');
   check(r.ok && typeof r.report === 'string', () => 'ran ' + JSON.stringify(r).slice(0, 300));
   const rep = r.report || '';
-  check(/self check 10 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 10, at the size and rate of the active comp');
+  check(/self check 11 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 11, at the size and rate of the active comp');
   check(/built-in sounds: found/.test(rep) && /glow composite \(a 40% grey square[^\n]*1: over [^\n]*\| 2: over [^\n]*\| 3: over /.test(rep), () => 'sounds found, glow composite measured\n' + (rep.match(/^glow composite.*$/m) || [''])[0]);
   ['plain', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder'].forEach((id, i) => {
     check(new RegExp('^\\[' + String(i).padStart(3, '0') + ' ' + id + '\\] [^\\n]*\\| OK \\|', 'm').test(rep), () => id + ' ran in the check\n' + (rep.match(new RegExp('^\\[\\d+ ' + id + '\\].*', 'm')) || [''])[0]);
@@ -2147,7 +2153,7 @@ test('self check: every tool of the panel, one by one, each with its scene, pict
   check(P.activeItem === user, () => 'your comp back in the viewer: ' + (P.activeItem && P.activeItem.name));
   const txt = ae.fsys.files.get(run.dir + '/report.txt');
   const text = txt ? txt.text : '';
-  check(/self check 10/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
+  check(/self check 11/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
   // all of it in one bin, gone again with Remove Test Comps
   const top = P.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
   const outside = P.items.filter((it) => it !== user && it !== top && !(function up(x) { return x && (x === top || up(x.parentFolder)); })(it.parentFolder));

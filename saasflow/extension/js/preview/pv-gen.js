@@ -137,9 +137,11 @@
         if (p.backdrop !== false) { x.fillStyle = p.bgColor || '#0b0716'; x.fillRect(0, 0, CW, CH); }
         for (var i = 0; i < n; i++) {
           var s = sd + i * 4.17, h = function (k) { return hash(s + k * 1.37); };
-          var c = Math.max(env.t, 0) * num(p.speed, 0.2) * (0.6 + 0.8 * h(3)), dd = CW * num(p.size, 55) / 100 * (0.7 + 0.6 * h(4));
-          var bx = CW / 2 + (h(1) - 0.5) * CW * 0.8 + tv * CW * 0.3 * Math.sin(TAU * (c + h(5)));
-          var by = CH / 2 + (h(2) - 0.5) * CH * 0.8 + tv * CH * 0.3 * Math.cos(TAU * (c * 0.8 + h(6)));
+          var c = Math.max(env.t, 0) * num(p.speed, 0.2) * (0.6 + 0.8 * h(3)), dd = Math.max(CW, CH) * num(p.size, 55) / 100 * (0.7 + 0.6 * h(4));
+          // as the host: one band each down the frame, across it by the golden ratio
+          var u = (hash(num(p.seed, 1) * 3.17) + i * 0.618034 + (h(1) - 0.5) * 0.15) % 1, v = (i + 0.5 + (h(2) - 0.5) * 0.5) / n;
+          var bx = CW / 2 + (u - 0.5) * CW * 0.8 + tv * CW * 0.3 * Math.sin(TAU * (c + h(5)));
+          var by = CH / 2 + (v - 0.5) * CH * 0.85 + tv * CH * 0.3 * Math.cos(TAU * (c * 0.8 + h(6)));
           var r = dd / 2 * (1 + 0.15 * Math.sin(TAU * c + i)), rr = r + soft * 1.2;
           var gr = x.createRadialGradient(bx, by, Math.max(r - soft * 1.2, 0), bx, by, rr);
           gr.addColorStop(0, V.rgba(cols[i % 3], op)); gr.addColorStop(1, V.rgba(cols[i % 3], 0));

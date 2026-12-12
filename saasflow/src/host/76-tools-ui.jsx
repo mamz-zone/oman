@@ -679,7 +679,7 @@
             gExpr(S, [nm], 'ADBE Vector Group Opacity', g + '(' + onX(d) + ' && sfI < Math.round(' + K('Count') + ')) ? 100 : 0;');
         }
         var gw = rigFx(S, d, 'ADBE Glo2', 'Glow FX');
-        // On Top (GLOW_ON_TOP): Behind, a low glow was a dark halo round each star
-        wire(gw, [[['ADBE Glo2-0003', 3], 'Math.max(' + K('Size') + ', 1) * 0.8;'], [['ADBE Glo2-0004', 4], 'clamp(' + K('Glow') + ', 0, 100) / 100 * 2;'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
+        // round each star (the star stays on top); no radius at Glow 0: with one it was a dark halo round each star
+        wire(gw, [[['ADBE Glo2-0003', 3], glowRad('', 'Math.max(' + K('Size') + ', 1) * 0.8', 'clamp(' + K('Glow') + ', 0, 100)')], [['ADBE Glo2-0004', 4], 'clamp(' + K('Glow') + ', 0, 100) / 100 * 2;'], [['ADBE Glo2-0005', 5], GLOW_BEHIND]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '35');
     });

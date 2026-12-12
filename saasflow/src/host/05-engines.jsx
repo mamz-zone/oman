@@ -37,17 +37,18 @@
         try { if (ch) { ch.setValue(4); } } catch (e1) {}
         return e;
     }
-    // Glow's Composite Original. 1 ('On Top': the layer itself over its glow): a glow of 0 adds nothing (self
-    // checks 2 to 8: Behind at its default 0, Pro Gradient's radiance drew a black halo round the text), but
-    // the glow stays behind the layer's opaque pixels, so a glow on an adjustment layer over the whole frame
-    // does not show (2.1.0's check: Bloom over the stage, not a pixel changed). 2 ('Behind', After Effects'
-    // default: the layer behind its glow): the light shows over the picture. A layer with transparency round it
-    // (a text, a shape) glows round its edges with 1; a frame-wide adjustment layer needs 2 while it glows
-    // (glowOver). The check measures all three on an opaque square (checkGlowDiag).
-    var GLOW_ON_TOP = 1, GLOW_OVER = 2;
+    // Glow's Composite Original, as self check 10 measured it in After Effects 2027 on an opaque grey square:
+    // 1 ('On Top'): the layer stays on top of its glow; over the square nothing changes, the glow shows only
+    // round its edges (a glow behind). 2 ('Behind'): the layer goes behind its glow; the light shows over the
+    // square too (a glow on top). 3 ('None'): the glow alone. A frame-wide adjustment layer (Bloom) needs 2:
+    // with 1 not a pixel changed (2.1.0's check). No mode makes a glow of 0 harmless: at intensity 0 with a
+    // radius, all three left a ring 38% black just outside the square. Only a radius of 0 does (glowRad).
+    var GLOW_BEHIND = 1, GLOW_OVER = 2;
     // the Composite Original of a glow over a full frame: over the picture while it glows (amount, an expression,
-    // above nothing), inert at 0
-    function glowOver(amount) { return '(' + amount + ') > 0.0001 ? ' + GLOW_OVER + ' : ' + GLOW_ON_TOP + ';'; }
+    // above nothing)
+    function glowOver(amount) { return '(' + amount + ') > 0.0001 ? ' + GLOW_OVER + ' : ' + GLOW_BEHIND + ';'; }
+    // a glow's radius that is 0 while its intensity is 0 (pre: statements both need first)
+    function glowRad(pre, rad, amount) { return (pre ? pre + '\n' : '') + '((' + amount + ') > 0.0001) ? Math.max(' + rad + ', 0) : 0;'; }
     // [[keys, value], ...] on effect e: a string is written as an expression, anything else as a value
     function wire(e, pairs) {
         if (!e) { return; }

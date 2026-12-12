@@ -342,24 +342,45 @@ export function registerPhysics(h) {
   });
 
   // ---------------------------------------------------------------- page curl
+  // CC Page Turn folds the effect's whole area. On a text or shape layer that is the comp's frame (1920 x 1080
+  // here), so the rig moves the frame's corner B to its mirror image across the fold the layer's corner C needs
+  // to reach G: the fold is half way between C and G. across(P, A, B): P mirrored across the line half way
+  // between A and B (the fold that takes A to B)
+  const across = (p, a, b) => {
+    let nx = b[0] - a[0], ny = b[1] - a[1];
+    const l = Math.hypot(nx, ny);
+    if (l < 0.01) { return [p[0], p[1]]; }
+    nx /= l; ny /= l;
+    const dd = (p[0] - (a[0] + b[0]) / 2) * nx + (p[1] - (a[1] + b[1]) / 2) * ny;
+    return [p[0] - 2 * dd * nx, p[1] - 2 * dd * ny];
+  };
   toolTest('pageCurl', {
     sel: (s) => [s.cards[0]], params: { mode: 'in', duration: 1.2, arc: 0 }, update: { corner: 'tl' },
     after: ({ s }) => {
       const L = s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t);
       check(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', 0) === 5, 'bottom right corner control');
-      // comp space: the card sits at 480, 760 (layer point [x, y] shows at [480 + x, 760 + y])
-      check(near(F(0), [-60, 430], 0.01) && near(F(1.3), [660, 870], 0.01), () => 'the corner comes home ' + r2([F(0), F(1.3)]));
+      // comp space: the card's box is 300, 650 - 660, 870; turned, its corner [660, 870] lies twice across it at
+      // [-60, 430], and flat the fold position is the frame's own corner
+      check(near(F(0), across([1920, 1080], [660, 870], [-60, 430]), 0.01) && near(F(1.3), [1920, 1080], 0.01), () => 'the corner comes home ' + r2([F(0), F(1.3)]));
+      check(near(across([660, 870], [1920, 1080], F(0)), [-60, 430], 0.01), () => 'the card\'s corner folds over to [-60, 430] ' + r2(across([660, 870], [1920, 1080], F(0))));
       check(near(O(L, 0), 0, 0.01) && near(O(L, 1.3), 100, 0.01), 'hidden while fully turned');
       check(near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0008', 0), 80, 0.01), 'back opacity');
     },
     afterUpdate: ({ s }) => {
       const L = s.cards[0];
-      check(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', 0) === 2 && near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', 0), [1020, 1090], 0.01), 'top left corner');
+      check(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', 0) === 2 && near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', 0), across([0, 0], [300, 650], [1020, 1090]), 0.01), 'top left corner');
     }
   });
   test('page curl: peels away at the end', () => {
     const k = rig('pageCurl', (s) => [s.cards[0]], { duration: 1 });
     const L = k.s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t);
-    check(near(F(5), [660, 870], 0.01) && F(9.5)[0] < 580 && O(L, 9.999) === 0, () => 'flat, then peeled ' + r2([F(5), F(9.5)]));
+    const G = (t) => across([660, 870], [1920, 1080], F(t));
+    check(near(F(5), [1920, 1080], 0.01) && G(9.5)[0] < 580 && O(L, 9.999) === 0, () => 'flat, then peeled ' + r2([F(5), G(9.5)]));
+  });
+  test('page curl: on footage the fold position is the layer\'s own corner', () => {
+    // footage runs its effects on its own pixels (1200 x 700): the frame is the layer, so no mirror image
+    const k = rig('pageCurl', (s) => [s.img], { mode: 'in', duration: 1, arc: 0 });
+    const L = k.s.img, F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t);
+    check(near(F(0), [-1200, -700], 0.01) && near(F(0.5), [0, 0], 0.01) && near(F(1.1), [1200, 700], 0.01), () => 'turned, half way, home ' + r2([F(0), F(0.5), F(1.1)]));
   });
 }

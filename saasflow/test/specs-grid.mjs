@@ -78,6 +78,10 @@ export function registerGrid(h) {
     const z = Math.min(1920 / 360, 1080 / 220);
     check(near(xy(P(k.cards[1], 0)), [960, 540], 0.01) && near(S(k.cards[1], 0), [100 * z, 100 * z], 0.01), () => 'focus cell fills the frame ' + JSON.stringify(r2(S(k.cards[1], 0))));
     check(near(P(k.cards[0], 0)[0], 960 - 400 * z, 0.01), 'neighbours zoom with it');
+    // part way zoomed in, the focus cell is already in the middle (self check 10: at 80% it sat well off it)
+    k = rig('gridBuilder', { build: 'none', zoom: 80, focus: 3, travel: 0 });
+    const f80 = xy(P(k.cards[2], 0));
+    check(Math.hypot(f80[0] - 960, f80[1] - 540) < 12 && S(k.cards[2], 0)[0] > 200, () => 'zoom 80: the focus cell in the middle ' + JSON.stringify(r2([f80, S(k.cards[2], 0)])));
     k = rig('gridBuilder', { build: 'none', zoom: 0, focus: 3, focusScale: 120, dim: 30, blur: 12 });
     check(near(xy(P(k.cards[2], 0)), [1360, 540], 0.01), 'zoom 0: the grid stays put');
     check(near(S(k.cards[2], 0), [120, 120], 0.01) && near(O(k.cards[2], 0), 100) && near(O(k.cards[0], 0), 30), () => 'focus scale and dim ' + O(k.cards[0], 0));

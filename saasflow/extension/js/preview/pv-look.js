@@ -60,8 +60,8 @@
     draw: function (g, env) {
       var p = env.p, t = env.t, tl = X.targetLayer(env), R = tl.T.rect;
       var u = num(p.originX, 50) / 100 + num(p.sweep, 0) / 100 * Math.sin(TAU * num(p.sweepSpeed, 0.3) * t);
-      var ox = R.x + R.w * u, oy = R.y + R.h * num(p.originY, 30) / 100;
-      var I = Math.max(num(p.intensity, 180), 0) / 100 * (1 - num(p.flicker, 0) / 100 * Math.max(0, V.noise(t * 7.1, 3)));
+      var ox = R.x + R.w * u, oy = R.y + R.h * num(p.originY, 50) / 100;
+      var I = Math.max(num(p.intensity, 100), 0) / 100 * (1 - num(p.flicker, 0) / 100 * Math.max(0, V.noise(t * 7.1, 3)));
       var src = p.fromSource === false ? X.tinted(env, tl.L, p.color || '#fde68a') : tl.L;
       var soft = clamp(num(p.softness, 55), 0, 100) / 100, steps = 14, reach = 0.25 + I * 0.32;
       var Rz = env.layer();
@@ -77,7 +77,7 @@
       env.blit(g, Rz, { blur: 1.5 + soft * 4 });
       env.blit(g, tl.L);
       // the source spot
-      var rg = g.createRadialGradient(ox, oy, 0, ox, oy, Math.max(num(p.radius, 50), 1) * env.k * 1.3);
+      var rg = g.createRadialGradient(ox, oy, 0, ox, oy, Math.max(Math.sqrt(R.w * R.w + R.h * R.h) / 2 * num(p.radius, 100) / 100 * 0.45, 1));
       rg.addColorStop(0, V.rgba(p.color || '#fde68a', 0.5 * Math.min(I, 1.5))); rg.addColorStop(1, V.rgba(p.color || '#fde68a', 0));
       g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = rg; g.fillRect(0, 0, W, H); g.restore();
     }

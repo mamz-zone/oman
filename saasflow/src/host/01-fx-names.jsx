@@ -31,6 +31,7 @@
     fxNames('ADBE Glo2', ['Glow Based On', 'Glow Threshold', 'Glow Radius', 'Glow Intensity', 'Composite Original', 'Glow Operation',
         'Glow Colors', 'Color Looping', 'Color Loops', 'Color Phase', 'A & B Midpoint', 'c:Color A', 'c:Color B', 'Glow Dimensions']);
     fxNames('ADBE Mosaic', ['Horizontal Blocks', 'Vertical Blocks', 'Sharp Colors']);
+    fxNames('ADBE Box Blur2', ['Blur Radius', 'Iterations', 'Blur Dimensions', 'Repeat Edge Pixels']);
     fxNames('ADBE Wave Warp', ['Wave Type', 'Wave Height', 'Wave Width', 'Direction', 'Wave Speed', 'Pinning', 'Phase', 'Antialiasing (Best Quality)']);
     fxNames('CC Light Sweep', ['p:Center', 'Direction', 'Shape', 'Width', 'Sweep Intensity', 'Edge Intensity', 'Edge Thickness', 'c:Light Color', 'Light Reception']);
     fxNames('ADBE Radial Blur', ['Amount', 'p:Center', 'Type', 'Antialiasing (Best Quality)']);

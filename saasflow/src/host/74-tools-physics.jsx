@@ -345,7 +345,7 @@
         wire(ex, [[['ADBE Brightness & Contrast 2-0001', 1], env + '((sfSt == 3) ? 150 : 30) * sfK;']]);
         var gw = rigFx(A, d, 'ADBE Glo2', 'Bloom FX');
         // over the picture while it glows (glowOver): On Top the bloom stayed behind the opaque frame
-        wire(gw, [[['ADBE Glo2-0003', 3], 80], [['ADBE Glo2-0004', 4], env + 'clamp(' + K('Bloom') + ', 0, 100) / 100 * 2.5 * sfK;'],
+        wire(gw, [[['ADBE Glo2-0003', 3], glowRad(env, '80', 'clamp(' + K('Bloom') + ', 0, 100) / 100 * 2.5 * sfK')], [['ADBE Glo2-0004', 4], env + 'clamp(' + K('Bloom') + ', 0, 100) / 100 * 2.5 * sfK;'],
             [['ADBE Glo2-0005', 5], env + glowOver('clamp(' + K('Bloom') + ', 0, 100) / 100 * 2.5 * sfK')]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '50');
     });
@@ -377,9 +377,9 @@
             [['ADBE Radial Blur-0002', 2], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nsfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);'],
             [['ADBE Radial Blur-0003', 3], R('Blur') + ' == 4 ? 1 : 2;']]);
         var gw = rigFx(L, d, 'ADBE Glo2', 'Glow FX');
-        // On Top (GLOW_ON_TOP): Behind, at rest (no glow) it kept a black outline round the layer
-        wire(gw, [[['ADBE Glo2-0003', 3], k + 'Math.max(' + K('Blur Amount') + ', 0) * 1.5 * sfK + 0.001;'],
-            [['ADBE Glo2-0004', 4], k + 'Math.max(' + K('Glow') + ', 0) / 100 * sfK;'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
+        // no radius at rest (no glow): with one it kept a dark outline round the layer, in any composite mode
+        wire(gw, [[['ADBE Glo2-0003', 3], glowRad(k, 'Math.max(' + K('Blur Amount') + ', 0) * 1.5 * sfK', 'Math.max(' + K('Glow') + ', 0) * sfK')],
+            [['ADBE Glo2-0004', 4], k + 'Math.max(' + K('Glow') + ', 0) / 100 * sfK;'], [['ADBE Glo2-0005', 5], GLOW_BEHIND]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '55');
         var cm = k + 'var sfMx = 1 + (' + K('Scale From') + ' / 100 - 1) * sfK, sfMy = sfMx, sfTh = 0, sfFx = 0.5, sfFy = 0.5;';
         buildPivotRig(L, 'blurDissolve', cm, true, false);
@@ -491,11 +491,24 @@
         var e = rigFx(L, d, 'CC Page Turn', 'Curl FX');
         wire(e, [
             [['CC Page Turn-0001', 1], 'var sfCo = ' + R('Corner') + ';\n(sfCo == 1) ? 5 : ((sfCo == 2) ? 4 : ((sfCo == 3) ? 3 : 2));'],
+            // the layer's corner goes to sfF (twice across the layer at the end); the fold is the line half way.
+            // The page CC Page Turn folds is the effect's whole area, and for a text or shape layer that is the
+            // comp's frame: its corner is the frame's, so the frame's corner goes to its mirror image across that
+            // same fold line (with sfF itself, the fold ran through the empty frame and the text never moved: self
+            // check 10). On a layer of its own size the two corners are one, and this is sfF
             [['CC Page Turn-0002', 2], fxSpace(L) + k + ['var sfR = sourceRectAtTime(time, false), sfCo = ' + R('Corner') + ';',
                 'var sfX0 = sfR.left, sfX1 = sfR.left + sfR.width, sfY0 = sfR.top, sfY1 = sfR.top + sfR.height;',
                 'var sfCx = (sfCo == 1 || sfCo == 3) ? sfX1 : sfX0, sfCy = (sfCo <= 2) ? sfY1 : sfY0;',
                 'var sfVx = (sfX0 + sfX1 - sfCx) - sfCx, sfVy = (sfY0 + sfY1 - sfCy) - sfCy, sfLf = ' + K('Arc') + ' / 100 * Math.sin(Math.PI * sfK);',
-                'sfFx([sfCx + sfVx * 2 * sfK - sfVy * sfLf, sfCy + sfVy * 2 * sfK + sfVx * sfLf]);'].join('\n')],
+                'var sfC = sfFx([sfCx, sfCy]), sfF = sfFx([sfCx + sfVx * 2 * sfK - sfVy * sfLf, sfCy + sfVy * 2 * sfK + sfVx * sfLf]);',
+                'var sfB = [(sfCo == 1 || sfCo == 3) ? sfBuf[0] : 0, (sfCo <= 2) ? sfBuf[1] : 0], sfOut = [sfB[0], sfB[1]];',
+                'var sfNx = sfF[0] - sfC[0], sfNy = sfF[1] - sfC[1], sfNl = Math.sqrt(sfNx * sfNx + sfNy * sfNy);',
+                'if (sfNl > 0.01) {',
+                '  sfNx = sfNx / sfNl; sfNy = sfNy / sfNl;',
+                '  var sfDd = (sfB[0] - (sfC[0] + sfF[0]) / 2) * sfNx + (sfB[1] - (sfC[1] + sfF[1]) / 2) * sfNy;',
+                '  sfOut = [sfB[0] - 2 * sfDd * sfNx, sfB[1] - 2 * sfDd * sfNy];',
+                '}',
+                'sfOut;'].join('\n')],
             [['CC Page Turn-0004', 4], fxSpace(L) + 'Math.max(' + K('Curl Radius') + ', 1) * sfFk;'],
             [['CC Page Turn-0005', 5], K('Light Direction') + ';'],
             [['CC Page Turn-0006', 6], 1],

@@ -10,7 +10,7 @@
         'ADBE Fill': 20, 'ADBE Tint': 20, 'ADBE Tritone': 20, 'ADBE Ramp': 20, 'ADBE 4ColorGradient': 20, 'ADBE Color Balance (HLS)': 20, 'ADBE Leave Color': 20,
         'ADBE Brightness & Contrast 2': 20, 'ADBE Posterize': 20, 'ADBE Noise': 25, 'ADBE Bevel Alpha': 30, 'CC Light Sweep': 35,
         'ADBE Glo2': 40, 'CC Light Rays': 40, 'ADBE Lens Flare': 40,
-        'ADBE Gaussian Blur 2': 50, 'ADBE Motion Blur': 50, 'ADBE Radial Blur': 50, 'CC Radial Fast Blur': 50, 'ADBE Channel Blur': 50,
+        'ADBE Gaussian Blur 2': 50, 'ADBE Box Blur2': 50, 'ADBE Motion Blur': 50, 'ADBE Radial Blur': 50, 'CC Radial Fast Blur': 50, 'ADBE Channel Blur': 50,
         'ADBE Drop Shadow': 60, 'ADBE Minimax': 60
     };
     function rigOfEffect(name) {

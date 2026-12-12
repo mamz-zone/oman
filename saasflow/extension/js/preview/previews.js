@@ -1064,7 +1064,7 @@
       var press = 1;
       if (p.click !== false && tc >= 0) { var xx = (tc - 0.04) / 0.24; if (xx > 0 && xx < 1) { press = 1 - 0.18 * Math.sin(Math.PI * xx); } }
       var hand = p.style === 'hand' || (p.style === 'auto' && onT);
-      var s = Math.max(num(p.size, 100), 1) / 100 * 0.8;
+      var s = Math.max(num(p.size, 100), 1) / 100 * 0.8 * 1.6; // the host's CURSOR_K
       var rr = tc >= 0 ? clamp((tc - 0.04) / 0.6, 0, 1) : 1, rd = (8 + 64 * E(rr, 1)) * s;
       var ro = (p.ripple !== false && tc >= 0.04 && tc <= 0.64) ? 1 - clamp((tc - 0.04) / 0.6, 0, 1) : 0;
       if (ro > 0) {

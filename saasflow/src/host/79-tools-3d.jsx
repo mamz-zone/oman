@@ -256,7 +256,7 @@
         gFill(S, ['Along'], 'Ink', K('Color') + ';');
         gRepeat(S, ['Along'], 'Columns', g + 'sfN;', g + '[sfSp, 0];');
         var gw = rigFx(S, d, 'ADBE Glo2', 'Glow FX');
-        // On Top (GLOW_ON_TOP): Behind, Glow 0 laid a black halo round the lines
-        wire(gw, [[['ADBE Glo2-0003', 3], '20 + 60 * clamp(' + K('Glow') + ', 0, 100) / 100;'], [['ADBE Glo2-0004', 4], 'clamp(' + K('Glow') + ', 0, 100) / 100 * 2;'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
+        // round the lines (they stay on top); no radius at Glow 0: with one it laid a dark halo round the lines
+        wire(gw, [[['ADBE Glo2-0003', 3], glowRad('', '20 + 60 * clamp(' + K('Glow') + ', 0, 100) / 100', 'clamp(' + K('Glow') + ', 0, 100)')], [['ADBE Glo2-0004', 4], 'clamp(' + K('Glow') + ', 0, 100) / 100 * 2;'], [['ADBE Glo2-0005', 5], GLOW_BEHIND]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '35');
     });

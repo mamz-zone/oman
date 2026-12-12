@@ -90,7 +90,7 @@
         var sb = rigFx(E, d, 'ADBE Gaussian Blur 2', 'Edge Soft FX');
         wire(sb, [[['ADBE Gaussian Blur 2-0001', 1], 'Math.max(' + KP('Edge Softness') + ', 0);']]);
         var gl = rigFx(E, d, 'ADBE Glo2', 'Edge Bloom FX');
-        wire(gl, [[['ADBE Glo2-0003', 3], 'Math.max(' + KP('Edge Width') + ' * 3, 4);'], [['ADBE Glo2-0004', 4], 'Math.max(' + KP('Edge Light') + ' - 100, 0) / 100 * 1.5;'],
+        wire(gl, [[['ADBE Glo2-0003', 3], glowRad('', 'Math.max(' + KP('Edge Width') + ' * 3, 4)', 'Math.max(' + KP('Edge Light') + ' - 100, 0)')], [['ADBE Glo2-0004', 4], 'Math.max(' + KP('Edge Light') + ' - 100, 0) / 100 * 1.5;'],
             [['ADBE Glo2-0007', 7], 2], [['ADBE Glo2-0012', 12], KP('Light Color') + ';'], [['ADBE Glo2-0013', 13], KP('Light Color') + ';']]);
         wirePct(gl, ['ADBE Glo2-0002', 2], '30');
 

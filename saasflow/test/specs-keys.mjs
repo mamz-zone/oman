@@ -378,6 +378,15 @@ export function registerKeys(h) {
     const ts = Os.map(times);
     check(ts.every((t) => near(t[1] - t[0], 1, 1e-6) && near(t[2] - t[1], 1, 1e-6)), () => 'layers move as one ' + JSON.stringify(ts));
     check(ts.every((t) => Math.abs(t[0] - 1) <= 10 / 30 + 1e-6) && new Set(ts.map((t) => t[0])).size > 1, () => 'within the jitter, not all alike ' + JSON.stringify(ts));
+    // the first numbers of a small seed were all near 0: every layer moved the same way, by the whole jitter
+    // (self check 10, seed 7: -4, -4, -4 frames)
+    for (const seed of [1, 2, 7, 11]) {
+      const k = boot(), s2 = scene(k.ae), O2 = s2.cards.map((L) => { const O = prop(L, 'ADBE Opacity'); O.setValueAtTime(1, 0); O.setValueAtTime(2, 100); return O; });
+      s2.c.select(s2.cards);
+      k.call('apply', 'randomKeys', asciiJSON({ time: 10, seed }));
+      const d = O2.map((O) => Math.round((times(O)[0] - 1) * 30));
+      check(new Set(d).size === 3, () => `seed ${seed}: three different offsets ${JSON.stringify(d)}`);
+    }
     call('apply', 'randomKeys', asciiJSON({ time: 30, mode: 'key', value: 20, seed: 5 }));
     const t2 = Os.map(times), v2 = Os.map(vals);
     check(t2.every((t) => t[0] < t[1] && t[1] < t[2]), () => 'order kept ' + JSON.stringify(t2));

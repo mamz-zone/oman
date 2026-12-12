@@ -19,8 +19,11 @@
     // (overshoot, bounce) and one after the last (loops, go and back). 2.1.0's moments showed several keyframe
     // tools the same as the keys they were given.
     var CHECK_SHOTS_KIND = { keys: [0.8, 2.15, 4.6], keysMany: [0.8, 2.15, 4.6] };
-    // a page curl leaves at the end of the layer (its default); the fast move of the streak is at 0.9-1 s
-    var CHECK_SHOTS_FOR = { gridBuilder: [1, 2.5, 4.5], pageCurl: [4.9, 5.4, 5.9], motionStreak: [0.85, 0.95, 1.2] };
+    // a page curl leaves at the end of the layer (its default); the fast move of the streak is at 0.9-1 s; a
+    // continuous spin turns once in 2 s, so at 1 and 3 s it was upside down both times (2.1.1); the shake is over
+    // by 0.55 s; the riser under Audio React is loudest at 4 s
+    var CHECK_SHOTS_FOR = { gridBuilder: [1, 2.5, 4.5], pageCurl: [4.9, 5.4, 5.9], motionStreak: [0.85, 0.95, 1.2], spin: [0.3, 0.7, 1.6],
+        shake: [0.08, 0.2, 0.4], audioReact: [1, 3, 4] };
     var CHECK_LEN = 6;
     var CHECK_TXT = '\u0627\u0646\u0637\u0644\u0642 Go';
     // the tools that work on something in the text get it: diacritics to reveal, digits to turn Arabic
@@ -61,14 +64,14 @@
         squashStretch: 'keys', staggerKeys: 'keysMany', randomKeys: 'keysMany', bakeKeys: 'exprText', motionStreak: 'keysFast',
         glass: 'glassText', liquidGlass: 'glassText', toneGen: 'out', soundLibrary: 'out', soundDesigner: 'out',
         colorPop: 'picture', posterize: 'picture',
-        audioReact: 'textSound', beatPulse: 'textSound', audioVisualizer: 'sound0', autoDuck: 'sounds', audioCrossfade: 'soundPair',
+        audioReact: 'textRiser', beatPulse: 'textSound', audioVisualizer: 'sound0', autoDuck: 'sounds', audioCrossfade: 'soundPair',
         lockOn: 'tracked', attachToTrack: 'trackedText', trackCornerPin: 'trackedText', trackNull: 'tracked0', trackCensor: 'tracked0', trackSmooth: 'tracked0',
         camRig: 'stage3d', orbitCam: 'stage3d', dollyZoom: 'stage3d'
     };
     // scenes without a picture worth saving ('out': a tool that makes a sound in an empty comp)
     var CHECK_NOPIC = { sound: 1, sounds: 1, soundPair: 1, out: 1 };
     // scenes measured where the text sits
-    var CHECK_BOX = { text: 1, keys: 1, textSound: 1, trackedText: 1, glassText: 1 };
+    var CHECK_BOX = { text: 1, keys: 1, textSound: 1, textRiser: 1, trackedText: 1, glassText: 1 };
     // scenes on an opaque stage (the frame is full): the text's place is measured, and the frame in nine parts
     var CHECK_STAGE = { stage: 1, stage3d: 1, picture: 1 };
     function chkKind(id, need, sec) {
@@ -418,9 +421,11 @@
             // a rhythmic sound for the effects and the beats; a long one for the visualizer (sound at all three moments)
             var A0 = kind === 'sound0' ? chkSound(c, S, 'sounds/riser-dark.wav', 'Check Sound', 0, bin) : chkSound(c, S, 'sounds/typing.wav', 'Check Sound', 0.2, bin);
             if (A0) { S.sounds.push(A0); if (kind === 'sound') { S.sel.push(A0); } }
-        } else if (kind === 'textSound') {
+        } else if (kind === 'textSound' || kind === 'textRiser') {
+            // the beats of the typing for Beat Pulse; a sound that swells for Audio React (the typing's clicks fell
+            // between the moments of the pictures: 2.1.1 showed the text unmoved)
             text(true);
-            var A1 = chkSound(c, S, 'sounds/typing.wav', 'Check Sound', 0.2, bin);
+            var A1 = kind === 'textRiser' ? chkSound(c, S, 'sounds/riser-dark.wav', 'Check Sound', 0, bin) : chkSound(c, S, 'sounds/typing.wav', 'Check Sound', 0.2, bin);
             if (A1) { S.sounds.push(A1); }
         } else if (kind === 'sounds') {
             // music (selected) under a voice (the other sound): the voice ducks the music
@@ -674,6 +679,8 @@
                 try { par('ADBE Glo2-0004', 4).setValue(0); } catch (e3) {}
                 out.push(s + ', at 0: over ' + ink(60, 60, 20) + ' edge ' + ink(60, 27, 2));
             }
+            // what the tools set for a glow of 0 since 2.1.2: no radius (at 0 with a radius every mode left a dark edge)
+            try { par('ADBE Glo2-0005', 5).setValue(1); par('ADBE Glo2-0004', 4).setValue(0); par('ADBE Glo2-0003', 3).setValue(0); out.push('at 0 with radius 0: over ' + ink(60, 60, 20) + ' edge ' + ink(60, 27, 2)); } catch (e6) { out.push('radius 0 ERR ' + e6); }
         } catch (e) { out.push('ERR ' + e); }
         try { if (V) { V.remove(); } } catch (e4) {}
         try { if (c) { c.remove(); } } catch (e5) {}
@@ -717,6 +724,51 @@
         }
         var title = chkLabel(V, tag, [gap, 31], 21, false);
         return { V: V, PV: checkProbe(V), title: title };
+    }
+
+    // what a rig is driven by and what it drives, read at the case's moments, where the picture alone does not
+    // tell: Audio React (the analysed loudness and the scale it gives), Auto Duck (the music's mixer level: the
+    // dB line reads Audio Levels, which the duck leaves alone), Copy Rigs (each card's glow: 2.1.1's picture
+    // showed the first card, the one copied from, without any)
+    function chkDriveDiag(id, c, S, shots) {
+        var out = [], k, i, v, a = [];
+        var at = function (P, t) { try { var x = P.valueAtTime(t, false); return (x instanceof Array) ? x[0] : x; } catch (e) { return null; } };
+        var r = function (x) { return (x === null || x === undefined) ? '?' : chkR(x); };
+        if (id === 'audioReact' && S.target) {
+            var d = TOOLS.audioReact, e = findFx(S.target, d.prefix + 'Amplitude'), lo = findFx(S.target, d.prefix + 'Loudest'), N = null, pk = null, sl = null;
+            try { var ix = e ? e.property(1).value : 0; if (ix > 0) { N = c.layer(ix); } } catch (e0) { N = null; }
+            try { pk = lo ? lo.property(1).value : null; } catch (e1) { pk = null; }
+            try { sl = N ? findFx(N, 'Both Channels').property(1) : null; } catch (e2) { sl = null; }
+            for (k = 0; k < shots.length; k++) {
+                v = sl ? at(sl, shots[k]) : null;
+                a.push(chkSec(shots[k]) + ' ' + r(v) + ((v !== null && pk) ? ' (' + Math.round(v / pk * 100) + '%)' : '') + ' scale ' + r(at(tr(S.target).property('ADBE Scale'), shots[k])));
+            }
+            out.push('loudness (Loudest ' + r(pk) + ') and the scale it gives: ' + a.join(' | ') + (N ? '' : ' | NO ANALYSIS LAYER'));
+        }
+        if (id === 'autoDuck') {
+            for (i = 0; i < S.sounds.length; i++) {
+                var g = fxGroup(S.sounds[i]), P = null;
+                for (k = 1; g && k <= g.numProperties && !P; k++) { if (g.property(k).matchName === A_SM) { P = fxParam(g.property(k), SM_P.ll, 'n'); } }
+                if (!P) { continue; }
+                a = [];
+                for (k = 0; k < shots.length; k++) { a.push(chkSec(shots[k]) + ' ' + r(at(P, shots[k]))); }
+                out.push('"' + S.sounds[i].name + '" mixer left level ' + a.join(' '));
+            }
+        }
+        if (id === 'copyRig' && S.cards) {
+            for (i = 0; i < S.cards.length; i++) {
+                var L = S.cards[i], h = findFx(L, HDR + 'Glow'), p1 = findFx(L, 'Glow - Pass 1'), s = '"' + L.name + '" ';
+                if (!h) { a.push(s + 'no glow'); continue; }
+                try { s += 'on ' + (h.property(1).value ? 1 : 0); } catch (e3) { s += 'on ?'; }
+                if (p1) {
+                    try { s += (p1.enabled === false ? ' PASS 1 OFF' : '') + ' radius ' + r(at(fxParam(p1, ['ADBE Glo2-0003', 3], 'n'), shots[1])) + ' intensity ' + r(at(fxParam(p1, ['ADBE Glo2-0004', 4], 'n'), shots[1])) +
+                        ' composite ' + r(at(fxParam(p1, ['ADBE Glo2-0005', 5], 'n'), shots[1])); } catch (e4) { s += ' pass 1 ERR ' + e4; }
+                } else { s += ' NO PASS 1'; }
+                a.push(s);
+            }
+            out.push('glow @' + shots[1] + 's: ' + a.join('; '));
+        }
+        return out;
     }
 
     // ---------------- one case ----------------
@@ -900,6 +952,8 @@
                 try { mk = A.property('ADBE Marker').numKeys; } catch (eK) { mk = 0; }
                 detail.push('"' + A.name + '" ' + chkR(A.inPoint) + '-' + chkR(A.outPoint) + 's' + (afx.length ? ' fx ' + afx.join(', ') : '') + (lv.length ? ' | dB ' + lv.join(' ') : '') + (mk ? ' | markers ' + mk : ''));
             }
+            var dv = chkDriveDiag(id, c, S, shots);
+            for (i = 0; i < dv.length; i++) { detail.push(dv[i]); }
             if (S.footage) {
                 var tl = [], tn = trackCount(S.footage);
                 for (k = 1; k <= tn; k++) { try { tl.push('"' + trackerAt(S.footage, k).name + '" ' + pointCount(S.footage, k) + (pointCount(S.footage, k) === 1 ? ' point' : ' points')); } catch (eK2) {} }
@@ -943,10 +997,20 @@
                     var b = S.box, m = Math.max(Math.min(W, H) * 0.0108, 6), bx = [], bn = [];
                     for (k = 0; k < 3; k++) { var bk = at(k, [b.cx, b.cy], [b.hw, b.hh]); bx.push(chkSec(shots[k]) + ' ' + vtxt(bk)); bn.push(vnum(bk)); }
                     ink.push('ink box ' + bx.join(' ') + ' | whole ' + whole.join(' '));
+                    var belR = at(1, [b.cx, b.cy + b.h * 1.05], [b.hw, b.hh]);
                     ink.push('  ring L ' + vtxt(at(1, [b.cx - b.hw - m, b.cy], [m / 2, b.hh])) + ' R ' + vtxt(at(1, [b.cx + b.hw + m, b.cy], [m / 2, b.hh])) + ' T ' + vtxt(at(1, [b.cx, b.cy - b.hh - m], [b.hw, m / 2])) +
-                        ' | below ' + vtxt(at(1, [b.cx, b.cy + b.h * 1.05], [b.hw, b.hh])) + ' | far ' + vtxt(at(1, [W / 2, H * 0.12], [W * 0.4, H * 0.08])));
-                    if (id === 'plain') { out.base = { box: bn, whole: wn }; }
-                    else if (run.base && kind === 'text' && !CHECK_TXT_FOR[id] && !CHECK_FILL_FOR[id] && chkSame(bn, run.base.box) && chkSame(wn, run.base.whole)) { notes.push('looks the same as the plain text at all three moments'); }
+                        ' | below ' + vtxt(belR) + ' | far ' + vtxt(at(1, [W / 2, H * 0.12], [W * 0.4, H * 0.08])));
+                    // the box in quarters at the middle moment: a wave or a bend moves ink inside the box without
+                    // changing how much there is (Waves was "the same as the plain text" in self check 10, and so
+                    // was Reflection, its copy below the box)
+                    var quads = function () {
+                        var q = [], qx, qy;
+                        for (qy = -1; qy <= 1; qy += 2) { for (qx = -1; qx <= 1; qx += 2) { q.push(vnum(at(1, [b.cx + qx * b.hw / 2, b.cy + qy * b.hh / 2], [b.hw / 2, b.hh / 2]))); } }
+                        return q;
+                    };
+                    if (id === 'plain') { out.base = { box: bn, whole: wn, below: [vnum(belR)], quads: quads() }; }
+                    else if (run.base && kind === 'text' && !CHECK_TXT_FOR[id] && !CHECK_FILL_FOR[id] && chkSame(bn, run.base.box) && chkSame(wn, run.base.whole) &&
+                        chkSame([vnum(belR)], run.base.below) && chkSame(quads(), run.base.quads)) { notes.push('looks the same as the plain text at all three moments'); }
                     var hid = true;
                     for (k = 0; k < 3; k++) { if (!bn[k] || bn[k][0] > 0.5 || !wn[k] || wn[k][0] > 0.5) { hid = false; } }
                     if (hid) { notes.push('NOTHING SHOWS: the text is gone at all three moments'); }
@@ -1043,7 +1107,7 @@
         var top = projBin('SaaSFlow Check'), bin = top ? chkSubBin(top, 'Run ' + stamp) : null;
         var run = { v: 1, stamp: stamp, dir: D ? D.fsName : '', bin: bin ? bin.id : 0, W: W, H: H, fps: fps, keep: p.keep !== false, src: src ? src.id : 0, srcSig: src ? chkSig(src) : '', ext: chkExt() };
         var lines = [
-            'SaaSFlow ' + VERSION + ' self check 10 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
+            'SaaSFlow ' + VERSION + ' self check 11 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
             'scope: ' + String(p.scope || 'core') + ', ' + Math.round(num(p.count, 0)) + ' tools | started ' + stamp + ' | built-in sounds: ' + (chkExt() ? 'found' : 'NOT FOUND (the extension folder is unknown)'),
             'ink = alpha%/brightness% of the rendered case (.3 1 3 = seconds): box = where the text sits, below = under it, ring = just outside it, far = top of the frame, whole = the whole frame',
             checkUnits(fps),

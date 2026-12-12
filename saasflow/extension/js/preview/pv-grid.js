@@ -125,7 +125,7 @@
         if (bs === 'fly' && !is3) { K *= 1 + 2 * (1 - bc); }
         var dm = clamp(num(p.dim, 100), 0, 100) / 100;
         var it = { k: i, a: (dm + (1 - dm) * w) * ((bs === 'none' || bs === 'scale') ? 1 : bc), blur: num(p.blur, 0) * (1 - w) * env.k * 1.5, sx: K, sy: K, rx: 0, ry: 0, rot: 0 };
-        var x = (me[0] - zm * Q[0]) * zs, y = (me[1] - zm * Q[1]) * zs, z = 0;
+        var pa = 1 - Math.pow(1 - zm, 3), x = (me[0] - pa * Q[0]) * zs, y = (me[1] - pa * Q[1]) * zs, z = 0;
         if (is3) {
           var cv = num(p.curve, 0) * D2R;
           if (Math.abs(cv) > 0.001) { var Rc = Math.max(M.gw * zs, 1) / Math.abs(cv), ph = x / Rc, sn = cv > 0 ? 1 : -1; x = Rc * Math.sin(ph); z = -sn * Rc * (1 - Math.cos(ph)); it.ry += sn * ph / D2R; }

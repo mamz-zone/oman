@@ -50,7 +50,8 @@ export function register(h) {
       for (const L of [s.en, s.cards[0]]) {
         const radii = [1, 2, 3, 4].map((i) => at(L, 'Glow - Pass ' + i, 'ADBE Glo2-0003', 0));
         check(near(radii[0], 60) && near(radii[1], 132) && near(radii[3], 60 * Math.pow(2.2, 3), 1), () => `${L._name}: radii ${r2(radii)}`);
-        check(at(L, 'Glow - Pass 1', 'ADBE Glo2-0005', 0) === 1, `${L._name}: glow on top`);
+        // Composite Original 2: the layer goes behind its glow, the light shows over it (self check 10)
+        check(at(L, 'Glow - Pass 1', 'ADBE Glo2-0005', 0) === 2 && at(L, 'Glow - Pass 3', 'ADBE Glo2-0005', 0) === 2, `${L._name}: glow on top`);
         check(at(L, 'Glow - Pass 2', 'ADBE Glo2-0007', 0) === 2, `${L._name}: A & B colors`);
         const ints = [1, 2, 3, 4].map((i) => at(L, 'Glow - Pass ' + i, 'ADBE Glo2-0004', 0));
         check(ints[0] > ints[1] && ints[1] > ints[2] && ints[3] > 0, () => `${L._name}: each wider pass is fainter ${r2(ints)}`);
@@ -59,6 +60,18 @@ export function register(h) {
     afterUpdate: ({ s }) => {
       check(at(s.en, 'Glow - Pass 1', 'ADBE Glo2-0014', 0) === 2, 'horizontal glow');
       check(near(at(s.en, 'Glow - Pass 1', 'ADBE Glo2-0004', 0), 2), 'intensity 200 %');
+    }
+  });
+  // Composite Original as self check 10 measured it: 1 keeps the layer on top (the glow only round it), 2 puts the
+  // glow over the layer, 3 is the glow alone. Glow only keeps the layer under its wider passes
+  test('glow: behind, on top, glow only', () => {
+    for (const [mode, want] of [['behind', [1, 1, 1]], ['top', [2, 2, 2]], ['only', [3, 2, 2]]]) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, L = s.cards[0];
+      c.select([L]);
+      check(call('apply', 'glow', asciiJSON({ composite: mode, passes: 3 })).ok, mode + ' apply');
+      const got = [1, 2, 3].map((i) => at(L, 'Glow - Pass ' + i, 'ADBE Glo2-0005', 0.5));
+      check(JSON.stringify(got) === JSON.stringify(want), () => `${mode}: ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
     }
   });
   toolTest('glow', {
@@ -82,7 +95,12 @@ export function register(h) {
   });
   toolTest('lightRays', {
     sel: (s) => [s.img], params: { intensity: 150, sweep: 30, sweepSpeed: 1 }, update: { intensity: 220 },
-    after: ({ s }) => { check(fxOf(s.img, 'Light Rays - Rays FX'), 'CC Light Rays added'); }
+    after: ({ s }) => {
+      check(fxOf(s.img, 'Light Rays - Rays FX'), 'CC Light Rays added');
+      // only what lies within the radius streams out: 50 px caught two letters of the title, two wedges (self
+      // check 10). Source Size is a share of the layer's half diagonal (1200 x 700 here)
+      check(near(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0), Math.hypot(1200, 700) / 2, 0.01), () => 'the whole layer is the source ' + r2(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0)));
+    }
   });
   creatorTest('lensFlare', {
     params: { brightness: 130, path: 'drift', flicker: 0 },
@@ -938,6 +956,20 @@ export function register(h) {
     sel: (s) => [s.img], params: { amount: 50 }, update: { mode: 'pinch' }, animated: false,
     after: ({ s }) => { check(near(at(s.img, 'Fisheye - Lens FX', 'ADBE Optics Compensation-0001', 0), 60) && at(s.img, 'Fisheye - Lens FX', 'ADBE Optics Compensation-0002', 0) === 1, 'fisheye'); },
     afterUpdate: ({ s }) => { check(at(s.img, 'Fisheye - Lens FX', 'ADBE Optics Compensation-0002', 0) === 0, 'pinch'); }
+  });
+  // on text Optics Compensation bent the whole frame and the text in its middle barely moved (self check 10): a
+  // Bulge over the layer's own box, in comp points
+  toolTest('fisheye', {
+    label: 'on text, a bulge over the text', sel: (s) => [s.en], params: { amount: 45 }, update: { mode: 'pinch', amount: 90 }, animated: false,
+    after: ({ s, ae }) => {
+      const L = s.en, r = L.sourceRectAtTime(0, false), mid = ae.toComp(L, rectMid(L), 0).slice(0, 2);
+      const half = Math.hypot(r.width, r.height) / 2 * 1.05;
+      check(fxOf(L, 'Fisheye - Lens FX') && fxOf(L, 'Fisheye - Lens FX').matchName === 'ADBE Bulge', 'a bulge');
+      check(near(at(L, 'Fisheye - Lens FX', 'ADBE Bulge-0003', 0), mid, 0.01), () => 'centred on the text ' + r2([at(L, 'Fisheye - Lens FX', 'ADBE Bulge-0003', 0), mid]));
+      check(near(at(L, 'Fisheye - Lens FX', 'ADBE Bulge-0001', 0), half, 0.01) && near(at(L, 'Fisheye - Lens FX', 'ADBE Bulge-0002', 0), half, 0.01), 'as wide as the text');
+      check(near(at(L, 'Fisheye - Lens FX', 'ADBE Bulge-0004', 0), 1, 1e-6), 'outwards');
+    },
+    afterUpdate: ({ s }) => { check(near(at(s.en, 'Fisheye - Lens FX', 'ADBE Bulge-0004', 0), -2, 1e-6), 'pinch: inwards, twice as much'); }
   });
   toolTest('polarWarp', {
     sel: (s) => [s.cards[1]], params: { animate: 'in', duration: 1 }, update: { type: 'pr' },

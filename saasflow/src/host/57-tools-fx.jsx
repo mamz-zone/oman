@@ -170,7 +170,7 @@
             [['ADBE Channel Blur-0003', 3], 'Math.max(' + K('Color Bleed') + ', 0) * 0.7 * ' + amt + ';'], [['ADBE Channel Blur-0005', 5], 1], [['ADBE Channel Blur-0006', 6], 2]]);
         var gw = rigFx(A, d, 'ADBE Glo2', 'Glow FX');
         // over the picture while it glows (glowOver): On Top it stayed behind the opaque frame
-        wire(gw, [[['ADBE Glo2-0003', 3], 24], [['ADBE Glo2-0004', 4], 'Math.max(' + K('Phosphor Glow') + ', 0) / 100 * ' + amt + ';'],
+        wire(gw, [[['ADBE Glo2-0003', 3], glowRad('', '24', 'Math.max(' + K('Phosphor Glow') + ', 0) / 100 * ' + amt)], [['ADBE Glo2-0004', 4], 'Math.max(' + K('Phosphor Glow') + ', 0) / 100 * ' + amt + ';'],
             [['ADBE Glo2-0005', 5], glowOver('Math.max(' + K('Phosphor Glow') + ', 0) / 100 * ' + amt)]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '55');
         var fk = rigFx(A, d, 'ADBE Brightness & Contrast 2', 'Flicker FX');
@@ -283,9 +283,11 @@
         var gb = rigFx(L, d, 'ADBE Gaussian Blur 2', 'Blur FX');
         wire(gb, [[['ADBE Gaussian Blur 2-0001', 1], k + 'Math.max(' + K('Max Blur') + ', 0) * sfK;']]);
         var gw = rigFx(L, d, 'ADBE Glo2', 'Bloom FX');
-        // On Top (GLOW_ON_TOP): Behind, in focus (no bloom) it kept a black outline, and footage hid it
-        wire(gw, [[['ADBE Glo2-0003', 3], k + 'Math.max(' + K('Max Blur') + ', 0) * 1.5 * sfK;'], [['ADBE Glo2-0004', 4], k + 'Math.max(' + K('Lens Bloom') + ', 0) / 100 * sfK;'],
-            [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
+        // no radius while there is no bloom (in focus, or Lens Bloom 0): with one it drew a dark outline; while it
+        // blooms, over the picture (glowOver), else an opaque layer hides it
+        wire(gw, [[['ADBE Glo2-0003', 3], glowRad(k, 'Math.max(' + K('Max Blur') + ', 0) * 1.5 * sfK', 'Math.max(' + K('Lens Bloom') + ', 0) * sfK')],
+            [['ADBE Glo2-0004', 4], k + 'Math.max(' + K('Lens Bloom') + ', 0) / 100 * sfK;'],
+            [['ADBE Glo2-0005', 5], k + glowOver('Math.max(' + K('Lens Bloom') + ', 0) * sfK')]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '60');
     });
 
@@ -483,6 +485,21 @@
         ]
     }, function (L) {
         var d = TOOLS.fisheye, K = kx(d), R = kr(d), on = onX(d);
+        var amt = on + ' ? ' + K('Amount') + ' * (1 + ' + K('Pulse') + ' / 100 * Math.sin((time - inPoint) * ' + K('Pulse Speed') + ' * 2 * Math.PI)) : 0';
+        if (isVectorLayer(L)) {
+            // a text or shape layer's effects work on a frame-sized area, and Optics Compensation bends that whole
+            // area: the text in its middle barely moved (self check 10: as plain). A bulge over the layer's own box
+            // bends the layer itself, outwards (fisheye) or inwards (pinch)
+            var bu = rigFx(L, d, 'ADBE Bulge', 'Lens FX');
+            var rad = fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfRr = Math.max(Math.sqrt(sfR.width * sfR.width + sfR.height * sfR.height) / 2 * 1.05 * sfFk, 1);\n';
+            wire(bu, [
+                [['ADBE Bulge-0001', 1], rad + 'sfRr;'], [['ADBE Bulge-0002', 2], rad + 'sfRr;'],
+                [['ADBE Bulge-0003', 3], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nsfFx([sfR.left + sfR.width / 2, sfR.top + sfR.height / 2]);'],
+                [['ADBE Bulge-0004', 4], 'clamp((' + R('Lens') + ' == 1 ? 1 : -1) * (' + amt + ') / 45, -4, 4);'],
+                [['ADBE Bulge-0006', 6], 2]
+            ]);
+            return;
+        }
         var oc = rigFx(L, d, 'ADBE Optics Compensation', 'Lens FX');
         wire(oc, [
             [['ADBE Optics Compensation-0001', 1], on + ' ? clamp(' + K('Amount') + ' * 1.2 * (1 + ' + K('Pulse') + ' / 100 * Math.sin((time - inPoint) * ' + K('Pulse Speed') + ' * 2 * Math.PI)), 0, 179) : 0;'],

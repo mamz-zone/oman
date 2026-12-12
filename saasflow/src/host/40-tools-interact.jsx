@@ -81,6 +81,7 @@
             'if (sfOn != 0 && ' + fx('Cursor - Ripple') + ' != 0 && sfTc >= 0.04 && sfTc <= 0.64) { sfO = 100 * (1 - clamp((sfTc - 0.04) / 0.6, 0, 1)); }',
             'sfO;'].join('\n');
     }
+    var CURSOR_K = 1.6;
     function drawPointer(S, name, shp, n, hand) {
         addShapeGroup(S, [], name);
         var path = addShapeItem(S, [name], 'ADBE Vector Shape - Group', name + ' Path');
@@ -89,7 +90,8 @@
         path.property('ADBE Vector Shape').setValue(makeShape(shp.v, ins, outs, true));
         var st = addShapeItem(S, [name], 'ADBE Vector Graphic - Stroke', name + ' Stroke');
         st.property('ADBE Vector Stroke Color').setValue([0.08, 0.06, 0.12, 1]);
-        st.property('ADBE Vector Stroke Width').setValue(1.6);
+        // a dark outline that shows the white pointer over white text too
+        st.property('ADBE Vector Stroke Width').setValue(2.2);
         try { st.property('ADBE Vector Stroke Line Join').setValue(2); } catch (e0) {}
         var fl = addShapeItem(S, [name], 'ADBE Vector Graphic - Fill', name + ' Fill');
         setExpr(fl.property('ADBE Vector Fill Color'), fx('Cursor - Color') + ';');
@@ -132,8 +134,9 @@
         setExpr(groupAt(S, ['Ripple']).property('ADBE Vector Transform Group').property('ADBE Vector Group Opacity'), cursorRippleOpacity(n));
         setExpr(tr(S).property('ADBE Position'), cursorPosExpr(n));
         // the pointer is drawn for a comp 1080 pixels on its short side: Size 100% is that size on any comp
-        // (2.1.0's check on a 2160x3840 comp: a cursor half as big)
-        setExpr(tr(S).property('ADBE Scale'), 'var sfS = ' + fx('Cursor - Size') + ' * Math.min(thisComp.width, thisComp.height) / 1080;\n[sfS, sfS];');
+        // (2.1.0's check on a 2160x3840 comp: a cursor half as big). CURSOR_K: 26 pixels tall at 1080 (a desktop
+        // pointer) was lost in a video frame (self check 10); 1.6 times that reads as a pointer on a phone screen
+        setExpr(tr(S).property('ADBE Scale'), 'var sfS = ' + fx('Cursor - Size') + ' * ' + CURSOR_K + ' * Math.min(thisComp.width, thisComp.height) / 1080;\n[sfS, sfS];');
         return S;
     }
     function findCursor(c) {

@@ -18,6 +18,28 @@
 
 <div dir="rtl">
 
+## الجديد في 2.1.2
+
+من تقرير الفحص الشامل الثاني وصوره: 196 حالة، كلها اشتغلت بلا أخطاء، والصور كشفت ما بقي.
+
+- **التوهج الحقيقي: «خلف الطبقة» و«فوق الطبقة» كانا معكوسين منذ 2.0.** قاس الفحص أوضاع Composite Original الثلاثة على مربع معتم: في 1 تبقى الطبقة فوق توهجها، وفي 2 يظهر التوهج فوق الطبقة، و3 للتوهج وحده. الأداة كانت تستعمل العكس، فالخيار الافتراضي «خلف» غطّى البطاقة الملونة بالتوهج حتى بهتت، وهذا على الأغلب سبب بهتان البطاقات المنسوخة في صورة «نسخ التأثيرات». الآن كل خيار يفعل ما يقوله اسمه.
+- **لا حلقة داكنة والتوهج صفر:** القياس نفسه بيّن أن التوهج بقوة صفر يترك حلقة داكنة حول الطبقة (38٪ أسود) في كل الأوضاع، ما دام نصف قطره أكبر من صفر. الآن يصير نصف القطر صفرًا حين تكون القوة صفرًا، في كل أداة فيها توهج: التوهج الحقيقي، وبلوم الإضاءة، وشاشة CRT قديمة، وانتقال الفلاش، والاهتزاز مع الفلاش، وسحب التركيز، والذوبان بالبلور، والحد الخارجي، والزجاج السائل، واللمعات، والفقاعة السائلة، وشبكة المنظور. وفي سحب التركيز صار توهج العدسة يظهر فوق النص وهو يتوهج.
+- **أشعة الضوء:** كان «حجم المصدر» 50 بكسل، وCC Light Rays لا يخرج منه إلا ما يقع داخل هذا الحجم، فخرجت الأشعة من حرفين فقط على شكل شقّين. صار الحجم نسبة من الطبقة: عند 100٪ يغطي الطبقة كلها، فتخرج الأشعة من كل الحروف. وصارت الشدة الافتراضية 100٪ بدل 180٪، والمصدر في منتصف الطبقة.
+- **عدسة عين السمكة على النص والأشكال:** مؤثر Optics Compensation يحني مساحة بحجم الإطار كله، فالنص في وسطها لم يكد يتحرك، وظهر في الصور مثل النص العادي. على النص والأشكال صار انتفاخًا (Bulge) بحجم الطبقة نفسها: للخارج في عين السمكة، وللداخل في التقعّر. الصور والفيديو باقية كما هي.
+- **طي الصفحة على النص والأشكال:** صفحة CC Page Turn على طبقة نص هي الإطار كله، وزاويتها زاوية الإطار، فمرّ الطي في فراغ الإطار ولم يتحرك النص. الآن تُحسب نقطة الطي بحيث يمرّ خط الطي على النص نفسه. الصور والفيديو كما كانت.
+- **مؤشر الفأرة:** حجم 100٪ صار أكبر 1.6 مرة، بحدّ أسمك. كان بحجم مؤشر الكمبيوتر، فضاع في إطار الفيديو.
+- **بناء الشبكة، كاميرا التركيز:** مع تكبير 80٪ كانت الخلية المركّزة بعيدة عن منتصف الإطار. الآن تصل الكاميرا إلى الخلية قبل أن يكتمل التكبير، فتكون الخلية في المنتصف.
+- **عشوائية المفاتيح:** مع البذرة 7 تحركت الطبقات الثلاث كلها −4 إطارات. السبب أن أول أرقام المولّد العشوائي لبذرة صغيرة متقاربة جدًا. الآن تأخذ كل طبقة إزاحة مختلفة.
+- **خلفية فقاعات ملونة:** كانت حول كل فقاعة حافة أغمق من الخلفية، سببها Gaussian Blur الكبير. صار التنعيم بمؤثر Fast Box Blur، ولا يترك حافة داكنة. وصار حجم الفقاعات من الضلع الأطول، وتتوزع على الإطار كله، فلا يبقى أعلى الإطار الطولي فارغًا.
+- **الفحص نفسه (self check 11):**
+  - **لحظات صور جديدة للدوران والاهتزاز:** في الدوران وقعت لحظتان من الثلاث والنص مقلوب تمامًا، وفي الاهتزاز وقعت اللحظات بعد أن هدأ.
+  - **التفاعل مع الصوت:** يُفحص على صوت متصاعد بدل صوت الكتابة، لأن صوت الكتابة كان هادئًا جدًا في لحظات القياس. ويكتب التقرير ارتفاع الصوت وحجم الطبقة في كل لحظة.
+  - **خفض الموسيقى تلقائيًا:** يكتب التقرير مستوى Stereo Mixer في كل لحظة، لأن الأداة تخفض الصوت به لا بـ Audio Levels.
+  - **نسخ التأثيرات:** يكتب التقرير توهج كل بطاقة (نصف القطر والقوة والوضع)، لنعرف لماذا لم يظهر التوهج على البطاقة الأصلية.
+  - **قياس التوهج:** فيه سطر جديد بنصف قطر صفر، ليتأكد على جهازك أن الحلقة الداكنة اختفت.
+  - **«يشبه النص العادي»:** صار يقيس أرباع النص وما تحته، فلم يعد يخطئ مع الأمواج والراية والانعكاس.
+- **اختبارات جديدة:** لأوضاع التوهج الثلاثة، وعين السمكة على النص، وطي الصفحة على النص والصور، وعشوائية المفاتيح بعدة بذور، وكاميرا التركيز مع تكبير 80٪، وحجم المؤشر وحجم مصدر الأشعة. واختبار يمرّ على كل الأدوات ويتأكد ألا يبقى توهج بنصف قطر وقوته صفر. جرّبنا كسر الإصلاح عمدًا، ففشل الاختبار كما ينبغي.
+
 ## الجديد في 2.1.1
 
 من تقرير الفحص الشامل الأول: 196 حالة، مع صورة لكل أداة من جهازك.
@@ -154,7 +176,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.1.zip`](dist/SaaSFlow-2.1.1.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.2.zip`](dist/SaaSFlow-2.1.2.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -310,6 +332,28 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.1.2
+
+From the second full check report and its pictures: 196 cases, all ran without errors, and the pictures showed what was left.
+
+- **Glow: Behind and On Top were the wrong way round since 2.0.** The check measured Glow's three Composite Original modes on an opaque square: with 1 the layer stays over its glow, with 2 the glow shows over the layer, and 3 is the glow alone. The tool used them the other way round, so the default "Glow behind" covered a coloured card with its glow until it washed out. That is most likely why the copied cards looked washed out in the Copy Rigs picture. Each choice now does what its name says.
+- **No dark ring at zero:** the same measurement showed that a glow at intensity 0 still leaves a dark ring round the layer (38% black), in every mode, as long as its radius is above 0. Now the radius is 0 whenever the intensity is 0, in every tool with a glow: Glow, Bloom, CRT Screen, Flash Transition, Shake + Flash, Focus Pull, Blur Dissolve, Outline, Liquid Glass, Sparkles, Liquid Blob and Perspective Grid. Focus Pull's lens bloom now shows over the text while it glows.
+- **Light Rays:** Source Size was 50 pixels, and CC Light Rays only streams out what lies within it, so the rays came from two letters, as two wedges. The size is now a share of the layer: 100% covers the whole layer, so every letter shines. The default intensity is 100% instead of 180%, and the source sits in the middle of the layer.
+- **Fisheye on text and shapes:** Optics Compensation bends a frame-sized area, so the text in its middle hardly moved and looked like plain text in the pictures. On text and shape layers it is now a Bulge the size of the layer itself: outwards for Fisheye, inwards for Pinch. Footage stays as it was.
+- **Page Curl on text and shapes:** on a text layer, CC Page Turn's page is the whole frame and its corner is the frame's corner, so the fold ran through the empty frame and the text never moved. The fold position is now worked out so the fold line crosses the text itself. Footage is as it was.
+- **Cursor:** 100% is now 1.6 times bigger, with a thicker outline. It was the size of a desktop pointer and got lost in a video frame.
+- **Grid Builder, focus camera:** at 80% zoom the focus cell sat well off the middle of the frame. The camera now reaches the cell before the zoom is complete, so the cell is in the middle.
+- **Randomize Keys:** with seed 7 all three layers moved by the same −4 frames, because the first numbers of the random generator are very close together for a small seed. Each layer now gets a different offset.
+- **Blob Background:** each blob had a rim darker than the backdrop, caused by the large Gaussian Blur. The softening is now Fast Box Blur, which leaves no dark rim. The blobs are sized from the long side of the frame and spread over all of it, so the top of a tall frame is no longer empty.
+- **The check itself (self check 11):**
+  - **New picture moments for Spin and Shake:** two of the three old Spin moments caught the text exactly upside down, and the Shake moments came after it had settled.
+  - **Audio React** is checked on a riser instead of the typing sound, which was too quiet at the moments measured. The report gives the loudness and the layer's size at each moment.
+  - **Auto Duck:** the report gives the Stereo Mixer level at each moment, since the tool ducks with it, not with Audio Levels.
+  - **Copy Rigs:** the report gives each card's glow (radius, intensity, mode), so we can see why the source card showed no glow.
+  - **Glow measurement:** a new line with radius 0, to confirm on your machine that the dark ring is gone.
+  - **"Looks the same as the plain text"** now measures the text's quarters and what lies under it, so it no longer flags Waves & Flag or Reflection.
+- **New tests:** for the three glow modes, Fisheye on text, Page Curl on text and footage, Randomize Keys with several seeds, the focus camera at 80% zoom, the cursor size and the light rays' source size. Another test goes through every tool and checks that no glow keeps a radius at intensity 0. We broke the fix on purpose to make sure that test fails.
+
 ### What's new in 2.1.1
 
 From the first full check report: 196 cases, with a picture of each tool from your machine.
@@ -446,7 +490,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.1.zip`](dist/SaaSFlow-2.1.1.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.2.zip`](dist/SaaSFlow-2.1.2.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

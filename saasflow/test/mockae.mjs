@@ -69,6 +69,7 @@ const FX = {
   'ADBE Layer Control': ['Layer Control', [{ mn: 'ADBE Layer Control-0001', name: 'Layer', dims: 'layer', value: 0 }]],
   'ADBE Dropdown Control': ['Dropdown Menu Control', [L1('ADBE Dropdown Control-0001', 'Menu', 1, { dropdown: true })]],
   'ADBE Gaussian Blur 2': ['Gaussian Blur', [L1('ADBE Gaussian Blur 2-0001', 'Blurriness', 0), L1('ADBE Gaussian Blur 2-0002', 'Blur Dimensions', 1), L1('ADBE Gaussian Blur 2-0003', 'Repeat Edge Pixels', 0)]],
+  'ADBE Box Blur2': ['Fast Box Blur', [L1('ADBE Box Blur2-0001', 'Blur Radius', 0, { min: 0 }), L1('ADBE Box Blur2-0002', 'Iterations', 1, { min: 1, maxv: 50 }), L1('ADBE Box Blur2-0003', 'Blur Dimensions', 1, { popup: 3 }), L1('ADBE Box Blur2-0004', 'Repeat Edge Pixels', 0)]],
   'ADBE Drop Shadow': ['Drop Shadow', [L4('ADBE Drop Shadow-0001', 'Shadow Color', [0, 0, 0, 1]), L1('ADBE Drop Shadow-0002', 'Opacity', 127.5, { max: 255 }),
     L1('ADBE Drop Shadow-0003', 'Direction', 135), L1('ADBE Drop Shadow-0004', 'Distance', 5), L1('ADBE Drop Shadow-0005', 'Softness', 0), L1('ADBE Drop Shadow-0006', 'Shadow Only', 0)]],
   'ADBE Fill': ['Fill', [{ mn: 'ADBE Fill-0001', name: 'Fill Mask', dims: 'mask', value: 0 }, L1('ADBE Fill-0007', 'All Masks', 0), L4('ADBE Fill-0002', 'Color', [1, 0, 0, 1]),

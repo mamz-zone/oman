@@ -35,12 +35,16 @@
             var e = rigFx(L, d, 'ADBE Glo2', 'Pass ' + (i + 1));
             if (!e) { return; }
             var use = '(' + onX(d) + ' && ' + i + ' < Math.round(' + K('Layers') + '))';
+            var amt = use + ' ? Math.max(' + K('Intensity') + ', 0) / 100 * Math.pow(1 - clamp(' + K('Falloff') + ', 0, 100) / 100, ' + i + ') * sfK : 0';
             wire(e, [
                 [['ADBE Glo2-0001', 1], '(' + R('Based On') + ' == 2) ? 1 : 2;'],
-                [['ADBE Glo2-0003', 3], use + ' ? Math.max(' + K('Radius') + ', 0) * Math.pow(Math.max(' + K('Spread') + ', 1), ' + i + ') : 0;'],
-                [['ADBE Glo2-0004', 4], live + '\n' + use + ' ? Math.max(' + K('Intensity') + ', 0) / 100 * Math.pow(1 - clamp(' + K('Falloff') + ', 0, 100) / 100, ' + i + ') * sfK : 0;'],
-                // a pass not in use (or the tool off) is On Top: Behind at intensity 0 it kept a black halo
-                [['ADBE Glo2-0005', 5], 'var m = ' + R('Composite') + ';\n!' + use + ' ? ' + GLOW_ON_TOP + ' : (m == 3 ? (' + i + ' == 0 ? 3 : 2) : (m == 2 ? 1 : 2));'],
+                // a pass that adds nothing (not in use, intensity 0, the tool off) has no radius: with one it drew a dark ring
+                [['ADBE Glo2-0003', 3], glowRad(live, use + ' ? ' + K('Radius') + ' * Math.pow(Math.max(' + K('Spread') + ', 1), ' + i + ') : 0', amt)],
+                [['ADBE Glo2-0004', 4], live + '\n' + amt + ';'],
+                // Glow behind: the layer on top of its glow (1); Glow on top: the glow over the layer too (2); Glow only:
+                // the first pass alone (3), the next ones over it (2). Up to 2.1.1 behind and on top were the wrong way
+                // round, so a coloured card washed out to white (self check 10)
+                [['ADBE Glo2-0005', 5], 'var m = ' + R('Composite') + ';\n!' + use + ' ? ' + GLOW_BEHIND + ' : (m == 3 ? (' + i + ' == 0 ? 3 : ' + GLOW_OVER + ') : (m == 2 ? ' + GLOW_OVER + ' : ' + GLOW_BEHIND + '));'],
                 [['ADBE Glo2-0007', 7], '(' + R('Color') + ' == 1) ? 1 : 2;'],
                 [['ADBE Glo2-0008', 8], 1],
                 [['ADBE Glo2-0012', 12], K('Color A') + ';'],
@@ -73,7 +77,8 @@
             if (!e) { return; }
             wire(e, [
                 [['ADBE Glo2-0001', 1], 2],
-                [['ADBE Glo2-0003', 3], 'Math.max(' + K('Radius') + ', 0) * ' + parts[i][1] + ';'],
+                // a part at 0 (the streak by default) has no radius: with one it darkened the frame round the bright parts
+                [['ADBE Glo2-0003', 3], glowRad('', K('Radius') + ' * ' + parts[i][1], onX(d) + ' ? Math.max(' + parts[i][2] + ', 0) : 0')],
                 [['ADBE Glo2-0004', 4], onOr(d, '', 'Math.max(' + parts[i][2] + ', 0) / 100 * ' + (i === 0 ? '0.8' : (i === 1 ? '0.5' : '0.6')), '0')],
                 // its light over the frame (with 1 it stayed behind the opaque picture: 2.1.0's check showed nothing)
                 [['ADBE Glo2-0005', 5], glowOver(onX(d) + ' ? Math.max(' + parts[i][2] + ', 0) : 0')],
@@ -91,15 +96,15 @@
     layerTool({
         id: 'lightRays', title: 'Light Rays', prefix: 'Light Rays - ', stack: 42,
         controls: [
-            ['intensity', 'sl', 'Intensity', rg(0, 600, '%'), 180],
-            ['radius', 'sl', 'Source Size', rg(0, 300, 'px'), 50],
+            ['intensity', 'sl', 'Intensity', rg(0, 600, '%'), 100],
+            ['radius', 'sl', 'Source Size', rg(0, 300, '%'), 100],
             ['softness', 'sl', 'Softness', rg(0, 100, '%'), 55],
             ['shape', 'dd', 'Shape', dd('Round|Square', 'round|square'), 'round'],
             ['direction', 'an', 'Direction', null, 0],
             ['fromSource', 'cb', 'Color from Layer', null, true],
             ['color', 'co', 'Color', null, '#fde68a'],
             ['originX', 'sl', 'Origin X', rg(-100, 200, '%'), 50],
-            ['originY', 'sl', 'Origin Y', rg(-100, 200, '%'), 30],
+            ['originY', 'sl', 'Origin Y', rg(-100, 200, '%'), 50],
             ['sweep', 'sl', 'Sweep', rg(0, 100, '%'), 0],
             ['sweepSpeed', 'sl', 'Sweep Speed', rg(0, 4, 'Hz', 0.05), 0.3],
             ['flicker', 'sl', 'Flicker', rg(0, 100, '%'), 0]
@@ -119,7 +124,10 @@
             [['CC Light Rays-0002', 2], [fxSpace(L) + 'var r = sourceRectAtTime(time, false);',
                 'var u = ' + K('Origin X') + ' / 100 + ' + K('Sweep') + ' / 100 * Math.sin(2 * Math.PI * ' + K('Sweep Speed') + ' * (time - inPoint));',
                 'sfFx([r.left + r.width * u, r.top + r.height * ' + K('Origin Y') + ' / 100]);'].join('\n')],
-            [['CC Light Rays-0003', 3], 'Math.max(' + K('Source Size') + ', 0);'],
+            // CC Light Rays streams out only what lies within Source Size of its centre: a size in pixels (50 up to
+            // 2.1.1) caught two letters of a text, and the rays were two wedges (self check 10). 100% reaches the
+            // corners of the layer's box from its middle, so every letter shines
+            [['CC Light Rays-0003', 3], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nMath.max(Math.sqrt(sfR.width * sfR.width + sfR.height * sfR.height) / 2 * ' + K('Source Size') + ' / 100 * sfFk, 0);'],
             [['CC Light Rays-0004', 4], 'clamp(' + K('Softness') + ', 0, 100);'],
             [['CC Light Rays-0005', 5], 'clamp(' + R('Shape') + ', 1, 2);'],
             [['CC Light Rays-0006', 6], K('Direction') + ';'],

@@ -256,7 +256,7 @@
         // glow from the border's alpha, so any colour glows; Glow Size 0 = sized from the width; twice as strong as
         // the plain Glow effect at the same percent
         wire(g, [[['ADBE Glo2-0001', 1], 1],
-            [['ADBE Glo2-0003', 3], '(' + K('Glow Size') + ' > 0) ? ' + K('Glow Size') + ' : Math.max(' + K('Width') + ' * 4, 16);'],
+            [['ADBE Glo2-0003', 3], glowRad(pu, '(' + K('Glow Size') + ' > 0) ? ' + K('Glow Size') + ' : Math.max(' + K('Width') + ' * 4, 16)', 'Math.max(' + K('Glow') + ', 0) * sfP')],
             [['ADBE Glo2-0004', 4], pu + '\nMath.max(' + K('Glow') + ', 0) / 100 * 2 * sfP;'],
             [['ADBE Glo2-0005', 5], 1], [['ADBE Glo2-0007', 7], 2], [['ADBE Glo2-0012', 12], K('Color') + ';'], [['ADBE Glo2-0013', 13], K('Color') + ';']]);
         wirePct(g, ['ADBE Glo2-0002', 2], '8');

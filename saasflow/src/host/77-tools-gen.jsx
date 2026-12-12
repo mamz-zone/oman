@@ -150,19 +150,31 @@
                 'var sfI = ' + i + ', sfSd = ' + K('Seed') + ' * 7.31 + sfI * 4.17;',
                 'function sfH(k) { return sfHash(sfSd + k * 1.37); }',
                 'var sfW = thisComp.width, sfHh = thisComp.height, sfC = (time - inPoint) * ' + K('Speed') + ' * (0.6 + 0.8 * sfH(3)), sfTv = clamp(' + K('Travel') + ', 0, 100) / 100;',
-                'var sfD = sfW * ' + K('Size') + ' / 100 * (0.7 + 0.6 * sfH(4));'].join('\n') + '\n';
+                // sized from the frame's long side (from its width, a tall frame got small blobs) and spread over it:
+                // one band each down the frame, across it by the golden ratio (at random, five blobs left the top of
+                // a tall frame empty: self check 10)
+                'var sfD = Math.max(sfW, sfHh) * ' + K('Size') + ' / 100 * (0.7 + 0.6 * sfH(4));',
+                'var sfNb = Math.max(Math.round(' + K('Blobs') + '), 1);',
+                'var sfU = (sfHash(' + K('Seed') + ' * 3.17) + sfI * 0.618034 + (sfH(1) - 0.5) * 0.15) % 1, sfV = (sfI + 0.5 + (sfH(2) - 0.5) * 0.5) / sfNb;'].join('\n') + '\n';
             addShapeGroup(S, [], nm);
             gEllipse(S, [nm], 'Blob Shape', g + '[sfD * (1 + 0.15 * Math.sin(2 * Math.PI * sfC + sfI)), sfD * (1 + 0.15 * Math.cos(2 * Math.PI * sfC * 0.7 + sfI))];');
             gFill(S, [nm], 'Blob Fill', '[' + K('Color 1') + ', ' + K('Color 2') + ', ' + K('Color 3') + '][' + (i % 3) + '];');
-            gExpr(S, [nm], 'ADBE Vector Position', g + '[(sfH(1) - 0.5) * sfW * 0.8 + sfTv * sfW * 0.3 * Math.sin(2 * Math.PI * (sfC + sfH(5))), (sfH(2) - 0.5) * sfHh * 0.8 + sfTv * sfHh * 0.3 * Math.cos(2 * Math.PI * (sfC * 0.8 + sfH(6)))];');
+            gExpr(S, [nm], 'ADBE Vector Position', g + '[(sfU - 0.5) * sfW * 0.8 + sfTv * sfW * 0.3 * Math.sin(2 * Math.PI * (sfC + sfH(5))), (sfV - 0.5) * sfHh * 0.85 + sfTv * sfHh * 0.3 * Math.cos(2 * Math.PI * (sfC * 0.8 + sfH(6)))];');
             gExpr(S, [nm], 'ADBE Vector Group Opacity', '(' + i + ' < Math.round(' + K('Blobs') + ')) ? clamp(' + K('Blob Opacity') + ', 0, 100) : 0;');
         }
         addShapeGroup(S, [], 'Backdrop');
         gRect(S, ['Backdrop'], 'Backdrop Rect', 'var sfB = Math.max(' + K('Softness') + ', 0) * 3 + 8;\n[thisComp.width + sfB, thisComp.height + sfB];');
         gFill(S, ['Backdrop'], 'Backdrop Fill', K('Backdrop Color') + ';');
         gExpr(S, ['Backdrop'], 'ADBE Vector Group Opacity', '(' + K('Backdrop') + ' != 0) ? 100 : 0;');
-        var bl = rigFx(S, d, 'ADBE Gaussian Blur 2', 'Soften FX');
-        wire(bl, [[['ADBE Gaussian Blur 2-0001', 1], 'Math.max(' + K('Softness') + ', 0);'], [['ADBE Gaussian Blur 2-0003', 3], 1]]);
+        // Fast Box Blur, three passes: as soft as a Gaussian, and it cannot dip below the colours it blurs. A large
+        // Gaussian Blur left a rim darker than the backdrop round each blob (self check 10: 0,0,17 against 11,7,22)
+        var bl = addFxAny(S, ['ADBE Box Blur2'], d.prefix + 'Soften FX');
+        if (bl) {
+            wire(bl, [[['ADBE Box Blur2-0001', 1], 'Math.max(' + K('Softness') + ', 0) * 0.55;'], [['ADBE Box Blur2-0002', 2], 3], [['ADBE Box Blur2-0004', 4], 1]]);
+        } else {
+            bl = rigFx(S, d, 'ADBE Gaussian Blur 2', 'Soften FX');
+            wire(bl, [[['ADBE Gaussian Blur 2-0001', 1], 'Math.max(' + K('Softness') + ', 0);'], [['ADBE Gaussian Blur 2-0003', 3], 1]]);
+        }
         bgBottom(S);
     });
 
@@ -498,7 +510,7 @@
         gFill(S, ['Blob'], 'Fill', K('Fill Color') + ';', '(' + K('Fill') + ' != 0) ? 100 : 0;');
         gExpr(S, ['Blob'], 'ADBE Vector Rotation', '(' + onX(d) + ') ? (time - inPoint) * ' + K('Spin') + ' : 0;');
         var gw = rigFx(S, d, 'ADBE Glo2', 'Glow FX');
-        // On Top (GLOW_ON_TOP): Behind, a low glow was a dark halo round the blob
-        wire(gw, [[['ADBE Glo2-0003', 3], 'Math.max(' + K('Size') + ', 1) * 0.25;'], [['ADBE Glo2-0004', 4], 'clamp(' + K('Glow') + ', 0, 100) / 100 * 1.5;'], [['ADBE Glo2-0005', 5], GLOW_ON_TOP]]);
+        // round the blob (the blob stays on top); no radius at Glow 0: with one it was a dark halo round the blob
+        wire(gw, [[['ADBE Glo2-0003', 3], glowRad('', 'Math.max(' + K('Size') + ', 1) * 0.25', 'clamp(' + K('Glow') + ', 0, 100)')], [['ADBE Glo2-0004', 4], 'clamp(' + K('Glow') + ', 0, 100) / 100 * 1.5;'], [['ADBE Glo2-0005', 5], GLOW_BEHIND]]);
         wirePct(gw, ['ADBE Glo2-0002', 2], '40');
     });

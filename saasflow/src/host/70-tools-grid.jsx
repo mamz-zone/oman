@@ -212,8 +212,11 @@
             'var sfBl = ' + K('Others Blur') + ' * (1 - sfW);',
             'var sfRx = sfC.transform.xRotation.value + ' + K('Tilt X') + ', sfRy = sfC.transform.yRotation.value + ' + K('Tilt Y') + ', sfRz = sfC.transform.zRotation.value;',
             'if (sfBs == 5 && sf3) { sfRx += -90 * (1 - sfBc); }',
-            // position in the controller null space, relative to its anchor (the view center)
-            'var sfX = (sfMe[0] - sfZm * sfQ[0]) * sfZs, sfY = (sfMe[1] - sfZm * sfQ[1]) * sfZs, sfZ = 0;',
+            // position in the controller null space, relative to its anchor (the view center). The view moves onto
+            // the focus cell faster than it zooms (sfPa): moved in step with Zoom, at 80% the cell sat a fifth of its
+            // way out, times the zoom (Grid Focus Keys, self check 10: the focus well off the middle)
+            'var sfPa = 1 - Math.pow(1 - sfZm, 3);',
+            'var sfX = (sfMe[0] - sfPa * sfQ[0]) * sfZs, sfY = (sfMe[1] - sfPa * sfQ[1]) * sfZs, sfZ = 0;',
             'var sfCv = ' + K('Curve') + ' * Math.PI / 180;',
             'if (Math.abs(sfCv) > 0.001) {',
             '  var sfRc = Math.max(sfGw * sfZs, 1) / Math.abs(sfCv), sfPh = sfX / sfRc, sfSn = (sfCv > 0) ? 1 : -1;',

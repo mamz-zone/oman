@@ -77,7 +77,9 @@ export function registerGen(h) {
       check(XF(S, ['Blob 5'], 'ADBE Vector Group Opacity', 0) === 85 && XF(S, ['Blob 6'], 'ADBE Vector Group Opacity', 0) === 0, 'five blobs');
       const p = (t) => XF(S, ['Blob 1'], 'ADBE Vector Position', t);
       check(dist(p(0), p(2)) > 20, () => 'drifting ' + r2([p(0), p(2)]));
-      check(near(FX(S, 'Blobs BG - Soften FX', 'ADBE Gaussian Blur 2-0001', 0), 220, 1e-6) && FX(S, 'Blobs BG - Soften FX', 'ADBE Gaussian Blur 2-0003', 0) === 1, 'soft, with edges repeated');
+      // Fast Box Blur, three passes (a Gaussian Blur this large left a dark rim round each blob)
+      check(near(FX(S, 'Blobs BG - Soften FX', 'ADBE Box Blur2-0001', 0), 220 * 0.55, 1e-6) && FX(S, 'Blobs BG - Soften FX', 'ADBE Box Blur2-0002', 0) === 3 &&
+        FX(S, 'Blobs BG - Soften FX', 'ADBE Box Blur2-0004', 0) === 1, 'soft, with edges repeated');
       const cols = [1, 2, 3].map((i) => IT(S, ['Blob ' + i], 'Blob Fill', 'ADBE Vector Fill Color', 0).slice(0, 3));
       check(dist(cols[0], cols[1]) > 0.1 && dist(cols[1], cols[2]) > 0.1, 'three colours');
     },
