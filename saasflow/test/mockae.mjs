@@ -331,7 +331,10 @@ export function createAE(opts = {}) {
   const log = { exprSet: [], undo: 0, maxUndoDepth: 0, guessedMN: [], traps: [] };
   const strict = { fx: false };
   // createAtCTI: new layers start at the playhead; noAME: Media Encoder is missing; frameAsync: saveFrameToPng writes nothing
-  const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false };
+  // viewerStays: openInViewer leaves the active comp as it was; noScriptTrackers: a script cannot add a tracker
+  // (only After Effects' own Track Motion command makes one)
+  const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false, viewerStays: false, noScriptTrackers: false };
+  let cmdBusy = false;
   let nextId = 1;
   const evalStack = [];
 
@@ -372,6 +375,15 @@ export function createAE(opts = {}) {
       this._invalidateSubtree();
       if (top !== this) { for (const k of top._kids) { k._invalidateSubtree(); } }
       revalidate(top);
+    }
+    // a selected property is one of its layer's selectedProperties (After Effects keeps them per layer)
+    get selected() { const L = this._layer; return !!(L && L.selectedProperties && L.selectedProperties.indexOf(findSuccessor(this)) >= 0); }
+    set selected(v) {
+      const L = this._layer, me = findSuccessor(this);
+      if (!L || !L.selectedProperties) { return; }
+      const i = L.selectedProperties.indexOf(me);
+      if (v && i < 0) { L.selectedProperties.push(me); }
+      if (!v && i >= 0) { L.selectedProperties.splice(i, 1); }
     }
   }
   // after a structural change, the live tree is reachable again through fresh lookups:
@@ -426,7 +438,6 @@ export function createAE(opts = {}) {
     set maskMode(v) { this._chk(); if (!this._def.mask) { throw new Error('not a mask'); } this._maskMode = v; }
     get inverted() { this._chk(); return !!this._inverted; }
     set inverted(v) { this._chk(); if (!this._def.mask) { throw new Error('not a mask'); } this._inverted = !!v; }
-    get selected() { return false; }
   }
   function findSuccessor(p) { let q = p; while (q && q._successor) { q = q._successor; } return q; }
 
@@ -742,7 +753,8 @@ export function createAE(opts = {}) {
       const kids = [{ mn: 'ADBE Mask Parade', name: 'Masks', indexed: true, kids: [], add: (mn) => (mn === 'ADBE Mask Atom' ? MASK_ATOM() : null) },
         { mn: 'ADBE Effect Parade', name: 'Effects', indexed: true, kids: [], add: (mn) => (kind === 'audio' && !/^ADBE Aud /.test(mn) ? null : fxDef(mn, opts.units)) }, transformDef(is3),
         { mn: 'ADBE Marker', name: 'Marker', dims: 'marker', value: null, noExpr: true }];
-      if (kind === 'footage' || kind === 'solid') { kids.push({ mn: 'ADBE MTrackers', name: 'Motion Trackers', indexed: true, kids: [], add: (mn) => (mn === 'ADBE MTracker' ? TRACKER() : null) }); }
+      // a precomp layer can be tracked as well (its rendered frames are what the tracker reads)
+      if (kind === 'footage' || kind === 'solid' || kind === 'precomp') { kids.push({ mn: 'ADBE MTrackers', name: 'Motion Trackers', indexed: true, kids: [], add: (mn) => (mn === 'ADBE MTracker' && (cmdBusy || !prefs.noScriptTrackers) ? TRACKER() : null) }); }
       if (kind === 'camera') {
         kids.push({ mn: 'ADBE Camera Options Group', name: 'Camera Options', kids: [L1('ADBE Camera Zoom', 'Zoom', 2666.7, { min: 1 }), L1('ADBE Camera Depth of Field', 'Depth of Field', 0),
           L1('ADBE Camera Focus Distance', 'Focus Distance', 2666.7, { min: 1 }), L1('ADBE Camera Aperture', 'Aperture', 25.3, { min: 0 }), L1('ADBE Camera Blur Level', 'Blur Level', 100, { min: 0 })] });
@@ -1074,7 +1086,8 @@ export function createAE(opts = {}) {
       return true;
     }
     openInEssentialGraphics() { log.egOpen = (log.egOpen || 0) + 1; }
-    openInViewer() { log.viewer = this.name; }
+    // the comp in the viewer is the active one (menu commands act on it)
+    openInViewer() { log.viewer = this.name; log.viewers = (log.viewers || 0) + 1; if (!prefs.viewerStays) { app.project.activeItem = this; } }
     get markerProperty() { return this._markers; }
     // the Essential Graphics controllers added to this comp, in order
     get motionGraphicsTemplateControllerCount() { return log.egp.filter((e) => e.comp === this).length; }
@@ -1518,7 +1531,14 @@ export function createAE(opts = {}) {
     return true;
   };
   File.prototype.toString = function () { return this.fsName; };
-  File.prototype.open = function (mode) { this._mode = mode; if (mode === 'r' && !fsys.files.has(this.fsName)) { return false; } if (mode === 'w') { this._buf = ''; } return true; };
+  File.prototype.open = function (mode) {
+    this._mode = mode;
+    if (mode === 'r' && !fsys.files.has(this.fsName)) { return false; }
+    if (mode === 'w') { this._buf = ''; }
+    // append: writes go after what the file holds
+    if (mode === 'a') { this._mode = 'w'; this._buf = String((fsys.files.get(this.fsName) || {}).text || ''); }
+    return true;
+  };
   File.prototype.write = function (s) { if (this._mode !== 'w') { throw new Error('File not open for writing'); } this._buf += String(s); return true; };
   File.prototype.read = function () { if (this._mode !== 'r') { throw new Error('File not open for reading'); } const f = fsys.files.get(this.fsName); return String((f && f.text) || ''); };
   File.prototype.close = function () { if (this._mode === 'w') { fsys.files.set(this.fsName, { size: this._buf.length, text: this._buf, encoding: this.encoding }); } this._mode = null; return true; };
@@ -1530,6 +1550,7 @@ export function createAE(opts = {}) {
     this.fsName = String(p && p.fsName ? p.fsName : p).replace(/\\/g, '/').replace(/\/$/, '') || '/'; this.absoluteURI = this.fsName; this.name = this.fsName.split('/').pop();
   }
   Object.defineProperty(Folder.prototype, 'exists', { get() { return fsys.dirs.has(this.fsName); } });
+  Object.defineProperty(Folder.prototype, 'parent', { get() { const a = this.fsName.split('/').slice(0, -1).join('/'); return a ? new Folder(a) : null; } });
   Folder.prototype.create = function () { const parts = this.fsName.split('/'); for (let i = 1; i <= parts.length; i++) { fsys.dirs.add(parts.slice(0, i).join('/') || '/'); } return true; };
   Folder.prototype.getFiles = function (mask) {
     const out = [], pre = this.fsName + '/';
@@ -1557,8 +1578,10 @@ export function createAE(opts = {}) {
     const f = io && io.file;
     if (!f || !fsys.files.has(f.fsName)) { throw new Error('importFile: file not found ' + (f && f.fsName)); }
     const audio = /\.(wav|mp3|aif|aiff|m4a|aac)$/i.test(f.name);
-    const item = { __footage: true, name: f.name, file: f, hasAudio: audio, hasVideo: !audio, duration: (fsys.files.get(f.fsName).duration || 1.2), width: 1920, height: 1080, id: nextId++,
-      mainSource: new FileSource() };
+    const meta = fsys.files.get(f.fsName);
+    const item = { __footage: true, name: f.name, file: f, hasAudio: audio, hasVideo: !audio, duration: (meta.duration || 1.2), width: meta.width || 1920, height: meta.height || 1080, id: nextId++,
+      mainSource: new FileSource(), parentFolder: null };
+    item.remove = () => { const i = app.project.items.indexOf(item); if (i >= 0) { app.project.items.splice(i, 1); } item._removed = true; };
     app.project.items.push(item);
     log.imports.push(f.fsName);
     return item;
@@ -1645,7 +1668,10 @@ export function createAE(opts = {}) {
   }
   const app = {
     version: '26.0x1',
-    project: { activeItem: null, items: Object.assign([], { addFolder(name) { const f = { __folder: true, name: String(name), typeName: 'Folder', id: nextId++, parentFolder: null }; app.project.items.push(f); return f; },
+    project: { activeItem: null, items: Object.assign([], { addFolder(name) {
+          const f = { __folder: true, name: String(name), typeName: 'Folder', id: nextId++, parentFolder: null };
+          f.remove = () => { const i = app.project.items.indexOf(f); if (i >= 0) { app.project.items.splice(i, 1); } f._removed = true; };
+          app.project.items.push(f); return f; },
         addComp(name, w, h, pa, dur, fps) { const c = new CompItem(String(name), w, h, pa, dur, fps); app.project.items.push(c); return c; } }),
       get numItems() { return this.items.length; }, item(i) { if (i < 1 || i > this.items.length) { throw new Error('item index out of range: ' + i); } return this.items[i - 1]; },
       file: null, importFile,
@@ -1661,7 +1687,7 @@ export function createAE(opts = {}) {
       log.commands.push(name);
       const c = app.project.activeItem, sel = c ? c.selectedLayers : [];
       if (name === 'Convert Audio to Keyframes' && c) { amplitudeLayer(c); }
-      if (name === 'Track Motion' && sel[0] && sel[0].property('ADBE MTrackers')) { addTracker(sel[0], null, [[]]); }
+      if (name === 'Track Motion' && sel[0] && sel[0].property('ADBE MTrackers')) { cmdBusy = true; try { addTracker(sel[0], null, [[]]); } finally { cmdBusy = false; } }
       if (name === 'Track Camera' && sel[0]) { const e = sel[0].property('ADBE Effect Parade').addProperty('ADBE 3D Tracker'); e.name = '3D Camera Tracker'; }
       if (name === 'Warp Stabilizer VFX' && sel[0]) { const e = sel[0].property('ADBE Effect Parade').addProperty('ADBE SubspaceStabilizer'); e.name = 'Warp Stabilizer'; }
     }

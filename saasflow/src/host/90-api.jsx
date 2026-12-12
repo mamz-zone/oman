@@ -374,6 +374,13 @@
             return def.query(ctx, parse(s));
         });
     }
+    // the self check, tool by tool (see 69-tools-check.jsx): each case is one undo step
+    function apiCheck(s) {
+        var p = parse(s), op = String(p.op || ''), label = null;
+        if (op === 'start' || op === 'case' || op === 'sheet') { label = 'SaaSFlow: Self Check'; }
+        else if (op === 'clean') { label = 'SaaSFlow: Remove Test Comps'; }
+        return run(label, function () { return checkOp(p); });
+    }
     function apiDefs() {
         var out = {};
         for (var id in TOOLS) {
@@ -393,6 +400,7 @@
         remove: apiRemove,
         key: apiKey,
         query: apiQuery,
+        check: apiCheck,
         rqRun: rqRun,
         defs: apiDefs
     };

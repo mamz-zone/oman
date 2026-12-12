@@ -1227,7 +1227,9 @@
   function widgetApi() {
     return { S: S, p: function () { return S.p; }, set: setParam, call: SF.host.call, t: t, pick: pick, el: el, icon: icon, toast: toast, esc: esc,
       lang: function () { return S.lang; }, comp: comp, sel: function () { return S.host.sel || []; }, apply: applyTool, refresh: renderControls,
-      preview: pushPreview, showErr: showErr, poll: poll };
+      preview: pushPreview, showErr: showErr, poll: poll,
+      // what the panel would send for a tool at its default settings (the self check runs every tool so)
+      payloadOf: function (id) { return payloadFor(id, defaultsFor(id)); } };
   }
   SF.app = { state: S, open: openTool, setView: setView, api: widgetApi };
 })();

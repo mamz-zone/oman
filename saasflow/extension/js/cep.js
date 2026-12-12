@@ -110,6 +110,11 @@
       }
     } else if (fn === 'remove') {
       if (!demo.rigs[id]) { res = { ok: false, code: 'noRig' }; } else { delete demo.rigs[id]; delete demo.keys[id]; res = { ok: true, code: 'removed', n: 1 }; }
+    } else if (fn === 'check') {
+      // the self check outside After Effects: a short pretend run (js/tools/util.js)
+      var dc = SF.host.demoCheck, pc = {};
+      try { pc = typeof id === 'string' ? JSON.parse(id) : (id || {}); } catch (eC) { pc = {}; }
+      res = dc ? dc(pc, demo) : { ok: false, code: 'unknownTool' };
     } else if (fn === 'query') {
       // tool widgets answer their own read-only questions outside After Effects (see js/tools/*.js)
       var dq = SF.host.demoQ && SF.host.demoQ[id];

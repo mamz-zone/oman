@@ -576,3 +576,12 @@ html[dir='rtl'] .check .switch.on::after { transform: translateX(-12px); }
 /* self check report */
 .check-report { width: 100%; min-height: 220px; font: 10.5px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; resize: vertical; text-align: left; }
 .check-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+/* self check */
+.chk-go { display: flex; margin-top: 10px; }
+.chk-go .btn { flex: 1; }
+.chk-bar { height: 6px; margin-top: 10px; border-radius: 99px; background: var(--surface2); border: 1px solid var(--line); overflow: hidden; }
+.chk-bar i { display: block; height: 100%; width: 0; background: var(--grad-btn); transition: width .3s; }
+.chk-prog { margin-top: 6px; min-height: 15px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chk-box .seg { margin-top: 6px; }
+.chk-box .check-actions { flex-wrap: wrap; gap: 6px; }
+.chk-where { word-break: break-all; }

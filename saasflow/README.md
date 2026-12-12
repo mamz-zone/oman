@@ -18,6 +18,15 @@
 
 <div dir="rtl">
 
+## الجديد في 2.1.0
+
+- **فحص شامل لكل الأدوات:** «فحص الأدوات» (أدوات مساعدة › الفحص والتشخيص) يجرّب الآن كل أدوات اللوحة الـ195، أو مجموعة واحدة، أو الفحص السريع (11 أداة). تُجرَّب كل أداة في تركيبة اختبار بمقاس تركيبتك ومعدّل إطاراتها، فيها ما تحتاجه الأداة: نص عربي وإنجليزي، أو بطاقات، أو مفاتيح محددة، أو صوت، أو فيديو تجريبي عليه بيانات تتبع، أو تركيبة فارغة.
+- **لكل أداة سطر وصورة:** في التقرير سطر لكل أداة: سليمة أو فيها تنبيه أو فشلت، وما أضافته من طبقات ومؤثرات ومفاتيح، وأخطاء التعابير إن وُجدت، وقياسات البكسلات من أفتر إفكتس نفسه. وتُحفظ لكل أداة صورة في ثلاث لحظات، وتُجمع صور كل مجموعة في لوحات (12 أداة في اللوحة).
+- **أين النتائج:** في Documents/SaaSFlow/Check/‹التاريخ والوقت›: ملف report.txt، ومجلد sheets للوحات، ومجلد tools لصورة كل أداة. وتركيبات الاختبار في مجلد «SaaSFlow Check» داخل المشروع، ويحذفها زر «احذف تركيبات الفحص».
+- **تركيبتك لا تُلمس:** الأدوات التي تعتمد على أوامر أفتر إفكتس (التتبع، وتحويل الصوت إلى مفاتيح) لا تعمل إلا بعد التأكد أن تركيبة الاختبار هي المفتوحة في العارض. والتصدير لا يفتح نوافذ ولا يبدأ رندر، والملفات التي يكتبها تُحذف بعد التأكد منها. وفي آخر التقرير سطر يؤكد أن تركيبتك بقيت كما هي.
+- **إصلاح: 35 أداة كانت مخفية في الشاشة الرئيسية.** منذ 2.0 كانت مجموعات الحركة والكاميرا والانتقالات تظهر فارغة، ولا تصل إلى أدواتها إلا بالبحث. الآن تظهر كل الأدوات.
+- **اختبارات جديدة:** الفحص الشامل يمرّ على كل الأدوات في المحاكي، واختبار يتأكد أن لكل أداة مكانًا في الشاشة الرئيسية.
+
 ## الجديد في 2.0.9
 
 من تقرير الفحص السابع. كل الحالات الإحدى عشرة صارت تعمل في أفتر إفكتس الحقيقي: الظل الساقط على الأرض ويميل إلى اليسار، والحدّ الخارجي يتوهج.
@@ -128,7 +137,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.9.zip`](dist/SaaSFlow-2.0.9.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.0.zip`](dist/SaaSFlow-2.1.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -284,6 +293,15 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.1.0
+
+- **A check of every tool:** Self Check (Utilities › Diagnostics) now tries all 195 tools of the panel, one group, or the quick set of 11. Each tool runs in a test comp the size and frame rate of yours, holding what it needs: an Arabic and English text, cards, selected keys, a sound, test footage with tracking data, or nothing at all.
+- **A line and a picture per tool:** the report has a line for each tool (ok, warning or failed; the layers, effects and keys it added; any expression errors; pixel measurements taken by After Effects itself), and each tool gets a picture at three moments. The pictures of a group go on contact sheets, twelve tools to a sheet.
+- **Where it all goes:** Documents/SaaSFlow/Check/‹date and time›: report.txt, a sheets folder and a tools folder with one picture per tool. The test comps stay in a 'SaaSFlow Check' bin in the project; Remove test comps takes them away.
+- **Your comps are left alone:** tools that run an After Effects command (tracking, Convert Audio to Keyframes) run only once their test comp is the one in the viewer; exports open no windows and start no renders, and the files they write are deleted once checked. The report ends with a line confirming your comp is as it was.
+- **Fixed: 35 tools were missing from the home screen.** Since 2.0 the Animate, Camera and Transitions groups showed empty, so their tools could only be found by searching. Every tool shows now.
+- **New tests:** the full check runs every tool in the mock, and a test makes sure every tool has its place on the home screen.
+
 ### What's new in 2.0.9
 
 From the seventh self check report. All eleven cases now work in a real After Effects: Cast Shadow lies on the floor and leans left, and Outline glows.
@@ -394,7 +412,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.9.zip`](dist/SaaSFlow-2.0.9.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.0.zip`](dist/SaaSFlow-2.1.0.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

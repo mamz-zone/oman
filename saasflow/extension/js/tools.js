@@ -653,6 +653,9 @@
   ];
   var SEC_NAME = {};
   SECTIONS.forEach(function (s) { SEC_NAME[s[0]] = [s[1], s[2]]; });
+  // the group of a section: its id starts with the group's id, or a short form of it
+  var SEC_GROUP = { anim: 'animate', cam: 'camera', trans: 'transitions' };
+  function groupOfSec(sec) { var p = String(sec || '').split('.')[0]; return SEC_GROUP.hasOwnProperty(p) ? SEC_GROUP[p] : p; }
 
   // more tools register from js/tools/*.js: SF.tools.add({ id: meta, ... }); meta.icon is the icon's SVG body
   function add(more) {
@@ -671,13 +674,13 @@
       var m = META[id];
       if (!m.sec || !SEC_NAME[m.sec]) { if (window.console) { console.warn('[SaaSFlow] tool without a section:', id); } return; }
       if (!(window.SF_DEFS || {})[id]) { if (window.console) { console.warn('[SaaSFlow] tool missing from the host script:', id); } return; }
-      m.cat = m.sec.split('.')[0];
+      m.cat = groupOfSec(m.sec);
       (bySec[m.sec] = bySec[m.sec] || []).push(id);
     });
     SECTIONS.forEach(function (s) { (bySec[s[0]] || []).forEach(function (id) { ORDER_LIST.push(id); }); });
     return ORDER_LIST;
   }
-  function sectionsOf(group) { return SECTIONS.filter(function (s) { return s[0].split('.')[0] === group; }).map(function (s) { return s[0]; }); }
+  function sectionsOf(group) { return SECTIONS.filter(function (s) { return groupOfSec(s[0]) === group; }).map(function (s) { return s[0]; }); }
 
   // a control's panel meta: { ar, min, max ... }, or just its Arabic label, or [label, Arabic items];
   // slider ranges the host script gives (rg()) fill in what the panel leaves out
@@ -724,6 +727,6 @@
     controlsOf(id).forEach(function (c) { o[c.id] = (c.def && typeof c.def === 'object') ? c.def.slice() : c.def; });
     return o;
   }
-  SF.tools = { meta: META, cats: GROUPS, sections: SECTIONS, secName: SEC_NAME, sectionsOf: sectionsOf, list: ORDER_LIST, add: add, finalize: finalize,
+  SF.tools = { meta: META, cats: GROUPS, sections: SECTIONS, secName: SEC_NAME, sectionsOf: sectionsOf, groupOfSec: groupOfSec, list: ORDER_LIST, add: add, finalize: finalize,
     controlsOf: controlsOf, defaults: defaults, S: S, START: START, PLAYHEAD: PLAYHEAD, ORDER: ORDER, MODE_AR: MODE_AR, EASE_AR: EASE_AR, DIR4_AR: DIR4_AR, has: has };
 })();

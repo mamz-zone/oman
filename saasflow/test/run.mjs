@@ -4,6 +4,7 @@
 // -> behaviour checks -> read/update round trip -> remove -> verify the project is clean again.
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import * as acorn from 'acorn';
 import { createAE, BlendingMode } from './mockae.mjs';
@@ -47,6 +48,8 @@ const asciiJSON = (o) => JSON.stringify(o).replace(/[\u007f-￿]/g, (c) => '\\u'
 // ---------------------------------------------------------------- boot
 function boot(opts) {
   const ae = createAE(opts);
+  // set up before the host loads (it reads $.fileName for the extension's folder as it starts)
+  if (opts && opts.pre) { opts.pre(ae); }
   const names = Object.keys(ae.globals);
   const SF = new Function(...names, HOST + '\nreturn SaaSFlow;')(...names.map((n) => ae.globals[n]));
   const call = (fn, ...args) => {
@@ -1906,36 +1909,184 @@ registerUI({ test, check, toolTest, boot, scene, prop, near, r2, asciiJSON, eval
 registerGen({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 registerData({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 
-test('self check: test comps the size of the active one, every listed tool, a report', () => {
-  const { ae, call } = boot();
+// the panel's catalogue (its scripts run as index.html loads them): what the full self check goes through
+function panelTools() {
+  const html = fs.readFileSync(path.join(root, 'extension', 'index.html'), 'utf8');
+  const files = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).filter((f) => /^js\/(defs|tools)\.js$|^js\/tools\/|^sounds\//.test(f));
+  const win = { SF: { host: { demoQ: {}, demoA: {} } } };
+  win.window = win;
+  const ctx = vm.createContext(win);
+  for (const f of files) { vm.runInContext(fs.readFileSync(path.join(root, 'extension', f), 'utf8'), ctx, { filename: f }); }
+  vm.runInContext('SF.tools.finalize()', ctx);
+  return win.SF.tools;
+}
+// the extension's own sounds, where the host looks for them
+const CHECK_SOUNDS = [['heartbeat', 2], ['riser', 2.5], ['pop', 0.4], ['chime', 1.2]];
+function checkBoot() {
+  return boot({ pre: (ae) => {
+    ae.globals.$.fileName = '/ext/jsx/host.jsx';
+    for (const [n, d] of CHECK_SOUNDS) { ae.fsys.files.set('/ext/sounds/' + n + '.wav', { size: 100, duration: d }); }
+  } });
+}
+const inBin = (ae, F) => ae.globals.app.project.items.filter((it) => it.parentFolder === F);
+
+test('self check: the quick check (a script run), test comps the size of the active one, a report', () => {
+  const { ae, call } = checkBoot();
+  const P = ae.globals.app.project;
   const c = ae.newComp('Tall', 1080, 1920, 10, 25);
-  ae.globals.app.project.activeItem = c;
-  const n0 = ae.globals.app.project.items.length;
+  P.items.push(c); P.activeItem = c;
+  const n0 = P.items.length;
   const r = call('apply', 'selfCheck', '{"keep": false}');
   check(r.ok && typeof r.report === 'string', () => 'ran ' + JSON.stringify(r).slice(0, 300));
   const rep = r.report || '';
-  check(/comp 1080x1920 @25/.test(rep), 'the size and rate of the active comp');
-  for (const id of ['plain', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder']) {
-    check(rep.includes('[' + id + '] applied'), id + ' applied in the check');
-  }
-  check(/SUMMARY: 11\/11/.test(rep), () => 'summary ' + (rep.match(/SUMMARY.*/) || [''])[0] + '\n' + rep.split('\n').filter((l) => /ERR/.test(l)).slice(0, 5).join('\n'));
-  check(/offsets: "Check text Outline" -?[\d.]+,-?[\d.]+/.test(rep), () => 'the outline over its text\n' + rep.split('\n').filter((l) => /offsets/.test(l)).slice(0, 4).join('\n'));
-  check(/ink box /.test(rep), 'pixel probes');
+  check(/self check 9 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 9, at the size and rate of the active comp');
+  ['plain', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder'].forEach((id, i) => {
+    check(new RegExp('^\\[' + String(i).padStart(3, '0') + ' ' + id + '\\] [^\\n]*\\| OK \\|', 'm').test(rep), () => id + ' ran in the check\n' + (rep.match(new RegExp('^\\[\\d+ ' + id + '\\].*', 'm')) || [''])[0]);
+  });
+  check(/SUMMARY: 11\/11/.test(rep), () => 'summary ' + (rep.match(/SUMMARY.*/) || [''])[0]);
+  check(/^ {2}offsets @1s: "Check text Outline" -?[\d.]+,-?[\d.]+/m.test(rep), () => 'the outline over its text\n' + rep.split('\n').filter((l) => /offsets/.test(l)).slice(0, 4).join('\n'));
+  check(/^ {2}ink box \.3 .+ \| whole \.3 /m.test(rep) && /^ {2}ring L .+ R .+ T .+ \| below .+ \| far /m.test(rep), 'pixel probes');
   check(/units \(script value\/max\/expression per script unit\): Fill Opacity 1\/1\/x100 \| Amount to Tint 100\/100\/x1 \| Shadow Opacity 127\.5\/255\/x1/.test(rep), () => 'the units line\n' + (rep.match(/units.*/) || [''])[0]);
-  check(ae.globals.app.project.items.length === n0, 'keep off: the test comps are removed');
+  check(/your comp "Tall": left as it was \(0 layers\)/.test(rep), () => 'the comp you had open checked\n' + rep.split('\n').slice(-2).join('\n'));
+  check(P.items.length === n0, () => 'keep off: the test comps, footage and bins are removed: ' + P.items.filter((it) => it !== c).map((it) => it.name).join(', '));
   check(c.numLayers === 0, 'the active comp untouched');
-  // kept: in a bin, a frame of each case
+  check(ae.log.frames.length === 11, () => 'a strip of each case saved: ' + ae.log.frames.length);
+  // report.txt, next to the pictures
+  const dir = (rep.match(/pictures: (.+)/) || [])[1];
+  const txt = dir && ae.fsys.files.get(dir + '/report.txt');
+  check(txt && /\[010 gridBuilder\]/.test(txt.text) && /SUMMARY: 11\/11/.test(txt.text), 'report.txt written as it went');
+  // kept: in a bin per run, the case comps and their strips
   const r2 = call('apply', 'selfCheck', '{}');
-  const bin = ae.globals.app.project.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
-  check(r2.ok && bin && ae.globals.app.project.items.filter((it) => it.parentFolder === bin).length === 22, 'kept in the SaaSFlow Check bin');
-  check(/frames: /.test(r2.report) && ae.log.frames.length === 11, () => 'frames saved ' + ae.log.frames.length);
-  // self check 8: Pro Gradient measured again with its radiance turned up, then put back for its frame
-  check(/self check 8 /.test(rep), 'self check 8');
-  check(/\n {2}with Radiance 60: box .+ \| ring L .+ R .+ T .+$/m.test(rep), () => 'the radiance measured\n' + rep.split('\n').filter((l) => /Radiance/.test(l)).join('\n'));
-  const pg = ae.globals.app.project.items.find((it) => it.name === 'Check proGradient' && it.parentFolder === bin);
+  const top = P.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
+  const run = top && inBin(ae, top).find((it) => it.__folder && /^Run /.test(it.name));
+  const held = run ? inBin(ae, run) : [];
+  check(r2.ok && held.filter((it) => /^Check \d{3} \w+$/.test(it.name)).length === 11 && held.filter((it) => /^Check \d{3} \w+ view$/.test(it.name)).length === 11,
+    () => 'kept in the SaaSFlow Check bin: ' + held.map((it) => it.name).join(', '));
+  check(ae.log.frames.length === 22, () => 'frames saved ' + ae.log.frames.length);
+  // Pro Gradient measured again with its radiance turned up, then put back for its frame
+  check(/^ {2}with Radiance 60: box .+ \| ring L .+ R .+ T .+$/m.test(rep), () => 'the radiance measured\n' + rep.split('\n').filter((l) => /Radiance/.test(l)).join('\n'));
+  const pg = held.find((it) => /^Check \d{3} proGradient$/.test(it.name));
   const pt = pg && pg._layers.find((L) => L.name === 'Check text');
   const rad = pt && pt.property('ADBE Effect Parade').property('Pro Gradient - Radiance');
   check(rad && rad.property(1).value === 0, () => 'the radiance back at 0 for the frame: ' + (rad ? rad.property(1).value : 'no control'));
+  // Remove Test Comps: the bin and all in it
+  const cl = call('check', '{"op":"clean"}');
+  check(cl.ok && !P.items.some((it) => it.name === 'SaaSFlow Check' || /^Check /.test(it.name)) && P.items.length === n0, () => 'cleaned: ' + P.items.map((it) => it.name).join(', '));
+});
+
+// a script may not be allowed to make a tracker: the tracked scenes then use After Effects' Track Motion, which
+// acts on the comp in the viewer, so it runs only when the test comp is that comp
+test('self check: tracked scenes when only Track Motion makes a tracker', () => {
+  const { ae, call } = checkBoot();
+  ae.prefs.noScriptTrackers = true;
+  const P = ae.globals.app.project;
+  const user = ae.newComp('My Comp', 1080, 1920, 10, 30);
+  P.items.push(user); P.activeItem = user;
+  const chk = (o) => call('check', asciiJSON(o));
+  const st = chk({ op: 'start', scope: 'cat:track', count: 2 });
+  const r = chk({ op: 'case', run: st.run, id: 'lockOn', n: 1, need: 'footage', sec: 'track.data', name: 'Lock On' });
+  const txt = (r.lines || []).join('\n');
+  check(r.status === 'ok' && r.viewer && /tracker made with Track Motion/.test(txt) && /trackers on the footage: "Check Track" 4 points/.test(txt), () => 'with Track Motion\n' + txt);
+  // the test comp does not become the active one: no Track Motion at all (it would act on your comp)
+  ae.prefs.viewerStays = true;
+  P.activeItem = user;
+  const n0 = ae.log.commands.length;
+  const r2 = chk({ op: 'case', run: st.run, id: 'lockOn', n: 2, need: 'footage', sec: 'track.data', name: 'Lock On' });
+  const txt2 = (r2.lines || []).join('\n');
+  check(r2.status === 'fail' && /the test comp could not be made the active comp/.test(txt2) && ae.log.commands.length === n0, () => 'no command on your comp\n' + txt2 + '\n' + ae.log.commands.slice(n0).join(', '));
+  check(user.numLayers === 0 && !user.selectedLayers.length, 'your comp untouched');
+  const fin = chk({ op: 'finish', run: st.run, lines: [], viewer: true });
+  check(fin.ok && P.activeItem === user && /left as it was/.test(fin.guard), () => 'finished ' + JSON.stringify(fin));
+});
+
+// every tool can be found on the home screen: in a group, in one of that group's sections (2.0 to 2.0.9 hid the
+// Animate, Camera and Transitions groups: their sections are anim., cam. and trans.)
+test('panel catalogue: every tool is in a group and in one of its sections', () => {
+  const TL = panelTools();
+  const defs = boot().call('defs');
+  const lost = TL.list.filter((id) => !TL.cats.includes(TL.meta[id].cat) || !TL.sectionsOf(TL.meta[id].cat).includes(TL.meta[id].sec));
+  check(!lost.length, () => 'not on the home screen: ' + lost.map((id) => id + ' (' + TL.meta[id].sec + ')').join(', '));
+  check(TL.list.length === Object.keys(defs).length, () => 'the panel lists ' + TL.list.length + ' of the ' + Object.keys(defs).length + ' tools of the host');
+  const shown = TL.cats.reduce((n, c) => n + TL.sectionsOf(c).reduce((m, sec) => m + TL.list.filter((id) => TL.meta[id].sec === sec).length, 0), 0);
+  check(shown === TL.list.length, () => 'all tools grid shows ' + shown + ' of ' + TL.list.length);
+  for (const c of TL.cats) { check(TL.list.some((id) => TL.meta[id].cat === c), 'group ' + c + ' has tools'); }
+});
+
+// the full check as the panel runs it: one call per tool, then a contact sheet per group, then the end
+test('self check: every tool of the panel, one by one, each with its scene, picture and report line', () => {
+  const TL = panelTools();
+  const { ae, call } = checkBoot();
+  const P = ae.globals.app.project;
+  const user = ae.newComp('My Comp', 2160, 3840, 10, 100);
+  P.items.push(user); P.activeItem = user;
+  user.layers.addText('mine');
+  const n0 = P.items.length;
+  const tools = TL.list.filter((id) => id !== 'selfCheck');
+  check(tools.length >= 195, () => 'the panel lists ' + tools.length + ' tools');
+  const list = [{ id: 'plain', need: 'text', sec: '', cat: 'text', name: 'plain text' }]
+    .concat(tools.map((id) => ({ id, need: TL.meta[id].need, sec: TL.meta[id].sec, cat: TL.meta[id].cat, name: TL.meta[id].name[0] })));
+  const chk = (o) => call('check', asciiJSON(o));
+  const st = chk({ op: 'start', scope: 'all', count: list.length, size: 'comp', keep: true });
+  if (!check(st.ok && st.run && st.run.W === 2160 && st.run.H === 3840 && st.run.fps === 100, () => 'started ' + JSON.stringify(st).slice(0, 300))) { return; }
+  const run = st.run, res = [];
+  let viewer = false;
+  list.forEach((it, i) => {
+    const r = chk({ op: 'case', run, id: it.id, n: i, need: it.need, sec: it.sec, name: it.name });
+    if (r.ok === false) { res.push({ id: it.id, status: 'error', msg: r.code + ' ' + r.msg, cat: it.cat }); return; }
+    if (r.base) { run.base = r.base; }
+    if (r.viewer) { viewer = true; }
+    res.push({ id: it.id, status: r.status, cat: it.cat, file: r.strip, lines: r.lines, n: i });
+  });
+  const bad = res.filter((r) => r.status !== 'ok');
+  check(!bad.length, () => bad.length + ' cases not ok:\n' + bad.slice(0, 12).map((r) => r.id + ' ' + r.status + ' ' + (r.msg || (r.lines || []).filter((l) => /FAIL|WARN|SKIP|ERROR|NOTHING/.test(l)).join(' / ').slice(0, 300))).join('\n'));
+  // a line for each, in order, and a picture for each but the sound-only scenes
+  res.forEach((r) => {
+    if (!r.lines) { return; }
+    check(new RegExp('^\\[' + String(r.n).padStart(3, '0') + ' ' + r.id + '\\] ').test(r.lines[0]), () => 'report line of ' + r.id + ': ' + r.lines[0]);
+    const kind = (r.lines[0].split(' | ')[2] || '').trim();
+    if (!/^sounds?$|^soundPair$/.test(kind)) { check(r.file && /\/tools\/\d{3} \w+\.png$/.test(r.file), () => 'a picture of ' + r.id + ' (' + kind + '): ' + r.file); }
+  });
+  const strips = ae.log.frames.filter((f) => /\/tools\/\d{3} \w+\.png$/.test(f.path));
+  check(strips.length === res.filter((r) => r.file).length && strips.every((f) => /^Check \d{3} \w+ view$/.test(f.comp)), () => 'strips saved ' + strips.length + ' of ' + res.filter((r) => r.file).length);
+  // the scenes the tools needed, there and used
+  const line = (id) => ((res.find((r) => r.id === id) || {}).lines || []).join('\n');
+  check(/"Check text" Position 0\.5 2 3\.5/.test(line('smartEase')), () => 'keyframe tools get selected keys\n' + line('smartEase'));
+  check(/"Check text" Rotation (\d|\.| )+\.\.\(600\)/.test(line('bakeKeys')), () => 'Bake Keys turns the expression into a key a frame\n' + line('bakeKeys'));
+  check(/trackers on the footage: "Check Track" 4 points/.test(line('lockOn')), () => 'tracked footage\n' + line('lockOn'));
+  check(/set up: Beat Markers on the sound/.test(line('beatPulse')), () => 'beats before the pulse\n' + line('beatPulse'));
+  check(/\| picture \| OK/.test(line('colorPop')), () => 'colour looks on a picture\n' + line('colorPop'));
+  // the menu commands ran on the test comp, in the viewer
+  check(viewer && ['motionTrack', 'cameraTrack', 'stabilize', 'audioReact', 'beatPulse', 'beatMarkers', 'audioVisualizer', 'autoDuck'].every((id) => res.find((r) => r.id === id).status === 'ok'), 'menu-command tools ran on their test comp');
+  // nothing left behind outside the check: exports deleted, the render queue as it was, analyses removed
+  check(/file written: Check \d{3} saveFrame_\d+\.png \(deleted again\)/.test(line('saveFrame')) && /file written: .+\.mogrt \(deleted again\)/.test(line('mogrtExport')), () => 'export files removed\n' + line('saveFrame') + '\n' + line('mogrtExport'));
+  check(P.renderQueue.numItems === 0, () => 'render queue left empty: ' + P.renderQueue.numItems);
+  check(/3D Camera Tracker removed again/.test(line('cameraTrack')), 'the camera analysis removed');
+  // contact sheets, twelve strips to a sheet, a group at a time
+  let k = 0;
+  const sheets = [];
+  for (const cat of [...new Set(res.map((r) => r.cat))]) {
+    const items = res.filter((r) => r.cat === cat && r.file);
+    for (let j = 0; j < items.length; j += 12) {
+      k++;
+      const r = chk({ op: 'sheet', run, n: k, title: cat, items: items.slice(j, j + 12).map((x) => ({ id: x.id, file: x.file })) });
+      check(r.ok && r.file && r.n === Math.min(12, items.length - j), () => 'sheet ' + cat + ': ' + JSON.stringify(r));
+      sheets.push(r.file);
+    }
+  }
+  check(sheets.length >= 15 && sheets.every((f) => /\/sheets\/\d{2} [\w ]+\.png$/.test(f)), () => 'sheets ' + sheets.join(', '));
+  const fin = chk({ op: 'finish', run, lines: ['', 'SUMMARY: test'], viewer });
+  check(fin.ok && /your comp "My Comp": left as it was \(1 layers\)/.test(fin.guard), () => 'your comp checked: ' + JSON.stringify(fin));
+  check(P.activeItem === user, () => 'your comp back in the viewer: ' + (P.activeItem && P.activeItem.name));
+  const txt = ae.fsys.files.get(run.dir + '/report.txt');
+  const text = txt ? txt.text : '';
+  check(/self check 9/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
+  // all of it in one bin, gone again with Remove Test Comps
+  const top = P.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
+  const outside = P.items.filter((it) => it !== user && it !== top && !(function up(x) { return x && (x === top || up(x.parentFolder)); })(it.parentFolder));
+  check(!outside.length, () => 'everything the check made is in its bin: ' + outside.slice(0, 8).map((it) => it.name).join(', '));
+  const cl = chk({ op: 'clean' });
+  check(cl.ok && P.items.length === n0, () => 'cleaned: ' + P.items.map((it) => it.name).slice(0, 10).join(', '));
+  check(user.numLayers === 1, 'your comp untouched');
 });
 
 // every tool with a slider: a key added from the panel works, and stays through applying the tool again
