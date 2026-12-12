@@ -149,7 +149,7 @@
                 setExpr(fxParam(g, ['ADBE Ramp-0003', 3]), gradPoints('end', L));
                 setExpr(fxParam(g, ['ADBE Ramp-0004', 4]), fx('Gradient - Color 2') + ';');
                 setExpr(fxParam(g, ['ADBE Ramp-0005', 5]), 'clamp(Math.round(' + fx('Gradient - Shape') + '), 1, 2);');
-                var bl = fxParam(g, ['ADBE Ramp-0007', 7]), sc = pctScale(bl);
+                var bl = fxParam(g, ['ADBE Ramp-0007', 7]), sc = pctFactor(bl);
                 setExpr(bl, '((' + fx(HDR + 'Gradient') + ' != 0) ? clamp(' + fx('Gradient - Blend') + ', 0, 100) : 100) * ' + sc + ';');
                 // keep the layer's own shape: on footage matte the ramp with the layer's original alpha (text and
                 // shape layers keep their alpha under the ramp; a matte from themselves made them vanish)
@@ -167,7 +167,7 @@
     // ---------------- Shadow ----------------
     function shadowFx(L, name, opMul, distMul, softMul, softAdd) {
         var e = addFx(L, 'ADBE Drop Shadow', name);
-        var op = fxParam(e, ['ADBE Drop Shadow-0002', 2]), sc = pctScale(op);
+        var op = fxParam(e, ['ADBE Drop Shadow-0002', 2]), sc = pctFactor(op);
         setExpr(fxParam(e, ['ADBE Drop Shadow-0001', 1]), fx('Shadow - Color') + ';');
         setExpr(op, '((' + fx(HDR + 'Shadow') + ' != 0) ? clamp(' + fx('Shadow - Opacity') + ', 0, 100) * ' + opMul + ' : 0) * ' + sc + ';');
         setExpr(fxParam(e, ['ADBE Drop Shadow-0003', 3]), fx('Shadow - Angle') + ';');

@@ -163,9 +163,8 @@
             'var sfS = 0;'].join('\n');
     }, function (A, d, K, R, pre) {
         var flash = 'var sfFl = (' + onX(d) + ') ? ' + K('Flash') + ' / 100 * Math.exp(-(time - inPoint) / Math.max(' + K('Flash Length') + ', 0.01) * 2.5) : 0;';
-        var f = rigFx(A, d, 'ADBE Fill', 'Flash FX');
-        wire(f, [[['ADBE Fill-0002', 3], K('Flash Color') + ';']]);
-        wirePct(f, ['ADBE Fill-0005', 7], 'clamp(sfFl * 100, 0, 100)', flash);
+        // the flash colour over the frame (see tintFx: a Fill at the flash amount blanked the frame between flashes)
+        tintFx(A, d, 'Flash FX', K('Flash Color'), 'sfFl * 100', flash);
         var g = rigFx(A, d, 'ADBE Glo2', 'Flash Glow FX');
         wire(g, [[['ADBE Glo2-0003', 3], 90], [['ADBE Glo2-0005', 5], 1],
             [['ADBE Glo2-0004', 4], flash + '\n' + K('Glow') + ' / 100 * sfFl * 2;']]);

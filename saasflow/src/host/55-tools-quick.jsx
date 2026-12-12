@@ -228,7 +228,7 @@
     }
     function neonGlow(L, name, softMul, opMul) {
         var e = addFx(L, 'ADBE Drop Shadow', name);
-        var op = fxParam(e, ['ADBE Drop Shadow-0002', 2]), sc = pctScale(op);
+        var op = fxParam(e, ['ADBE Drop Shadow-0002', 2]), sc = pctFactor(op);
         setParam(e, ['ADBE Drop Shadow-0004', 4], 0);
         e = findFx(L, name);
         setExpr(fxParam(e, ['ADBE Drop Shadow-0001', 1]), fx('Neon - Color') + ';');

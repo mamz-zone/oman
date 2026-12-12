@@ -18,6 +18,16 @@
 
 <div dir="rtl">
 
+## الجديد في 2.0.7
+
+من تقرير الفحص الرابع (حين أطفأ الفحص كل مؤثر وحده ظهر السبب):
+
+- **الانعكاس، الانعكاس على الماء، الظل الساقط:** السبب مؤثر Fill. خانة Opacity فيه تتحكم بشفافية الطبقة كلها، لا بقوة اللون فقط. وتشير أرقام التقرير إلى أن قيمتنا كانت تصل إلى أفتر إفكتس أصغر بمئة مرة، لأن الوحدة في السكربت 0 إلى 1 وفي التعبيرات 0 إلى 100. لذلك اختفت النسخة كلها، حتى في الانعكاس العادي الذي لا لون فيه. الآن يلوّنها مؤثر Tint بلون واحد على طرفيه، وكميته تُحسب من قيمته الافتراضية 100%.
+- **الزجاج السائل:** السبب نفسه. مؤثر Fill على طبقة الجسم (طبقة تعديل) كان يقصّ الحروف من المشهد، فتظهر سوداء. الآن يلوّن الزجاجَ مؤثر Tint.
+- **اهتزاز مع فلاش، انتقال الفلاش، تمويه متتبَّع (وضع الشريط):** كانت تضع Fill بالطريقة نفسها على طبقة تعديل، فيفرغ الكادر بين الومضات أو مكان الشريط. صارت تستخدم Tint أيضًا.
+- **النسب المئوية في كل الأدوات:** قبل أن تكتب الأداة نسبة في مؤثر، تتأكد من الوحدة التي تقرأ بها التعبيرات هذه النسبة، فتصل القيمة صحيحة أيًّا كانت الوحدة.
+- **الفحص (self check 6):** سطر جديد في التقرير يعرض الوحدات التي يستخدمها أفتر إفكتس عندك لأربع نسب مئوية، لنتأكد من التشخيص.
+
 ## الجديد في 2.0.6
 
 من تقرير الفحص الثالث (التدرج الاحترافي وأشعة الضوء والشبكة صارت تعمل في أفتر إفكتس الحقيقي):
@@ -98,7 +108,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.6.zip`](dist/SaaSFlow-2.0.6.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.7.zip`](dist/SaaSFlow-2.0.7.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -254,6 +264,16 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.0.7
+
+From the fourth self check report (switching each effect off on its own found the cause):
+
+- **Reflection, Water Reflection, Cast Shadow:** the cause was the Fill effect. Its Opacity sets the opacity of the whole layer, not how much colour is laid on. The report's numbers also show our value reaching After Effects a hundred times too small, because scripts read it as 0-1 and expressions as 0-100. So the whole copy vanished, even a plain reflection with no colour. A Tint effect with the same colour at both ends now colours the copy, and its amount is a share of its own 100% default.
+- **Liquid Glass:** the same cause. The Fill on the glass body, an adjustment layer, cut the letters out of the comp, so they showed black. A Tint now colours the glass.
+- **Shake + Flash, Flash Transition, Tracked Blur (bar):** they used Fill the same way on an adjustment layer, which blanked the frame between flashes, or where the bar was. They use Tint too.
+- **Percentages in every tool:** before a tool writes a percentage into an effect, it checks the unit expressions read it in, so the value comes out right whatever that unit is.
+- **Self Check (self check 6):** a new report line shows the units your After Effects uses for four percentage settings, to confirm the diagnosis.
+
 ### What's new in 2.0.6
 
 From the third self check report (Pro Gradient, Light Rays and the grid now work in a real After Effects):
@@ -334,7 +354,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.6.zip`](dist/SaaSFlow-2.0.6.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.7.zip`](dist/SaaSFlow-2.0.7.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

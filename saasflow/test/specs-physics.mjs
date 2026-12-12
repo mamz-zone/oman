@@ -219,27 +219,27 @@ export function registerPhysics(h) {
   toolTest('flashTrans', {
     sel: () => [], created: 1, readSel: top, removeSel: top, params: { duration: 0.8 }, update: { style: 'dip', color: '#000000' },
     after: ({ c }) => {
-      const A = c.layer(1), F = (t) => FX(A, 'Flash - Fill FX', 'ADBE Fill-0005', t);
+      const A = c.layer(1), F = (t) => FX(A, 'Flash - Tint FX', 'ADBE Tint-0003', t);
       check(A.adjustmentLayer === true && near(A.outPoint, 0.8, 1e-6), 'an adjustment layer over the cut');
-      check(near(F(0), 0, 0.001) && near(F(0.28), 1, 0.001) && F(0.79) < 0.01, () => 'white at the peak, gone by the end ' + r2([F(0), F(0.28), F(0.79)]));
+      check(near(F(0), 0, 0.1) && near(F(0.28), 100, 0.1) && F(0.79) < 1, () => 'white at the peak, gone by the end ' + r2([F(0), F(0.28), F(0.79)]));
       check(F(0.14) < F(0.4) && F(0.4) < F(0.28), 'quick attack, slower fade');
       check(FX(A, 'Flash - Bloom FX', 'ADBE Glo2-0004', 0.28) > 0.9, 'bloom at the peak');
     },
     afterUpdate: ({ c }) => {
-      const A = c.layer(1), F = (t) => FX(A, 'Flash - Fill FX', 'ADBE Fill-0005', t);
-      check(near(F(0.24), 1, 0.001) && near(F(0.36), 1, 0.001), 'dip holds on the colour');
-      check(near(FX(A, 'Flash - Fill FX', 'ADBE Fill-0002', 0).slice(0, 3), [0, 0, 0], 0.001), 'dip to black');
+      const A = c.layer(1), F = (t) => FX(A, 'Flash - Tint FX', 'ADBE Tint-0003', t);
+      check(near(F(0.24), 100, 0.1) && near(F(0.36), 100, 0.1), 'dip holds on the colour');
+      check(near(FX(A, 'Flash - Tint FX', 'ADBE Tint-0001', 0).slice(0, 3), [0, 0, 0], 0.001) && near(FX(A, 'Flash - Tint FX', 'ADBE Tint-0002', 0).slice(0, 3), [0, 0, 0], 0.001), 'dip to black');
     }
   });
   test('flash: strobe and exposure burn', () => {
     let k = rig('flashTrans', () => [], { style: 'strobe', strobes: 4, duration: 1 });
     const A = k.c.layer(1);
     let flips = 0, prev = -1;
-    for (let t = 0; t < 1; t += 0.01) { const on = FX(A, 'Flash - Fill FX', 'ADBE Fill-0005', t) > 0.2 ? 1 : 0; if (on !== prev) { flips++; prev = on; } }
+    for (let t = 0; t < 1; t += 0.01) { const on = FX(A, 'Flash - Tint FX', 'ADBE Tint-0003', t) > 20 ? 1 : 0; if (on !== prev) { flips++; prev = on; } }
     check(flips >= 8, () => 'four strobes ' + flips);
     k = rig('flashTrans', () => [], { style: 'burn' });
     const B = k.c.layer(1);
-    check(FX(B, 'Flash - Exposure FX', 'ADBE Brightness & Contrast 2-0001', 0.28) > 140 && FX(B, 'Flash - Fill FX', 'ADBE Fill-0005', 0.28) < 0.2, 'burn: exposure, little fill');
+    check(FX(B, 'Flash - Exposure FX', 'ADBE Brightness & Contrast 2-0001', 0.28) > 140 && FX(B, 'Flash - Tint FX', 'ADBE Tint-0003', 0.28) < 20, 'burn: exposure, little fill');
   });
 
   // ---------------------------------------------------------------- blur dissolve

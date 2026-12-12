@@ -142,9 +142,9 @@
         var ds = rigFx(A, d, 'ADBE Channel Blur', 'Dispersion FX');
         wire(ds, [[['ADBE Channel Blur-0001', 1], T0 + onA + ' ? Math.max(' + K('Dispersion') + ', 0) : 0;'],
             [['ADBE Channel Blur-0002', 2], T0 + onA + ' ? Math.max(' + K('Dispersion') + ', 0) * 0.45 : 0;'], [['ADBE Channel Blur-0005', 5], 1]]);
-        var ti = rigFx(A, d, 'ADBE Fill', 'Tint FX');
-        wire(ti, [[['ADBE Fill-0002', 3], T0 + K('Tint') + ';']]);
-        wirePct(ti, ['ADBE Fill-0005', 7], onA + ' ? clamp(' + K('Tint Amount') + ', 0, 100) : 0', T0);
+        // the glass colour: Tint, not a Fill at the tint amount, whose Opacity cut the letters out of the comp
+        // on this adjustment layer (self check 2.0.6: black letters over the backdrop)
+        tintFx(A, d, 'Tint FX', K('Tint'), onA + ' ? ' + K('Tint Amount') + ' : 0', T0);
         var br = rigFx(A, d, 'ADBE Brightness & Contrast 2', 'Light FX');
         wire(br, [[['ADBE Brightness & Contrast 2-0001', 1], T0 + onA + ' ? ' + K('Brightness') + ' : 0;']]);
         // the layer itself fades to Layer Through Glass while the glass is on (an effect, so its own opacity still

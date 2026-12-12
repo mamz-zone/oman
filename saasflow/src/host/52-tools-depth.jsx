@@ -7,7 +7,7 @@
 
     // the copy D flipped about one edge of the parent's content. cfg holds expression code that reads the
     // parent's controls: side (1-4), gap (px), stretch (%), skew (deg), len (% of the size that shows),
-    // soft (% of len that fades), blur (px), op (opacity %), fill / color (0-100 and colour for a flat fill)
+    // soft (% of len that fades), blur (px), op (opacity %), fill / color (0-100 and colour for a flat tint)
     function flipRig(D, def, cfg) {
         var axis = ['var sfR = parent.sourceRectAtTime(time, false), sfSd = clamp(Math.round(' + cfg.side + '), 1, 4);',
             'var sfAx = sfSd == 1 ? sfR.top + sfR.height : (sfSd == 2 ? sfR.top : (sfSd == 3 ? sfR.left : sfR.left + sfR.width));',
@@ -48,11 +48,8 @@
                 [['ADBE Geometry2-0005', 6], 'clamp(' + cfg.skew + ', -85, 85);'],
                 [['ADBE Geometry2-0006', 7], axis + '\nsfV ? 0 : 90;']]);
         }
-        if (cfg.fill) {
-            var f = rigFx(D, def, 'ADBE Fill', 'Fill FX');
-            wire(f, [[['ADBE Fill-0002', 3], cfg.color + ';']]);
-            wirePct(f, ['ADBE Fill-0005', 7], 'clamp(' + cfg.fill + ', 0, 100)');
-        }
+        // the flat colour of a shadow or a tinted copy (see tintFx: a wired Fill faded the whole copy)
+        if (cfg.fill) { tintFx(D, def, 'Tint FX', cfg.color, cfg.fill); }
         var b = rigFx(D, def, 'ADBE Gaussian Blur 2', 'Blur FX');
         wire(b, [[['ADBE Gaussian Blur 2-0001', 1], 'Math.max(' + cfg.blur + ', 0);'], [['ADBE Gaussian Blur 2-0003', 3], 0]]);
         if (vec) {
@@ -70,7 +67,7 @@
         }
         return m;
     }
-    // the flip after every other effect of the copy (the layer's own looks, the fill, the blur, water's waves):
+    // the flip after every other effect of the copy (the layer's own looks, the tint, the blur, water's waves):
     // they work on the copy where the layer is, and the flip moves what they made (self check 2.0.5: the
     // copy showed with only its flip on)
     function flipLast(D, def) {

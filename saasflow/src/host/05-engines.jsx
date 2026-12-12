@@ -46,11 +46,55 @@
             if (typeof v === 'string') { setExpr(pr, v); } else { try { pr.setValue(v); } catch (err) {} }
         }
     }
+    // expression units per script unit of a parameter. pctScale reads the range After Effects gives scripts
+    // (0-100, 0-1 or 0-255), but an expression can see the same parameter in another unit: Fill's Opacity
+    // was 0-1 to the script and 0-100 to its expression, so 100% was written as 1% (self check 2.0.6).
+    // Asked of the parameter itself: two fixed expressions read back by the script. Anything that does not
+    // read back in proportion, or not as one of the known ratios, counts as the same unit.
+    var UNIT_RATIOS = [1, 100, 0.01, 2.55, 1 / 2.55, 255, 1 / 255];
+    // the ratio as read (0 when it did not read back in proportion)
+    function exprRatio(pr) {
+        var u = 0, e0 = '';
+        try {
+            e0 = pr.expression || '';
+            pr.expression = '0.5';
+            var r1 = pr.valueAtTime(0, false);
+            pr.expression = '0.25';
+            var r2 = pr.valueAtTime(0, false);
+            if (typeof r1 === 'number' && typeof r2 === 'number' && r1 > 0 && Math.abs(r1 - 2 * r2) <= r1 * 0.01) { u = 0.5 / r1; }
+        } catch (e) {}
+        try { pr.expression = e0; } catch (e1) {}
+        return u;
+    }
+    function exprUnit(pr) {
+        var u = exprRatio(pr);
+        for (var i = 0; u && i < UNIT_RATIOS.length; i++) {
+            if (Math.abs(u / UNIT_RATIOS[i] - 1) < 0.02) { return UNIT_RATIOS[i]; }
+        }
+        return 1;
+    }
+    // 0..100 -> the parameter's expression units
+    function pctFactor(pr) { return Math.round(pctScale(pr) * exprUnit(pr) * 1e6) / 1e6; }
     // a 0..100 expression written into a percentage parameter, whatever range it keeps (0-100, 0-1 or 0-255)
     // (pre: statements that run first)
     function wirePct(e, keys, code, pre) {
         var pr = e ? fxParam(e, keys, 'n') : null;
-        if (pr) { setExpr(pr, (pre ? pre + '\n' : '') + '(' + code + ') * ' + pctScale(pr) + ';'); }
+        if (pr) { setExpr(pr, (pre ? pre + '\n' : '') + '(' + code + ') * ' + pctFactor(pr) + ';'); }
+    }
+    // a flat colour laid over a layer, or over what an adjustment layer covers, by `amount` (0..100
+    // expression; pre: statements that run first): Tint mapping black and white to the same colour.
+    // Not Fill with its Opacity wired: Fill's Opacity is the opacity of everything the layer shows, so below
+    // 100% it faded the whole layer, and on an adjustment layer it cut a hole in the comp (self check 2.0.6:
+    // reflections and shadows gone, glass letters black). Amount to Tint is kept relative to its own 100%
+    // default (`value`), so the expression is right in whatever unit it reads it.
+    function tintFx(L, def, name, color, amount, pre) {
+        var t = rigFx(L, def, 'ADBE Tint', name);
+        if (!t) { return null; }
+        var px = pre ? pre + '\n' : '';
+        wire(t, [[['ADBE Tint-0001', 1], px + color + ';'], [['ADBE Tint-0002', 2], px + color + ';']]);
+        var a = fxParam(t, ['ADBE Tint-0003', 3], 'n');
+        if (a) { setExpr(a, px + 'value * clamp(' + amount + ', 0, 100) / 100;'); }
+        return t;
     }
     // Where an effect's points live. Text and shape layers are moved, scaled and rotated before their
     // effects run (masks still come first, in the layer's own space), so a point an effect takes (a centre,

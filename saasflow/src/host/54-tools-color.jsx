@@ -246,7 +246,8 @@
         var cz = '(' + on + ' && (' + R('Colorize') + ' == 2 || (' + R('Colorize') + ' == 1 && ' + (isVectorLayer(L) ? 'true' : 'false') + ')))';
         var ti = rigFx(L, d, 'ADBE Tint', 'Colorize FX');
         wire(ti, [[['ADBE Tint-0001', 1], [0, 0, 0, 1]], [['ADBE Tint-0002', 2], K('Base Color') + ';']]);
-        wirePct(ti, ['ADBE Tint-0003', 3], cz + ' ? 100 : 0');
+        // Amount to Tint relative to its own 100% default, in whatever unit the expression reads it (see tintFx)
+        setExpr(fxParam(ti, ['ADBE Tint-0003', 3], 'n'), cz + ' ? value : 0;');
         var h = ['var sfT = Math.max(time - inPoint - ' + K('Start') + ', 0), sfV = ' + K('Speed') + ', sfM = ' + R('Mode') + ', sfH = 0;',
             'if (sfM == 2) { sfH = ' + K('Swing Range') + ' * Math.sin(sfT * sfV / 360 * 2 * Math.PI); }',
             'else if (sfM == 3) { var sfSt = 360 / Math.max(Math.round(' + K('Steps') + '), 1); sfH = Math.floor(sfT * Math.abs(sfV) / sfSt) * sfSt * (sfV < 0 ? -1 : 1); }',

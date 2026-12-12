@@ -162,8 +162,9 @@ export function register(h) {
     params: { flash: 90 }, update: { flashLength: 0.6 }, t2: 0.6,
     after: ({ c }) => {
       const A = c.layer(1);
-      const f0 = at(A, 'Shake Flash - Flash FX', 'ADBE Fill-0005', 0.01), f1 = at(A, 'Shake Flash - Flash FX', 'ADBE Fill-0005', 1);
-      check(f0 > f1 * 5 && f0 > 0.5, () => `the flash fades ${r2([f0, f1])}`);
+      const f0 = at(A, 'Shake Flash - Flash FX', 'ADBE Tint-0003', 0.01), f1 = at(A, 'Shake Flash - Flash FX', 'ADBE Tint-0003', 1);
+      check(f0 > f1 * 5 && f0 > 50, () => `the flash fades ${r2([f0, f1])}`);
+      check(fxOf(A, 'Shake Flash - Flash FX').matchName === 'ADBE Tint', 'the flash is a Tint, not a Fill that fades the frame');
     }
   });
   creatorTest('shakeLens', {
@@ -313,14 +314,14 @@ export function register(h) {
     syntaxAll(c, 'shadow');
     evalAll(c, 'shadow');
     check(D && D.threeDLayer, 'the copy is 3D too');
-    check(near(fxOf(D, 'Reflection - Fill FX').property('ADBE Fill-0005')._post(0), 1, 0.001), 'shadow only: filled');
+    check(near(fxOf(D, 'Reflection - Tint FX').property('ADBE Tint-0003')._post(0), 100, 0.01), 'shadow only: filled');
     const gr = fxOf(D, 'Glow - Radius');
     check(fxOf(D, 'Glow - Pass 1') && gr && /parent\.effect/.test(gr.property(1).expression), 'the glow is carried into the copy and follows the layer');
     // a shape layer: flipped by its Flip FX, not by a negative layer scale (After Effects drew nothing of that)
     const fl = flipFx(D);
     check(fl && fl.property('ADBE Geometry2-0003')._post(0) < 0 && prop(D, 'ADBE Scale')._post(0)[1] > 0, 'flipped by the Flip FX');
     // the flip is the copy's last effect: the glow, fill and blur work where the layer is, then it is flipped
-    check(lastFx(D) === 'Reflection - Flip FX' && fxList(D).indexOf('Glow - Pass 1') < fxList(D).indexOf('Reflection - Fill FX'), () => 'the flip comes last: ' + fxList(D).join(', '));
+    check(lastFx(D) === 'Reflection - Flip FX' && fxList(D).indexOf('Glow - Pass 1') < fxList(D).indexOf('Reflection - Tint FX'), () => 'the flip comes last: ' + fxList(D).join(', '));
     // a rig added after the reflection is carried into it too
     c.select([L]);
     check(call('apply', 'gradient', '{}').ok, 'gradient');
@@ -332,6 +333,38 @@ export function register(h) {
     check(call('read', 'reflection').found, 'reading through the copy');
     c.select([L]);
     check(call('remove', 'reflection').ok && !mirrorOf(c, L, 'reflect'), 'removed');
+  });
+  // self check 2.0.6: Fill's Opacity was 0-1 to scripts and 0-100 to expressions, so 100% came out as 1%.
+  // A percentage a rig writes must come out right whatever unit After Effects gives its expressions
+  test('percentages come out right whatever unit expressions see them in', () => {
+    // [name, units, a full Drop Shadow Opacity and a full Amount to Tint as scripts read them]
+    const worlds = [
+      ['as the mock keeps them', {}, 255, 100],
+      ['0-1 to scripts, 0-100 to expressions', { 'ADBE Drop Shadow-0002': { max: 1, value: 0.5, escale: 100 }, 'ADBE Tint-0003': { max: 1, value: 1, escale: 100 } }, 1, 1],
+      ['0-255 to scripts, 0-100 to expressions', { 'ADBE Drop Shadow-0002': { max: 255, value: 127.5, escale: 100 / 255 } }, 255, 100],
+      ['0-100 to scripts, 0-1 to expressions', { 'ADBE Drop Shadow-0002': { max: 100, value: 50, escale: 0.01 }, 'ADBE Tint-0003': { max: 100, value: 100, escale: 0.01 } }, 100, 100]
+    ];
+    const anyFx = (c, name) => { for (const L of c._layers) { const e = !L._removed && L.property('ADBE Effect Parade').property(name); if (e) { return e; } } return null; };
+    for (const [name, units, dsFull, tFull] of worlds) {
+      const { ae, call } = boot({ units });
+      const s = scene(ae), c = s.c;
+      c.select([s.en]);
+      check(call('apply', 'longShadow', '{}').ok, `${name}: long shadow`);
+      const ds = [1, 8].map((i) => anyFx(c, 'Long Shadow - Step ' + i).property('ADBE Drop Shadow-0002')._post(0));
+      check(near(ds[0], dsFull, dsFull * 1e-4) && near(ds[1], dsFull, dsFull * 1e-4), () => `${name}: each step at full opacity ${r2(ds)} vs ${dsFull}`);
+      c.select([s.cards[0]]);
+      check(call('apply', 'reflection', asciiJSON({ mode: 'tint', tint: 35 })).ok, `${name}: tinted reflection`);
+      const D = mirrorOf(c, s.cards[0], 'reflect'), ti = D && fxOf(D, 'Reflection - Tint FX');
+      check(ti && ti.matchName === 'ADBE Tint' && near(ti.property('ADBE Tint-0003')._post(0), 0.35 * tFull, tFull * 1e-4), () => `${name}: tinted 35% ${ti ? r2(ti.property('ADBE Tint-0003')._post(0)) : 'no tint'}`);
+      check(call('update', 'reflection', asciiJSON({ mode: 'full' })).ok, `${name}: update`);
+      const D2 = mirrorOf(c, s.cards[0], 'reflect'), t2 = D2 && fxOf(D2, 'Reflection - Tint FX');
+      check(t2 && near(t2.property('ADBE Tint-0003')._post(0), 0, 1e-6), `${name}: a full reflection is not tinted`);
+      c.select([s.cards[1]]);
+      check(call('apply', 'liquidGlass', '{}').ok, `${name}: liquid glass`);
+      const gt = anyFx(c, 'Liquid Glass - Tint FX');
+      check(gt && gt.matchName === 'ADBE Tint' && near(gt.property('ADBE Tint-0003')._post(0), 0.18 * tFull, tFull * 1e-4), () => `${name}: the glass tinted 18% ${gt ? r2(gt.property('ADBE Tint-0003')._post(0)) : 'no tint'}`);
+      check(!ae.log.exprSet.some((x) => x.prop.matchName === 'ADBE Fill-0005'), `${name}: no Fill Opacity wired`);
+    }
   });
   test('a menu After Effects turned into a pseudo effect is still a control', () => {
     const { ae, call } = boot();

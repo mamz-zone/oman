@@ -42,11 +42,18 @@ export class MarkerValue { constructor(comment) { this.comment = String(comment 
 
 const clone = (v) => (Array.isArray(v) ? v.map(clone) : (v instanceof Shape ? cloneShape(v) : (v instanceof TextDocument ? Object.assign(new TextDocument(v.text), v) : v)));
 function cloneShape(s) { const n = new Shape(); n.vertices = clone(s.vertices); n.inTangents = clone(s.inTangents); n.outTangents = clone(s.outTangents); n.closed = s.closed; return n; }
+// a parameter whose expressions see another unit than scripts (escale: expression units per script unit).
+// After Effects 2027 does this with Fill's Opacity: 0-1 to scripts (maxValue 1), 0-100 to expressions
+const escOf = (leaf) => (leaf && leaf._def && leaf._def.escale) || 1;
+const sc = (v, k) => (typeof v === 'number' ? v * k : (Array.isArray(v) ? v.map((x) => sc(x, k)) : v));
+const toE = (leaf, v) => (escOf(leaf) === 1 ? v : sc(v, escOf(leaf)));
+const fromE = (leaf, v) => (escOf(leaf) === 1 ? v : sc(v, 1 / escOf(leaf)));
 
 // ---------------------------------------------------------------------------
 // property definitions
 // ---------------------------------------------------------------------------
-// leaf: { mn, name, dims: 1|2|3|4|'shape'|'text'|'layer'|'mask', value, spatial, max, noExpr }
+// leaf: { mn, name, dims: 1|2|3|4|'shape'|'text'|'layer'|'mask', value, spatial, max, noExpr, escale, trap }
+// (trap: a parameter host code must leave alone; an expression on it, or a value below its maximum, is logged)
 // group: { mn, name, kids: [...], indexed, add: (mn) => def }
 const L1 = (mn, name, value, o) => Object.assign({ mn, name, dims: 1, value }, o || {});
 const L2 = (mn, name, value, o) => Object.assign({ mn, name, dims: 2, value }, o || {});
@@ -65,7 +72,10 @@ const FX = {
   'ADBE Drop Shadow': ['Drop Shadow', [L4('ADBE Drop Shadow-0001', 'Shadow Color', [0, 0, 0, 1]), L1('ADBE Drop Shadow-0002', 'Opacity', 127.5, { max: 255 }),
     L1('ADBE Drop Shadow-0003', 'Direction', 135), L1('ADBE Drop Shadow-0004', 'Distance', 5), L1('ADBE Drop Shadow-0005', 'Softness', 0), L1('ADBE Drop Shadow-0006', 'Shadow Only', 0)]],
   'ADBE Fill': ['Fill', [{ mn: 'ADBE Fill-0001', name: 'Fill Mask', dims: 'mask', value: 0 }, L1('ADBE Fill-0007', 'All Masks', 0), L4('ADBE Fill-0002', 'Color', [1, 0, 0, 1]),
-    L1('ADBE Fill-0006', 'Invert', 0), L1('ADBE Fill-0003', 'Horizontal Feather', 0), L1('ADBE Fill-0004', 'Vertical Feather', 0), L1('ADBE Fill-0005', 'Opacity', 1, { max: 1 })]],
+    L1('ADBE Fill-0006', 'Invert', 0), L1('ADBE Fill-0003', 'Horizontal Feather', 0), L1('ADBE Fill-0004', 'Vertical Feather', 0),
+    // Opacity: the opacity of everything the layer shows once filled (not how much colour is laid on), 0-1 to
+    // scripts and 0-100 to expressions (self check 2.0.6)
+    L1('ADBE Fill-0005', 'Opacity', 1, { max: 1, escale: 100, trap: 'Fill Opacity fades all the layer shows' })]],
   'ADBE Ramp': ['Gradient Ramp', [L2('ADBE Ramp-0001', 'Start of Ramp', [0, 0], { spatial: true }), L4('ADBE Ramp-0002', 'Start Color', [0, 0, 0, 1]),
     L2('ADBE Ramp-0003', 'End of Ramp', [100, 100], { spatial: true }), L4('ADBE Ramp-0004', 'End Color', [1, 1, 1, 1]), L1('ADBE Ramp-0005', 'Ramp Shape', 1),
     L1('ADBE Ramp-0006', 'Ramp Scatter', 0), L1('ADBE Ramp-0007', 'Blend With Original', 0, { max: 100 })]],
@@ -219,10 +229,11 @@ const FX_VERIFIED = new Set(['ADBE Gaussian Blur 2', 'ADBE Drop Shadow', 'ADBE F
   'ADBE Tritone', 'ADBE Venetian Blinds', 'ADBE Linear Wipe', 'ADBE Radial Wipe', 'ADBE Echo', 'ADBE Fractal Noise',
   'ADBE Slider Control', 'ADBE Checkbox Control', 'ADBE Color Control', 'ADBE Angle Control', 'ADBE Point Control',
   'ADBE Layer Control', 'ADBE Dropdown Control']);
-function fxDef(mn) {
+// units: { matchName: { max, value, escale } } overrides a parameter's units in one mock (createAE opts.units)
+function fxDef(mn, units) {
   const f = FX[mn];
   if (!f) { return null; }
-  return { mn, name: f[0], kids: f[1].map((k) => Object.assign({}, k)), effect: true, unverified: !FX_VERIFIED.has(mn) };
+  return { mn, name: f[0], kids: f[1].map((k) => Object.assign({}, k, (units && units[k.mn]) || {})), effect: true, unverified: !FX_VERIFIED.has(mn) };
 }
 const isMN = (k) => typeof k === 'string' && /-\d{4}$/.test(k);
 const MASK_ATOM = () => ({
@@ -317,7 +328,7 @@ function transformDef(is3D) {
 // runtime
 // ---------------------------------------------------------------------------
 export function createAE(opts = {}) {
-  const log = { exprSet: [], undo: 0, maxUndoDepth: 0, guessedMN: [] };
+  const log = { exprSet: [], undo: 0, maxUndoDepth: 0, guessedMN: [], traps: [] };
   const strict = { fx: false };
   // createAtCTI: new layers start at the playhead; noAME: Media Encoder is missing; frameAsync: saveFrameToPng writes nothing
   const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false };
@@ -453,6 +464,7 @@ export function createAE(opts = {}) {
       this._expr = String(s);
       this._exprOn = true;
       if (this._expr) { log.exprSet.push({ prop: this, code: this._expr }); }
+      if (this._expr && this._def.trap) { log.traps.push(this._def.trap + ': expression on ' + this._layer._name + ' / ' + this._parent._name); }
     }
     get expressionEnabled() { return this._exprOn; }
     get expressionError() {
@@ -520,6 +532,7 @@ export function createAE(opts = {}) {
       if (this._def.dims === 'layer') { this._ref = v > 0 ? this._layer._comp.layer(v) : null; return; }
       if (this._def.dropdown && this._items && (v < 1 || v > this._items.length)) { throw new Error('dropdown value out of range'); }
       if (this._def.posDim !== undefined) { this._value = this._coerce(v); return; }
+      if (this._def.trap && typeof v === 'number' && v < this._def.max) { log.traps.push(this._def.trap + ': ' + v + ' on ' + this._layer._name + ' / ' + this._parent._name); }
       this._value = this._coerce(v);
     }
     setPropertyParameters(items) {
@@ -605,7 +618,7 @@ export function createAE(opts = {}) {
     }
     _post(t, extra) {
       if (!this._expr || !this._exprOn) { return this._static(t); }
-      return evaluate(this, t, extra);
+      return fromE(this, evaluate(this, t, extra));
     }
     // keyframes
     addKey(t) {
@@ -727,7 +740,7 @@ export function createAE(opts = {}) {
       if (is3) { this._3d = true; }
       this.autoOrient = kind === 'camera' ? AutoOrientType.CAMERA_OR_POINT_OF_INTEREST : AutoOrientType.NO_AUTO_ORIENT;
       const kids = [{ mn: 'ADBE Mask Parade', name: 'Masks', indexed: true, kids: [], add: (mn) => (mn === 'ADBE Mask Atom' ? MASK_ATOM() : null) },
-        { mn: 'ADBE Effect Parade', name: 'Effects', indexed: true, kids: [], add: (mn) => (kind === 'audio' && !/^ADBE Aud /.test(mn) ? null : fxDef(mn)) }, transformDef(is3),
+        { mn: 'ADBE Effect Parade', name: 'Effects', indexed: true, kids: [], add: (mn) => (kind === 'audio' && !/^ADBE Aud /.test(mn) ? null : fxDef(mn, opts.units)) }, transformDef(is3),
         { mn: 'ADBE Marker', name: 'Marker', dims: 'marker', value: null, noExpr: true }];
       if (kind === 'footage' || kind === 'solid') { kids.push({ mn: 'ADBE MTrackers', name: 'Motion Trackers', indexed: true, kids: [], add: (mn) => (mn === 'ADBE MTracker' ? TRACKER() : null) }); }
       if (kind === 'camera') {
@@ -1227,12 +1240,12 @@ export function createAE(opts = {}) {
   function propProxy(leaf, t, extra) {
     const o = {
       __prop: true,
-      get value() { return leaf._post(t, extra); },
-      valueAtTime: (tt) => leaf._post(tt, extra),
-      velocityAtTime: (tt) => velocity(leaf, tt),
+      get value() { return toE(leaf, leaf._post(t, extra)); },
+      valueAtTime: (tt) => toE(leaf, leaf._post(tt, extra)),
+      velocityAtTime: (tt) => toE(leaf, velocity(leaf, tt)),
       get numKeys() { return leaf._keys.length; },
-      key: (n) => ({ time: leaf._key(n).t, value: clone(leaf._key(n).v), index: n }),
-      valueOf() { return leaf._post(t, extra); }
+      key: (n) => ({ time: leaf._key(n).t, value: toE(leaf, clone(leaf._key(n).v)), index: n }),
+      valueOf() { return toE(leaf, leaf._post(t, extra)); }
     };
     return o;
   }
@@ -1416,7 +1429,7 @@ export function createAE(opts = {}) {
       for (const k of Object.keys(Object.getOwnPropertyDescriptors(lp))) { Object.defineProperty(env, k, Object.getOwnPropertyDescriptor(lp, k)); }
       Object.assign(env, vm);
       env.time = t;
-      Object.defineProperty(env, 'value', { get: () => { const v = leaf._static(t); return (leaf._def.dims === 'text') ? (typeof v === 'string' ? v : v.text) : v; } });
+      Object.defineProperty(env, 'value', { get: () => { const v = leaf._static(t); return (leaf._def.dims === 'text') ? (typeof v === 'string' ? v : v.text) : toE(leaf, v); } });
       env.thisLayer = lp;
       env.thisProperty = propProxy(leaf, t, extra);
       env.thisComp = {
@@ -1425,15 +1438,15 @@ export function createAE(opts = {}) {
         get activeCamera() { const cam = C.activeCamera; if (!cam) { throw new Error('no active camera'); } return layerProxy(cam, t); }
       };
       Object.defineProperty(env, 'numKeys', { get: () => leaf._keys.length });
-      env.key = (n) => ({ time: leaf._key(n).t, value: clone(leaf._key(n).v), index: n });
+      env.key = (n) => ({ time: leaf._key(n).t, value: toE(leaf, clone(leaf._key(n).v)), index: n });
       env.nearestKey = (tt) => {
         if (!leaf._keys.length) { throw new Error('nearestKey: no keys'); }
         let best = 0;
         leaf._keys.forEach((k, i) => { if (Math.abs(k.t - tt) < Math.abs(leaf._keys[best].t - tt)) { best = i; } });
-        return { time: leaf._keys[best].t, index: best + 1, value: clone(leaf._keys[best].v) };
+        return { time: leaf._keys[best].t, index: best + 1, value: toE(leaf, clone(leaf._keys[best].v)) };
       };
-      env.velocityAtTime = (tt) => velocity(leaf, tt);
-      env.valueAtTime = (tt) => leaf._static(tt);
+      env.velocityAtTime = (tt) => toE(leaf, velocity(leaf, tt));
+      env.valueAtTime = (tt) => toE(leaf, leaf._static(tt));
       env.loopOut = loopFn(leaf, t, 'out');
       env.loopIn = loopFn(leaf, t, 'in');
       env.createPath = createPath;
@@ -1451,7 +1464,7 @@ export function createAE(opts = {}) {
       env.framesToTime = (f) => f / C.frameRate;
       env.easeIn = vm.linear; env.easeOut = vm.linear;
       env.wiggle = (f, a, oct, mult, tt) => {
-        const v = leaf._static(tt === undefined ? t : tt), tt2 = (tt === undefined ? t : tt) * f;
+        const v = toE(leaf, leaf._static(tt === undefined ? t : tt)), tt2 = (tt === undefined ? t : tt) * f;
         return Array.isArray(v) ? v.map((x, i) => x + a * noise1(tt2 + i * 31.7)) : v + a * noise1(tt2);
       };
       if (extra) { Object.assign(env, extra); }

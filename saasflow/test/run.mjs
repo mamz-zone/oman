@@ -55,6 +55,11 @@ function boot(opts) {
     try { out = SF[fn](...args); } finally { ae.strict.fx = false; }
     // the host fell back to a guessed match name: its English name for that parameter did not match
     if (ae.log.guessedMN.length) { cur.fails.push(fn + ': looked up guessed match names ' + [...new Set(ae.log.guessedMN)].slice(0, 6).join(', ')); ae.log.guessedMN.length = 0; }
+    // a parameter After Effects treats in a way that breaks the rig (Fill's Opacity fades the whole layer);
+    // the self check measures it on purpose, on a throwaway layer
+    const traps = ae.log.traps.filter((x) => !/ on Check Units \//.test(x));
+    if (traps.length) { cur.fails.push(fn + ': ' + [...new Set(traps)].slice(0, 4).join('; ')); }
+    ae.log.traps.length = 0;
     if (typeof out !== 'string') { throw new Error(fn + ' did not return a string'); }
     if (/[^\x00-\x7e]/.test(out)) { cur.fails.push(fn + ': returned JSON is not plain ASCII'); }
     return JSON.parse(out);
@@ -1872,6 +1877,7 @@ test('self check: test comps the size of the active one, every listed tool, a re
   check(/SUMMARY: 11\/11/.test(rep), () => 'summary ' + (rep.match(/SUMMARY.*/) || [''])[0] + '\n' + rep.split('\n').filter((l) => /ERR/.test(l)).slice(0, 5).join('\n'));
   check(/offsets: "Check text Outline" -?[\d.]+,-?[\d.]+/.test(rep), () => 'the outline over its text\n' + rep.split('\n').filter((l) => /offsets/.test(l)).slice(0, 4).join('\n'));
   check(/ink box /.test(rep), 'pixel probes');
+  check(/units \(script value\/max\/expression per script unit\): Fill Opacity 1\/1\/x100 \| Amount to Tint 100\/100\/x1 \| Shadow Opacity 127\.5\/255\/x1/.test(rep), () => 'the units line\n' + (rep.match(/units.*/) || [''])[0]);
   check(ae.globals.app.project.items.length === n0, 'keep off: the test comps are removed');
   check(c.numLayers === 0, 'the active comp untouched');
   // kept: in a bin, a frame of each case

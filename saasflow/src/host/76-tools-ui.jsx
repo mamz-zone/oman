@@ -406,7 +406,7 @@
         setExpr(tr(L).property('ADBE Position'), gt + 'var sfR = sourceRectAtTime(time, false), sfK = sfSc / 100;\n[sfOx + (-sfW / 2 + 84) * sfK, sfOy - (sfR.top + sfR.height / 2) * 0.3 * sfK];');
         setExpr(tr(L).property('ADBE Opacity'), gt + '100 * sfVis;');
         var tc = addFx(L, 'ADBE Fill', 'SaaSFlow Toast Text Color');
-        wire(tc, [[['ADBE Fill-0002', 2], kx(d, 'parent.')('Text Color') + ';']]);
+        wire(tc, [[['ADBE Fill-0002', 3], kx(d, 'parent.')('Text Color') + ';']]);
     });
 
     // ---------------- Loader: spinner ring, bouncing dots, equalizer bars or a pulse ----------------

@@ -339,9 +339,8 @@
             'if (sfSt == 4) { var sfNs = Math.max(Math.round(' + K('Strobes') + '), 1), sfQ = sfU * sfNs; sfK = (sfU < 1 && (sfQ - Math.floor(sfQ)) < 0.4) ? 1 - 0.5 * sfU : 0; }',
             'if (!' + on + ') { sfK = 0; }',
             'sfK = sfK * clamp(' + K('Intensity') + ' / 100, 0, 1);'].join('\n') + '\n';
-        var fi = rigFx(A, d, 'ADBE Fill', 'Fill FX');
-        wire(fi, [[['ADBE Fill-0002', 2], K('Color') + ';']]);
-        wirePct(fi, ['ADBE Fill-0005', 5], '((sfSt == 3) ? 0.15 : 1) * sfK * 100', env);
+        // the flash colour over the cut (see tintFx: a Fill at the flash amount blanked the frame around the peak)
+        tintFx(A, d, 'Tint FX', K('Color'), '((sfSt == 3) ? 0.15 : 1) * sfK * 100', env);
         var ex = rigFx(A, d, 'ADBE Brightness & Contrast 2', 'Exposure FX');
         wire(ex, [[['ADBE Brightness & Contrast 2-0001', 1], env + '((sfSt == 3) ? 150 : 30) * sfK;']]);
         var gw = rigFx(A, d, 'ADBE Glo2', 'Bloom FX');

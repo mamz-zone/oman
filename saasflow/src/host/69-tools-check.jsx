@@ -186,6 +186,27 @@
         }
         return s;
     }
+    // the units After Effects gives a few percentage parameters: the value and range a script reads, and what
+    // an expression sees per script unit (see exprUnit; 2.0.6: Fill's Opacity read 0-1 here, 0-100 there)
+    function checkUnits(fps) {
+        var c = null, L = null, out = [], P = [['ADBE Fill', 'ADBE Fill-0005', 7, 'Fill Opacity'], ['ADBE Tint', 'ADBE Tint-0003', 3, 'Amount to Tint'],
+            ['ADBE Drop Shadow', 'ADBE Drop Shadow-0002', 2, 'Shadow Opacity'], ['ADBE Glo2', 'ADBE Glo2-0002', 2, 'Glow Threshold']];
+        var f4 = function (v) { return Math.round(v * 10000) / 10000; };
+        try { c = app.project.items.addComp('Check units', 100, 100, 1, 1, fps); L = c.layers.addSolid([0, 0, 0], 'Check Units', 100, 100, 1, 1); } catch (e) {
+            try { if (c) { c.remove(); } } catch (e0) {}
+            return 'units: ' + e;
+        }
+        for (var i = 0; i < P.length; i++) {
+            var s = P[i][3] + ' ';
+            try {
+                var pr = fxParam(fxGroup(L).addProperty(P[i][0]), [P[i][1], P[i][2]], 'n');
+                s += pr ? f4(pr.valueAtTime(0, true)) + '/' + (pr.hasMax ? f4(pr.maxValue) : '-') + '/x' + f4(exprRatio(pr)) : 'not found';
+            } catch (e1) { s += 'error ' + e1; }
+            out.push(s);
+        }
+        try { c.remove(); } catch (e2) {}
+        return 'units (script value/max/expression per script unit): ' + out.join(' | ');
+    }
     function checkDir() {
         try { return ensureDir(new Folder(Folder.myDocuments.fsName + '/SaaSFlow/Check')); } catch (e) { return null; }
     }
@@ -198,8 +219,9 @@
             var src = activeComp(), W = 1080, H = 1920, fps = 30, keep = !(p && p.keep === false);
             if (src) { W = src.width; H = src.height; fps = src.frameRate; }
             var lines = [], i, k, n = 0, bad = 0, made = [], bin = keep ? projBin('SaaSFlow Check') : null, dir = keep ? checkDir() : null, frames = 0;
-            lines.push('SaaSFlow ' + VERSION + ' self check 5 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps));
+            lines.push('SaaSFlow ' + VERSION + ' self check 6 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps));
             lines.push('ink = alpha%/brightness% of the rendered case; box = the text, below = under it, ring = just outside it, far = top of the frame');
+            lines.push(checkUnits(fps));
             var at = [W * 0.5, H * 0.58], fs = Math.round(Math.min(W, H) * 0.09);
             for (i = 0; i < CHECK_TOOLS.length; i++) {
                 var id = CHECK_TOOLS[i], def = id === 'plain' ? null : TOOLS[id];

@@ -586,8 +586,7 @@
         var cells = '(' + on + ' && ' + st + ' == 2 ? Math.max(' + K('Amount') + ', 2) : 1)';
         wire(mo, [[['ADBE Mosaic-0001', 1], 'clamp(Math.round(thisComp.width / ' + cells + '), 1, 4000);'],
             [['ADBE Mosaic-0002', 2], 'clamp(Math.round(thisComp.height / ' + cells + '), 1, 4000);'], [['ADBE Mosaic-0003', 3], 1]]);
-        var fl = rigFx(A, d, 'ADBE Fill', 'Bar FX');
-        wire(fl, [[['ADBE Fill-0002', 3], K('Bar Color') + ';']]);
-        wirePct(fl, ['ADBE Fill-0005', 7], '(' + on + ' && ' + st + ' == 3) ? 100 : 0');
+        // the bar: the bar colour over the masked area (see tintFx: a Fill switched off by its Opacity cut a hole)
+        tintFx(A, d, 'Bar FX', K('Bar Color'), '(' + on + ' && ' + st + ' == 3) ? 100 : 0');
     });
     needTrack(TOOLS.trackCensor);
