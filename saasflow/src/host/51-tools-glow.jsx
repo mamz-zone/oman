@@ -106,7 +106,8 @@
         var d = TOOLS.lightRays, K = kx(d), R = kr(d);
         // text and shape layers draw effects only inside the layer's own box: Grow Bounds gives the rays room
         if (isVectorLayer(L)) {
-            var gb = rigFx(L, d, 'ADBE Grow Bounds', 'Room FX');
+            var gb = addFxAny(L, ['ADBE Grow Bounds', 'Grow Bounds'], d.prefix + 'Room FX');
+            if (!gb) { lastWarn.push('fxMissing'); }
             wire(gb, [[['ADBE Grow Bounds-0001', 1], 'Math.max(thisComp.width, thisComp.height);']]);
         }
         var e = rigFx(L, d, 'CC Light Rays', 'Rays FX');

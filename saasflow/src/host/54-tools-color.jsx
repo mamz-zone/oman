@@ -57,7 +57,12 @@
                 ['radianceSize', 'sl', 'Radiance Size', rg(1, 300, 'px'), 40],
                 ['mix', 'sl', 'Mix', rg(0, 100, '%'), 100]
             ])
-    }, function (L) {
+        ,
+        update: function (L, q, ctx) {
+            if (!q || q.shape === undefined) { return; }
+            if ((q.shape === 'corners') !== !!findFx(L, this.prefix + 'Corners FX')) { this.apply({ comp: ctx.comp, sel: [L] }, readControls(L, this)); }
+        }
+    }, function (L, p) {
         var d = TOOLS.proGradient, K = kx(d), R = kr(d), on = onX(d);
         // the gradient's frame: centre, direction, half length (linear) and radius (radial), animated
         var G = [fxSpace(L) + 'var sfR = sourceRectAtTime(time, false), sfW = Math.max(sfR.width, 1), sfH = Math.max(sfR.height, 1);',
@@ -76,14 +81,16 @@
             '  if (sfAn == 5) { x += noise(sfT * 0.5 + s * 5.3) * sfW * 0.2; y += noise(sfT * 0.5 + s * 9.1 + 4) * sfH * 0.2; }\n' +
             '  return sfFx([sfCx + x * sfCo - y * sfSi, sfCy + x * sfSi + y * sfCo]); }\n';
         var CC = xStops(K, R) + '\nvar sfPh = ' + R('Animation') + ' == 3 ? (time - inPoint) * ' + K('Speed') + ' * 0.5 : 0;\n';
-        var fc = rigFx(L, d, 'ADBE 4ColorGradient', 'Corners FX');
+        // 4-Color Gradient only for Four Corners: left on at Opacity 0 it emptied the layer (After Effects 2027
+        // self check 2.0.4: text gone with Set Matte removed); a change of Shape in or out of it rebuilds the rig
+        var fc = (readControls(L, d).shape === 'corners') ? rigFx(L, d, 'ADBE 4ColorGradient', 'Corners FX') : null;
         wire(fc, [
             [['ADBE 4ColorGradient-0001', 1], GC + 'sfP(-1, -1, 1);'], [['ADBE 4ColorGradient-0002', 2], CC + 'sfAt(sfPh, true);'],
             [['ADBE 4ColorGradient-0003', 3], GC + 'sfP(1, -1, 2);'], [['ADBE 4ColorGradient-0004', 4], CC + 'sfAt(0.25 + sfPh, true);'],
             [['ADBE 4ColorGradient-0005', 5], GC + 'sfP(-1, 1, 3);'], [['ADBE 4ColorGradient-0006', 6], CC + 'sfAt(0.75 + sfPh, true);'],
             [['ADBE 4ColorGradient-0007', 7], GC + 'sfP(1, 1, 4);'], [['ADBE 4ColorGradient-0008', 8], CC + 'sfAt(0.5 + sfPh, true);']
         ]);
-        wirePct(fc, ['ADBE 4ColorGradient-0011', 11], on + ' && ' + R('Shape') + ' == 4 ? 100 : 0');
+        if (fc) wirePct(fc, ['ADBE 4ColorGradient-0011', 11], on + ' && ' + R('Shape') + ' == 4 ? 100 : 0');
         var ramp = rigFx(L, d, 'ADBE Ramp', 'Ramp FX');
         wire(ramp, [
             [['ADBE Ramp-0001', 1], G + 'sfFx(sfSh == 2 ? [sfCx, sfCy] : [sfCx - sfD[0] * sfHl, sfCy - sfD[1] * sfHl]);'],

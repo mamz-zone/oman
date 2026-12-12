@@ -18,6 +18,15 @@
 
 <div dir="rtl">
 
+## الجديد في 2.0.5
+
+من تقرير الفحص الثاني (أرقام التشخيص حددت الأسباب):
+
+- **الانعكاس والانعكاس على الماء والظل الساقط:** النسخة كانت تظهر والمؤثرات مطفأة وتختفي وهي شغالة. أفتر إفكتس ما يرسم شيئًا من نسخة نص مقلوبة بحجم سالب وعليها مؤثرات. الآن النسخة تبقى بحجمها العادي، ومؤثر Transform هو اللي يقلبها، ويلف معها إذا كانت الطبقة مائلة.
+- **التدرج الاحترافي:** مؤثر 4-Color Gradient كان يفرغ الطبقة وهو على شفافية 0. الآن ما يُضاف إلا في شكل «Four Corners»، وتغيير الشكل يعيد بناء الأداة.
+- **الزجاج السائل:** الطبقة اللي كانت قناع الزجاج فقدت وضع Screen فطلعت الحروف سوداء. القناع صار نسخة مخفية مستقلة، والسطح يبقى Screen.
+- **الفحص:** تشخيص لكل مؤثر في التدرج والأشعة، ولكل طبقة في الزجاج. وصف الشبكة يُقاس في مكانه الصحيح (الشبكة كانت تعمل).
+
 ## الجديد في 2.0.4
 
 مبني على تقرير الفحص من أفتر إفكتس 2027 الحقيقي:
@@ -79,7 +88,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.4.zip`](dist/SaaSFlow-2.0.4.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.0.5.zip`](dist/SaaSFlow-2.0.5.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -235,6 +244,15 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
 
+### What's new in 2.0.5
+
+From the second self check report (its diagnosis found the causes):
+
+- **Reflection, Water Reflection, Cast Shadow:** the copy showed with its effects off and vanished with them on: After Effects drew nothing of a text copy with a negative scale and effects. The copy now keeps its plain scale and a Transform effect flips it, turned with the layer when it is rotated.
+- **Pro Gradient:** 4-Color Gradient at Opacity 0 emptied the layer. It is only added for Four Corners; changing the shape rebuilds the rig.
+- **Liquid Glass:** the layer used as the glass's matte lost its Screen mode, so the letters showed black. The matte is now a separate hidden copy and the surface stays in Screen.
+- **Self Check:** a per-effect diagnosis for the gradient and rays, per-layer for the glass; the grid row is measured where the grid is (the grid works).
+
 ### What's new in 2.0.4
 
 From the self check report of a real After Effects 2027:
@@ -296,7 +314,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.4.zip`](dist/SaaSFlow-2.0.4.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.0.5.zip`](dist/SaaSFlow-2.0.5.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

@@ -26,7 +26,7 @@
     // rig is on and comes back when it is switched off or removed.
     MIRROR_TAGS.liquidGlass = 'liquidGlass';
     layerTool({
-        id: 'liquidGlass', title: 'Liquid Glass', prefix: 'Liquid Glass - ', helpers: ['liquidGlass', 'liquidGlassFx'], stack: 30, mirror: true,
+        id: 'liquidGlass', title: 'Liquid Glass', prefix: 'Liquid Glass - ', helpers: ['liquidGlass', 'liquidGlassFx', 'liquidGlassMatte'], stack: 30, mirror: true,
         controls: [
             ['refraction', 'sl', 'Refraction', rg(0, 100, '%'), 45],
             ['lens', 'dd', 'Lens', dd('Convex|Concave', 'convex|concave'), 'convex'],
@@ -84,10 +84,22 @@
         coverSpan(c, A, [L]);
         mark(A, 'liquidGlassFx');
         addLink(A, L);
+        // the body's matte is a hidden plain copy of the layer, not the surface: a layer used as a track matte
+        // lost its Screen mode in After Effects 2027 (self check 2.0.4: black letters over a backdrop)
         var matted = false;
-        try { A.setTrackMatte(E, TrackMatteType.ALPHA); matted = true; } catch (e4) {}
+        if (A.setTrackMatte) {
+            var M = mirrorLayer(c, L, 'liquidGlassMatte', 'Glass Matte', d);
+            stripLooks(M);
+            try { M.moveBefore(A); } catch (eM0) {}
+            setExpr(tr(M).property('ADBE Opacity'), on + ' ? 100 : 0;');
+            try { A.setTrackMatte(M, TrackMatteType.ALPHA); matted = true; } catch (e4) {}
+            try { M.enabled = false; } catch (eM1) {}
+            if (!matted) { try { M.remove(); } catch (eM2) {} }
+        }
+        if (!matted) { try { A.setTrackMatte(E, TrackMatteType.ALPHA); matted = true; } catch (e4b) {} }
         if (!matted) { try { A.trackMatteType = TrackMatteType.ALPHA; matted = true; } catch (e5) {} }
         try { E.enabled = true; } catch (e6) {}
+        try { E.blendingMode = BlendingMode.SCREEN; } catch (e7) {}
         if (!matted) { lastWarn.push('noMatte'); }
         var T0 = 'var sfT = effect("SaaSFlow Link")(1);\n';
         var onA = '(' + liveCode('sfT.') + ' && ' + onX(d, 'sfT.') + ')';

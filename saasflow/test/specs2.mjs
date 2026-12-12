@@ -268,8 +268,18 @@ export function register(h) {
 
   // ---------------------------------------------------------------- depth: reflections, shadows, outlines
   const mirrorOf = (c, L, tag) => c._layers.find((H) => H.comment === 'saasflow:' + tag && H.parent === L);
-  // where a point of the layer's own space lands in the comp, through the copy's flip (2D, no rotation)
-  const viaCopy = (ae, D, p, t) => ae.toComp(D, p, t);
+  // where a point of the layer's own space lands in the comp, through the copy's flip: its transform, then on
+  // text and shape layers (effects in comp space) its Flip FX (Transform effect: scale about the anchor, turn,
+  // then to the position)
+  const flipFx = (D) => D.property('ADBE Effect Parade')._kids.find((e) => /Flip FX$/.test(e._name));
+  const viaCopy = (ae, D, p, t) => {
+    const q = ae.toComp(D, p, t).slice(0, 2), fl = flipFx(D);
+    if (!fl || D.threeDLayer) { return q; }
+    const g = (k) => fl.property('ADBE Geometry2-' + k)._post(t);
+    const A = g('0001'), P = g('0002'), sh = g('0003') / 100, sw = g('0004') / 100, a = g('0007') * Math.PI / 180;
+    const x = (q[0] - A[0]) * sw, y = (q[1] - A[1]) * sh;
+    return [P[0] + x * Math.cos(a) - y * Math.sin(a), P[1] + x * Math.sin(a) + y * Math.cos(a)];
+  };
   toolTest('reflection', {
     sel: (s) => [s.cards[0], s.en], params: { opacity: 50, gap: 10 }, update: { side: 'top', stretch: 80 }, animated: false, created: 2,
     after: ({ s, c, ae }) => {
@@ -304,8 +314,9 @@ export function register(h) {
     check(near(fxOf(D, 'Reflection - Fill FX').property('ADBE Fill-0005')._post(0), 1, 0.001), 'shadow only: filled');
     const gr = fxOf(D, 'Glow - Radius');
     check(fxOf(D, 'Glow - Pass 1') && gr && /parent\.effect/.test(gr.property(1).expression), 'the glow is carried into the copy and follows the layer');
-    const scl = prop(D, 'ADBE Scale')._post(0);
-    check(scl.length === 3 && scl[1] < 0, () => '3D scale ' + r2(scl));
+    // a shape layer: flipped by its Flip FX, not by a negative layer scale (After Effects drew nothing of that)
+    const fl = flipFx(D);
+    check(fl && fl.property('ADBE Geometry2-0003')._post(0) < 0 && prop(D, 'ADBE Scale')._post(0)[1] > 0, 'flipped by the Flip FX');
     // a rig added after the reflection is carried into it too
     c.select([L]);
     check(call('apply', 'gradient', '{}').ok, 'gradient');
@@ -322,8 +333,9 @@ export function register(h) {
     sel: (s) => [s.cards[2]], params: { angle: 30, length: 50 }, update: { fade: 60 }, created: 1, animated: false,
     after: ({ s, c }) => {
       const D = mirrorOf(c, s.cards[2], 'castShadow');
-      check(D && near(fxOf(D, 'Cast Shadow - Skew FX').property('ADBE Geometry2-0005')._post(0), 30), 'skewed by the light');
-      check(near(prop(D, 'ADBE Scale')._post(0)[1], -50), 'flattened to half');
+      const F = fxOf(D, 'Cast Shadow - Flip FX');
+      check(D && F && near(F.property('ADBE Geometry2-0005')._post(0), 30), 'skewed by the light');
+      check(near(F.property('ADBE Geometry2-0003')._post(0), -50), 'flattened to half');
     }
   });
   toolTest('longShadow', {
@@ -379,13 +391,13 @@ export function register(h) {
       const pts = SAME[id] ? [[R.left, R.top], [R.left + R.width, y], [R.left + R.width / 2, R.top + R.height / 2]] : [[R.left, y], [R.left + R.width, y]];
       for (const t of [4.5, 6]) {
         for (const p of pts) {
-          const a = ae.toComp(L, p, t), b = ae.toComp(D, p, t);
+          const a = ae.toComp(L, p, t), b = FLIP[id] ? viaCopy(ae, D, p, t) : ae.toComp(D, p, t);
           check(near(a.slice(0, 2), b.slice(0, 2), 0.6), () => id + ' at ' + t + ' s: ' + r2(p) + ' lands on ' + r2(b) + ', the layer shows it at ' + r2(a));
         }
       }
       if (FLIP[id]) {
         // the copy is flipped below: the top of the text lands under the bottom edge
-        const a = ae.toComp(L, [R.left, R.top], 6), b = ae.toComp(D, [R.left, R.top], 6), e = ae.toComp(L, [R.left, y], 6);
+        const a = ae.toComp(L, [R.left, R.top], 6), b = viaCopy(ae, D, [R.left, R.top], 6), e = ae.toComp(L, [R.left, y], 6);
         const e1 = ae.toComp(L, [R.left, y + 1], 6), down = [e1[0] - e[0], e1[1] - e[1]];
         check((b[0] - e[0]) * down[0] + (b[1] - e[1]) * down[1] > 10 && (a[0] - e[0]) * down[0] + (a[1] - e[1]) * down[1] < -10,
           () => id + ': flipped below the text ' + r2([a, e, b]));
@@ -406,13 +418,15 @@ export function register(h) {
   // ---------------------------------------------------------------- glass & materials
   const linked = (c, tag, L) => c._layers.find((H) => H.comment === 'saasflow:' + tag && fxOf(H, 'SaaSFlow Link').property(1)._ref === L);
   toolTest('liquidGlass', {
-    sel: (s) => [s.en, s.cards[1]], params: { refraction: 60, frost: 14, edgeLight: 140 }, update: { tintAmount: 30, lens: 'concave' }, created: 4, animated: false,
+    sel: (s) => [s.en, s.cards[1]], params: { refraction: 60, frost: 14, edgeLight: 140 }, update: { tintAmount: 30, lens: 'concave' }, created: 6, animated: false,
     after: ({ s, c, ae, call }) => {
       for (const L of [s.en, s.cards[1]]) {
         const E = mirrorOf(c, L, 'liquidGlass'), A = linked(c, 'liquidGlassFx', L);
         if (!check(E && A, `${L._name}: a surface and a glass body`)) { continue; }
         check(E.blendingMode === BlendingMode.SCREEN && E.enabled, `${L._name}: the surface screens its rims`);
-        check(A.trackMatteLayer === E && A.adjustmentLayer, `${L._name}: the body is an adjustment layer matted by the surface`);
+        const M = mirrorOf(c, L, 'liquidGlassMatte');
+        check(M && !M.enabled && A.trackMatteLayer === M && A.adjustmentLayer, `${L._name}: the body is an adjustment layer matted by a hidden plain copy (not the surface, which keeps Screen)`);
+        check(M && fxOf(M, 'Liquid Glass - Surface FX') === null || (M && !fxOf(M, 'Liquid Glass - Surface FX')), `${L._name}: the matte copy carries no looks`);
         check(c._layers.indexOf(E) < c._layers.indexOf(A) && c._layers.indexOf(A) < c._layers.indexOf(L), `${L._name}: surface, body, then the layer`);
         check(near(at(L, 'Liquid Glass - Hide FX', 'ADBE Geometry2-0008', 1), 30) && near(prop(L, 'ADBE Opacity')._post(1), 100), `${L._name}: the layer steps aside, its opacity untouched`);
         check(near(prop(E, 'ADBE Opacity')._post(1), 100) && near(prop(A, 'ADBE Opacity')._post(1), 100), `${L._name}: glass on`);
@@ -541,7 +555,7 @@ export function register(h) {
       check(near(a, [480 + r.left, 760 + C[1]], 0.01) && near(b, [480 + r.left + r.width, 760 + C[1]], 0.01), () => `angle 90 runs left to right ${r2(a)} ${r2(b)}`);
       const sl = tones(L, 'Pro Gradient - ', 0);
       check(near(sl[0], rgb('#7c3aed'), 0.002) && near(sl[2], rgb('#ec4899'), 0.002) && near(sl[4], rgb('#fbbf24'), 0.002), () => 'three stops over the five tones ' + r2(sl));
-      check(at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 0) === 0 && at(L, 'Pro Gradient - Corners FX', 'ADBE 4ColorGradient-0011', 0) === 0, 'ramp on, corners off');
+      check(at(L, 'Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 0) === 0 && !fxOf(L, 'Pro Gradient - Corners FX'), 'ramp on, no 4-Color Gradient (at Opacity 0 it emptied the layer)');
       check(near(at(L, 'Pro Gradient - Mix FX', 'CC Composite-0001', 0), 0), 'full mix hides the original colours');
     },
     afterUpdate: ({ s }) => {
@@ -837,7 +851,7 @@ export function register(h) {
     for (const id of ids) { c.select([L]); call('update', id, '{"enabled": false}'); }
     evalAll(c, 'off');
     const z = (fx, key, want, t = 0.5) => { const v = at(L, fx, key, t); check(near(v, want, 0.01), () => `${fx}: ${r2(v)} != ${want}`); };
-    z('Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 100); z('Pro Gradient - Map FX', 'Blend w. Original', 100); z('Pro Gradient - Corners FX', 'ADBE 4ColorGradient-0011', 0);
+    z('Pro Gradient - Ramp FX', 'ADBE Ramp-0007', 100); z('Pro Gradient - Map FX', 'Blend w. Original', 100); check(!fxOf(L, 'Pro Gradient - Corners FX'), 'no corners effect outside Four Corners');
     z('Pro Gradient - Mix FX', 'CC Composite-0001', 100); z('Pro Gradient - Radiance FX', 'ADBE Glo2-0004', 0);
     z('Gradient Map - Map FX', 'Blend w. Original', 100); z('Hue Cycle - Hue FX', 'ADBE Color Balance (HLS)-0001', 0); z('Color Pop - Keep FX', 'ADBE Leave Color-0001', 0);
     z('Posterize - Levels FX', 'ADBE Posterize-0001', 255); z('Posterize - Stutter FX', 'ADBE Posterize Time-0001', 30);

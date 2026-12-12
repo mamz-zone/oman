@@ -281,7 +281,7 @@
     var MIRROR_TAGS = { reflect: 'reflection', waterReflect: 'waterReflect', castShadow: 'castShadow', longShadow: 'longShadow', outline: 'outline' };
     function isMirror(L) {
         for (var k in MIRROR_TAGS) { if (MIRROR_TAGS.hasOwnProperty(k) && isMarked(L, k)) { return true; } }
-        return false;
+        return isMarked(L, 'liquidGlassMatte');
     }
     function clearProp(P, v) {
         if (!P) { return; }
