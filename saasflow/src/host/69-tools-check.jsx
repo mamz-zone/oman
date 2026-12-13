@@ -687,6 +687,91 @@
         return 'glow composite (a 40% grey square with Glow, intensity 2 then 0): ' + out.join(' | ');
     }
 
+    // where CC Page Turn folds a shape layer. Self checks 10 and 11 showed Page Curl leaving text unchanged: on a
+    // text or shape layer the effect runs in comp space, and which page it folds there (the frame or the box of
+    // the layer's content), and what it does with a fold point outside the frame, decides how the tool has to
+    // drive it. A white 200 px square in the lower right of a 400 px frame, the bottom right corner turned, the
+    // back of the page red; ink (alpha%/brightness%) read at five spots each time
+    function checkCurlDiag(fps) {
+        var c = null, V = null, out = [], k;
+        var SPOTS = [[370, 370], [300, 300], [230, 230], [150, 150], [100, 300]];
+        try {
+            c = app.project.items.addComp('Check curl', 400, 400, 1, 1, fps);
+            var S = newShapeLayer(c, 'Check Curl');
+            addShapeGroup(S, [], 'Box');
+            addShapeItem(S, ['Box'], 'ADBE Vector Shape - Rect', 'Rect');
+            addShapeItem(S, ['Box'], 'ADBE Vector Graphic - Fill', 'Fill');
+            // found again each time: adding to a group leaves the objects found in it before invalid
+            var item = function (nm) { return findByName(contentsAt(S, ['Box']), nm); };
+            var box = function (x, y, w) {
+                item('Rect').property('ADBE Vector Rect Size').setValue([w, w]);
+                item('Rect').property('ADBE Vector Rect Position').setValue([x, y]);
+            };
+            box(300, 300, 200);
+            try { item('Fill').property('ADBE Vector Fill Color').setValue([1, 1, 1, 1]); } catch (eC) {}
+            fxGroup(S).addProperty('CC Page Turn');
+            var e = fxGroup(S).property(1);
+            V = app.project.items.addComp('Check curl view', 400, 400, 1, 1, fps);
+            var VL = V.layers.add(c);
+            try { VL.name = 'Curl Case'; } catch (e0) {}
+            var PV = checkProbe(V);
+            var par = function (ef, mn, i, want) { return fxParam(ef, [mn, i], want); };
+            var set = function (ef, mode, x, y) {
+                par(ef, 'CC Page Turn-0001', 1, 'n').setValue(mode);
+                par(ef, 'CC Page Turn-0002', 2, 'p').setValue([x, y]);
+            };
+            var looks = function (spots) {
+                var s = [];
+                for (var j = 0; j < spots.length; j++) { s.push(vtxt(probeInk(PV, 'Curl Case', spots[j], [6, 6], 0))); }
+                return s.join(' ');
+            };
+            try {
+                par(e, 'CC Page Turn-0004', 4, 'n').setValue(20);
+                par(e, 'CC Page Turn-0006', 6, 'n').setValue(1);
+                par(e, 'CC Page Turn-0008', 8, 'n').setValue(100);
+                par(e, 'CC Page Turn-0009', 9, 'c').setValue([1, 0, 0, 1]);
+            } catch (eS) { out.push('set-up ERR ' + eS); }
+            // the corner where it is, pulled in, pulled past the middle, then far outside the frame to the left
+            // and to the top left (followed, held at the frame's edge, or ignored)
+            var FOLDS = [[400, 400], [300, 300], [200, 200], [-600, 400], [-200, -200]];
+            for (k = 0; k < FOLDS.length; k++) {
+                try { set(e, 5, FOLDS[k][0], FOLDS[k][1]); out.push(FOLDS[k].join(',') + ': ' + looks(SPOTS)); } catch (e1) { out.push(FOLDS[k].join(',') + ' ERR ' + e1); }
+            }
+            // the Classic UI control (Controls 1) at the same point
+            try { set(e, 1, 300, 300); out.push('classic 300,300: ' + looks(SPOTS)); } catch (e2) { out.push('classic ERR ' + e2); }
+            // a 100 px square at 150,150, the fold at its middle: folded at 185,185 if the page is the box of the
+            // content, left whole if it is the frame
+            try { box(150, 150, 100); set(e, 5, 150, 150); out.push('100 px square at 150,150, fold 150,150: ' + looks([[185, 185], [120, 120]])); } catch (e3) { out.push('small square ERR ' + e3); }
+            // the same square moved onto the frame's corner by a Transform before the turn: how Page Curl
+            // turns a text or a shape since 2.1.3
+            try {
+                fxGroup(S).addProperty('ADBE Geometry2').moveTo(1);
+                var mv = fxGroup(S).property(1);
+                e = fxGroup(S).property(2);
+                par(mv, 'ADBE Geometry2-0001', 1, 'p').setValue([200, 200]);
+                par(mv, 'ADBE Geometry2-0002', 2, 'p').setValue([400, 400]);
+                set(e, 5, 350, 350);
+                out.push('moved onto the corner, fold 350,350: ' + looks([[385, 385], [330, 330]]));
+            } catch (e4) { out.push('moved ERR ' + e4); }
+            // a solid (a raster layer: the page is the layer), as a control
+            try {
+                S.enabled = false;
+                var D = c.layers.addSolid([1, 1, 1], 'Check Curl Solid', 200, 200, 1, 1);
+                tr(D).property('ADBE Position').setValue([300, 300]);
+                var eD = fxGroup(D).addProperty('CC Page Turn');
+                par(eD, 'CC Page Turn-0004', 4, 'n').setValue(20);
+                par(eD, 'CC Page Turn-0008', 8, 'n').setValue(100);
+                par(eD, 'CC Page Turn-0009', 9, 'c').setValue([1, 0, 0, 1]);
+                set(eD, 5, 100, 100);
+                out.push('solid, fold 100,100 of its 200: ' + looks(SPOTS));
+            } catch (e5) { out.push('solid ERR ' + e5); }
+        } catch (e) { out.push('ERR ' + e); }
+        try { if (V) { V.remove(); } } catch (e6) {}
+        try { if (c) { c.remove(); } } catch (e7) {}
+        return 'page curl (CC Page Turn, bottom right, on a white 200 px square shape in the lower right of a 400 x 400 frame, back red; ink at ' +
+            '370,370 300,300 230,230 150,150 100,300): ' + out.join(' | ');
+    }
+
     // ---------------- the strip: the case at three moments, with the probes ----------------
     function chkLabel(V, s, pos, size, centre) {
         var L = V.layers.addText(s);
@@ -774,7 +859,7 @@
     // ---------------- one case ----------------
     // the settings a tool runs with: the panel's (its defaults as it sends them), else the tool's own defaults,
     // then the check's own
-    function chkParams(def, given, id, S, f) {
+    function chkParams(def, given, id, S, f, fps) {
         var o = {}, k, x = CHECK_PARAMS[id] || {};
         if (given && typeof given === 'object') { for (k in given) { if (given.hasOwnProperty(k)) { o[k] = given[k]; } } }
         else if (def && def.controls) { o = chkPx(def, withDefaults(def, {}), f || 1); }
@@ -782,6 +867,11 @@
         x = CHECK_FALLBACK[id] || {};
         for (k in x) { if (x.hasOwnProperty(k) && (o[k] === undefined || o[k] === null || o[k] === '')) { o[k] = x[k]; } }
         if (id === 'lookLibrary' && S.look) { o.file = S.look; }
+        // offsets in frames: 4 frames at 100 fps is 0.04 s, which no picture shows (self check 11). A quarter of a
+        // second, in frames of this comp
+        var q = Math.max(4, Math.round((fps || 30) * 0.25));
+        if (id === 'staggerKeys') { o.offset = q; }
+        if (id === 'randomKeys') { o.time = q; }
         // a built-in sound: its file in the extension's folder (the panel sends the file of the sound you picked)
         if (CHECK_PARAMS[id] && CHECK_PARAMS[id].rel) { o.file = chkExt() ? chkExt() + '/' + CHECK_PARAMS[id].rel : ''; }
         return o;
@@ -905,7 +995,7 @@
         }
         var prep = (def && !skip) ? chkPrep(id, c, S) : '';
         if (prep) { notes.push(prep); }
-        var ids0 = chkLayerIds(c), fx0 = S.target ? chkFxNames(S.target) : [], prm = def ? chkParams(def, p.p, id, S, Math.min(W, H) / 1080) : {};
+        var ids0 = chkLayerIds(c), fx0 = S.target ? chkFxNames(S.target) : [], prm = def ? chkParams(def, p.p, id, S, Math.min(W, H) / 1080, c.frameRate) : {};
         if (def && !skip) {
             var w0 = lastWarn.length, names = chkNames(S);
             chkSelKeys(S);
@@ -1107,11 +1197,12 @@
         var top = projBin('SaaSFlow Check'), bin = top ? chkSubBin(top, 'Run ' + stamp) : null;
         var run = { v: 1, stamp: stamp, dir: D ? D.fsName : '', bin: bin ? bin.id : 0, W: W, H: H, fps: fps, keep: p.keep !== false, src: src ? src.id : 0, srcSig: src ? chkSig(src) : '', ext: chkExt() };
         var lines = [
-            'SaaSFlow ' + VERSION + ' self check 11 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
+            'SaaSFlow ' + VERSION + ' self check 12 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
             'scope: ' + String(p.scope || 'core') + ', ' + Math.round(num(p.count, 0)) + ' tools | started ' + stamp + ' | built-in sounds: ' + (chkExt() ? 'found' : 'NOT FOUND (the extension folder is unknown)'),
             'ink = alpha%/brightness% of the rendered case (.3 1 3 = seconds): box = where the text sits, below = under it, ring = just outside it, far = top of the frame, whole = the whole frame',
             checkUnits(fps),
-            checkGlowDiag(fps)
+            checkGlowDiag(fps),
+            checkCurlDiag(fps)
         ];
         chkAppend(run, lines);
         return { ok: true, run: run, lines: lines };

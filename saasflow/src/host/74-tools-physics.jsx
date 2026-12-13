@@ -486,34 +486,60 @@
             START_AT
         ]
     }, function (L) {
-        var d = TOOLS.pageCurl, K = kx(d), R = kr(d), on = onX(d);
+        var d = TOOLS.pageCurl, K = kx(d), R = kr(d), on = onX(d), vec = isVectorLayer(L);
         var k = phTrans(K, R) + '\nif (!' + on + ') { sfK = 0; }\n';
+        // in the effect's space: the layer's corner (sfC), the corner across from it (sfO), where the corner goes
+        // (sfF: twice across the layer at the end) and the corner of the page CC Page Turn folds (sfB). That page
+        // is the effect's whole area: for a text or shape layer the comp's frame, whose corner is not the text's,
+        // and a fold position outside it does nothing (self checks 10 and 11: the text never moved). So on those
+        // layers, while the page turns, Move FX takes the layer's corner to the frame's (smaller when the layer
+        // is more than half the frame, so the whole turn stays inside it), the curl folds there and Back FX puts
+        // the layer back. On a layer of its own size the corners are one and nothing moves
+        var geo = fxSpace(L) + k + ['var sfR = sourceRectAtTime(time, false), sfCo = ' + R('Corner') + ';',
+            'var sfX0 = sfR.left, sfX1 = sfR.left + sfR.width, sfY0 = sfR.top, sfY1 = sfR.top + sfR.height;',
+            'var sfCx = (sfCo == 1 || sfCo == 3) ? sfX1 : sfX0, sfCy = (sfCo <= 2) ? sfY1 : sfY0;',
+            'var sfVx = (sfX0 + sfX1 - sfCx) - sfCx, sfVy = (sfY0 + sfY1 - sfCy) - sfCy, sfLf = ' + K('Arc') + ' / 100 * Math.sin(Math.PI * sfK);',
+            'var sfC = sfFx([sfCx, sfCy]), sfO = sfFx([sfCx + sfVx, sfCy + sfVy]);',
+            'var sfF = sfFx([sfCx + sfVx * 2 * sfK - sfVy * sfLf, sfCy + sfVy * 2 * sfK + sfVx * sfLf]);',
+            'var sfB = [(sfCo == 1 || sfCo == 3) ? sfBuf[0] : 0, (sfCo <= 2) ? sfBuf[1] : 0];',
+            'var sfMv = ' + (vec ? '(sfK > 0.0001 && sfK < 0.9999)' : 'false') + ', sfS = 1, sfT = [sfC[0], sfC[1]];',
+            'if (sfMv) {',
+            '  sfS = Math.min(1, (sfBuf[0] - 4) / Math.max(2 * Math.abs(sfO[0] - sfC[0]), 1), (sfBuf[1] - 4) / Math.max(2 * Math.abs(sfO[1] - sfC[1]), 1));',
+            '  sfT = (sfS >= 1) ? [sfC[0] + Math.round(sfB[0] - sfC[0]), sfC[1] + Math.round(sfB[1] - sfC[1])] : [sfB[0], sfB[1]];',
+            '}',
+            // after the move the corner is at sfT and goes to sfG; the fold position is the page's corner mirrored
+            // across the line half way between the two, so whatever the page, the fold is the layer's own
+            'var sfG = [sfT[0] + (sfF[0] - sfC[0]) * sfS, sfT[1] + (sfF[1] - sfC[1]) * sfS], sfP = [sfB[0], sfB[1]];',
+            'var sfNx = sfG[0] - sfT[0], sfNy = sfG[1] - sfT[1], sfNl = Math.sqrt(sfNx * sfNx + sfNy * sfNy);',
+            'if (sfNl > 0.01) {',
+            '  sfNx = sfNx / sfNl; sfNy = sfNy / sfNl;',
+            '  var sfDd = (sfB[0] - (sfT[0] + sfG[0]) / 2) * sfNx + (sfB[1] - (sfT[1] + sfG[1]) / 2) * sfNy;',
+            '  sfP = [sfB[0] - 2 * sfDd * sfNx, sfB[1] - 2 * sfDd * sfNy];',
+            '}',
+            vec ? 'sfP = [clamp(sfP[0], 0, sfBuf[0]), clamp(sfP[1], 0, sfBuf[1])];' : '', ''].join('\n');
+        // the move and the move back: no motion blur of their own (they jump when the turn starts and ends)
+        var mover = function (nm, anchor, pos, scale) {
+            if (!vec) { return; }
+            wire(rigFx(L, d, 'ADBE Geometry2', nm), [
+                [['ADBE Geometry2-0001', 1], geo + anchor],
+                [['ADBE Geometry2-0002', 2], geo + pos],
+                [['ADBE Geometry2-0011', 3], 1],
+                [['ADBE Geometry2-0003', 4], geo + scale],
+                [['ADBE Geometry2-0009', 10], 0],
+                [['ADBE Geometry2-0010', 11], 0]
+            ]);
+        };
+        mover('Move FX', 'sfC;', 'sfT;', '100 * sfS;');
         var e = rigFx(L, d, 'CC Page Turn', 'Curl FX');
         wire(e, [
             [['CC Page Turn-0001', 1], 'var sfCo = ' + R('Corner') + ';\n(sfCo == 1) ? 5 : ((sfCo == 2) ? 4 : ((sfCo == 3) ? 3 : 2));'],
-            // the layer's corner goes to sfF (twice across the layer at the end); the fold is the line half way.
-            // The page CC Page Turn folds is the effect's whole area, and for a text or shape layer that is the
-            // comp's frame: its corner is the frame's, so the frame's corner goes to its mirror image across that
-            // same fold line (with sfF itself, the fold ran through the empty frame and the text never moved: self
-            // check 10). On a layer of its own size the two corners are one, and this is sfF
-            [['CC Page Turn-0002', 2], fxSpace(L) + k + ['var sfR = sourceRectAtTime(time, false), sfCo = ' + R('Corner') + ';',
-                'var sfX0 = sfR.left, sfX1 = sfR.left + sfR.width, sfY0 = sfR.top, sfY1 = sfR.top + sfR.height;',
-                'var sfCx = (sfCo == 1 || sfCo == 3) ? sfX1 : sfX0, sfCy = (sfCo <= 2) ? sfY1 : sfY0;',
-                'var sfVx = (sfX0 + sfX1 - sfCx) - sfCx, sfVy = (sfY0 + sfY1 - sfCy) - sfCy, sfLf = ' + K('Arc') + ' / 100 * Math.sin(Math.PI * sfK);',
-                'var sfC = sfFx([sfCx, sfCy]), sfF = sfFx([sfCx + sfVx * 2 * sfK - sfVy * sfLf, sfCy + sfVy * 2 * sfK + sfVx * sfLf]);',
-                'var sfB = [(sfCo == 1 || sfCo == 3) ? sfBuf[0] : 0, (sfCo <= 2) ? sfBuf[1] : 0], sfOut = [sfB[0], sfB[1]];',
-                'var sfNx = sfF[0] - sfC[0], sfNy = sfF[1] - sfC[1], sfNl = Math.sqrt(sfNx * sfNx + sfNy * sfNy);',
-                'if (sfNl > 0.01) {',
-                '  sfNx = sfNx / sfNl; sfNy = sfNy / sfNl;',
-                '  var sfDd = (sfB[0] - (sfC[0] + sfF[0]) / 2) * sfNx + (sfB[1] - (sfC[1] + sfF[1]) / 2) * sfNy;',
-                '  sfOut = [sfB[0] - 2 * sfDd * sfNx, sfB[1] - 2 * sfDd * sfNy];',
-                '}',
-                'sfOut;'].join('\n')],
-            [['CC Page Turn-0004', 4], fxSpace(L) + 'Math.max(' + K('Curl Radius') + ', 1) * sfFk;'],
+            [['CC Page Turn-0002', 2], geo + 'sfP;'],
+            [['CC Page Turn-0004', 4], geo + 'Math.max(' + K('Curl Radius') + ', 1) * sfFk * sfS;'],
             [['CC Page Turn-0005', 5], K('Light Direction') + ';'],
             [['CC Page Turn-0006', 6], 1],
             [['CC Page Turn-0009', 9], K('Paper Color') + ';']
         ]);
         wirePct(e, ['CC Page Turn-0008', 8], 'clamp(' + K('Back Opacity') + ', 0, 100)');
+        mover('Back FX', 'sfT;', 'sfC;', '100 / sfS;');
         setBlock(tr(L).property('ADBE Opacity'), 'pageCurl', 40, wrapFn(k, 'return (sfK >= 0.999) ? 0 : v;'));
     });

@@ -74,6 +74,18 @@ export function register(h) {
       check(JSON.stringify(got) === JSON.stringify(want), () => `${mode}: ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
     }
   });
+  test('glow: in your colours it comes from the shape, in the layer\'s own from its colours', () => {
+    // Glow Based On: 1 alpha, 2 colour. A tinted glow taking its strength from the colours left a purple or blue
+    // card almost without any (self check 11): Auto takes the shape for Tint and Two Colors
+    for (const [p, want] of [[{}, 1], [{ colors: 'ab' }, 1], [{ colors: 'original' }, 2], [{ basedOn: 'color' }, 2], [{ basedOn: 'alpha', colors: 'original' }, 1]]) {
+      const { ae, call } = boot();
+      const s = scene(ae), c = s.c, L = s.cards[0];
+      c.select([L]);
+      check(call('apply', 'glow', asciiJSON(p)).ok, JSON.stringify(p) + ' apply');
+      const got = [1, 2, 3].map((i) => at(L, 'Glow - Pass ' + i, 'ADBE Glo2-0001', 0.5));
+      check(got.every((v) => v === want), () => `${JSON.stringify(p)}: ${JSON.stringify(got)}, want ${want}`);
+    }
+  });
   toolTest('glow', {
     label: 'layers, pulse and flicker', sel: (s) => [s.cards[1]], params: { passes: 2, pulse: 60, pulseSpeed: 2, flicker: 30 },
     after: ({ s }) => {
@@ -98,8 +110,11 @@ export function register(h) {
     after: ({ s }) => {
       check(fxOf(s.img, 'Light Rays - Rays FX'), 'CC Light Rays added');
       // only what lies within the radius streams out: 50 px caught two letters of the title, two wedges (self
-      // check 10). Source Size is a share of the layer's half diagonal (1200 x 700 here)
-      check(near(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0), Math.hypot(1200, 700) / 2, 0.01), () => 'the whole layer is the source ' + r2(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0)));
+      // check 10). Source Size is a share of the distance from the source to the layer's farthest corner: the
+      // source half the layer's height above its middle top (1200 x 700 here: at [600, -350]), the rays fan out
+      // down from the whole layer (from its middle, a line of text streamed sideways only: self check 11)
+      check(near(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0002', 0), [600, -350], 0.01), () => 'the source above the layer ' + r2(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0002', 0)));
+      check(near(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0), Math.hypot(600, 1050), 0.01), () => 'the whole layer is the source ' + r2(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0)));
     }
   });
   creatorTest('lensFlare', {

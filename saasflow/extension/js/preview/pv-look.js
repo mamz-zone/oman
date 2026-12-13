@@ -16,7 +16,9 @@
       var kk = Math.max(pu * Math.max(fl, 0), 0);
       var n = Math.round(clamp(num(p.passes, 3), 1, 4)), R0 = Math.max(num(p.radius, 40), 0), sp = Math.max(num(p.spread, 2.2), 1);
       var fo = clamp(num(p.falloff, 45), 0, 100) / 100, I = Math.max(num(p.intensity, 120), 0) / 100;
-      var thr = clamp(num(p.threshold, 55), 0, 100) / 100, base = p.basedOn === 'alpha' ? 1 : 1.15 - thr * 0.75;
+      // Auto: a tinted glow comes from the layer's shape (full strength), one in the layer's own colours from its bright parts
+      var byShape = p.basedOn === 'alpha' || (p.basedOn !== 'color' && p.colors !== 'original');
+      var thr = clamp(num(p.threshold, 55), 0, 100) / 100, base = byShape ? 1 : 1.15 - thr * 0.75;
       var mid = clamp(num(p.midpoint, 50), 0, 100) / 100;
       var G = env.layer();
       for (var i = 0; i < n; i++) {
@@ -60,7 +62,7 @@
     draw: function (g, env) {
       var p = env.p, t = env.t, tl = X.targetLayer(env), R = tl.T.rect;
       var u = num(p.originX, 50) / 100 + num(p.sweep, 0) / 100 * Math.sin(TAU * num(p.sweepSpeed, 0.3) * t);
-      var ox = R.x + R.w * u, oy = R.y + R.h * num(p.originY, 50) / 100;
+      var ox = R.x + R.w * u, oy = R.y + R.h * num(p.originY, -50) / 100;
       var I = Math.max(num(p.intensity, 100), 0) / 100 * (1 - num(p.flicker, 0) / 100 * Math.max(0, V.noise(t * 7.1, 3)));
       var src = p.fromSource === false ? X.tinted(env, tl.L, p.color || '#fde68a') : tl.L;
       var soft = clamp(num(p.softness, 55), 0, 100) / 100, steps = 14, reach = 0.25 + I * 0.32;

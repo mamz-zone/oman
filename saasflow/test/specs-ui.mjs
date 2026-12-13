@@ -123,6 +123,23 @@ export function registerUI(h) {
     const S = k.c.layer(2);
     check(near(IT(S, ['Toast', 'Card'], 'Card Shape', 'ADBE Vector Rect Size', 1)[0], 13 * 52 * 0.3 + 112, 0.01), () => 'text width + icon + padding ' + r2(IT(S, ['Toast', 'Card'], 'Card Shape', 'ADBE Vector Rect Size', 1)));
   });
+  test('uiToast: on a 4K comp the whole card grows, not only its width', () => {
+    // the panel sends sizes in px for the comp (Min Width 480 at 1080 is 960 at 2160); what the rig draws at a
+    // fixed size grows with them: 2.1.2's card was twice as wide but no taller, its text half size (self check 11)
+    const { ae, call } = boot();
+    const c = ae.newComp('Tall', 2160, 3840, 10, 30);
+    c.select([]);
+    const r = call('apply', 'uiToast', asciiJSON({ minWidth: 960, start: 0, duration: 0.5 }));
+    if (!check(r.ok, () => 'apply ' + JSON.stringify(r))) { return; }
+    syntaxAll(c, 'toast 4K');
+    evalAll(c, 'toast 4K');
+    const T = c.layer(1), S = c.layer(2);
+    check(near(IT(S, ['Toast', 'Card'], 'Card Shape', 'ADBE Vector Rect Size', 1), [960, 176], 0.01), () => 'a 960 x 176 card ' + r2(IT(S, ['Toast', 'Card'], 'Card Shape', 'ADBE Vector Rect Size', 1)));
+    check(near(IT(S, ['Toast', 'Icon'], 'Icon Disc', 'ADBE Vector Ellipse Size', 1), [88, 88], 0.01), 'an 88 px icon');
+    check(near(prop(T, 'ADBE Scale')._post(1), [60, 60], 0.01), () => '60 px type ' + r2(prop(T, 'ADBE Scale')._post(1)));
+    check(near(XF(S, ['Toast', 'Glyph Success'], 'ADBE Vector Scale', 1), [200, 200], 0.01), 'the check mark twice as big');
+    check(near(P(T, 1)[0], -480 + 168, 0.01), () => 'the message right of the icon ' + r2(P(T, 1)));
+  });
   creator('uiLoader', {
     params: { style: 'ring', speed: 1 }, update: { style: 'dots', count: 3 },
     after: ({ c }) => {

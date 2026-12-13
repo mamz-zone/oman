@@ -114,6 +114,10 @@
         mark(L, tag);
         return L;
     }
+    // sizes a rig draws at a fixed size (not a slider in px) are set for a comp 1080 pixels on its short side, as
+    // the panel's px sliders are: sfCf scales them to this comp, so on a 4K comp they grow with the sliders (the
+    // toast's card was twice as wide but no taller, its text half size: self check 11)
+    var X_CF = 'var sfCf = Math.min(thisComp.width, thisComp.height) / 1080;';
     // the rig's time: seconds since its layer starts plus Start (px reads another layer's controls)
     function uiTime(d, px) { return '(time - ' + (px || '') + 'inPoint - ' + kx(d, px)('Start') + ')'; }
 
@@ -244,24 +248,24 @@
         gExpr(S, ['Seg Track'], 'ADBE Vector Group Opacity', g + '(sfSt == 3) ? 100 : 0;');
         // the percent label (100 px type, scaled): above the bar's head, or centred in the ring
         var L = genText(ctx.comp, S, 'uiProgressLabel', '0%', 'c'), gp = progCode(d, 'parent.'), Kp = kx(d, 'parent.');
-        var fs = gp + 'var sfFs = (sfSt == 2) ? sfW * 0.22 : Math.max(sfTh * 1.6, 26), sfS = sfFs / 100;\n';
+        var fs = gp + X_CF + '\nvar sfFs = (sfSt == 2) ? sfW * 0.22 : Math.max(sfTh * 1.6, 26 * sfCf), sfS = sfFs / 100;\n';
         setExpr(sourceTextProp(L), gp + 'Math.round(sfP * 100) + "%";');
         setExpr(tr(L).property('ADBE Scale'), fs + '[sfS * 100, sfS * 100];');
         setExpr(tr(L).property('ADBE Position'), fs + 'var sfR = sourceRectAtTime(time, false), sfHw = sfR.width * sfS / 2;\n' +
-            '(sfSt == 2) ? [0, -(sfR.top + sfR.height / 2) * sfS] : [Math.max(Math.min(-sfW / 2 + sfW * sfP, sfW / 2 - sfHw), -sfW / 2 + sfHw), -sfTh / 2 - 14];');
+            '(sfSt == 2) ? [0, -(sfR.top + sfR.height / 2) * sfS] : [Math.max(Math.min(-sfW / 2 + sfW * sfP, sfW / 2 - sfHw), -sfW / 2 + sfHw), -sfTh / 2 - 14 * sfCf];');
         setExpr(tr(L).property('ADBE Opacity'), '(' + Kp('Percent Label') + ' != 0) ? 100 : 0;');
     });
 
     // ---------------- Slider: the knob is dragged from one value to another; the fill and a value bubble follow ----------------
     function sliderCode(d, px) {
         var K = kx(d, px), R = kr(d, px);
-        return [X_EASE,
+        return [X_EASE, X_CF,
             'var sfW = Math.max(' + K('Width') + ', 1), sfTh = Math.max(' + K('Thickness') + ', 0.5), sfKd = Math.max(' + K('Knob Size') + ', 1);',
             'var sfU = clamp(' + uiTime(d, px) + ' / Math.max(' + K('Duration') + ', 0.01), 0, 1);',
             'var sfA = clamp(' + K('From') + ', 0, 100), sfB = clamp(' + K('To') + ', 0, 100);',
             'var sfV = sfA + (sfB - sfA) * sfE(sfU, ' + R('Easing') + '), sfMv = (sfU > 0 && sfU < 1) ? Math.sin(Math.PI * sfU) : 0;',
             'if (!' + onX(d, px) + ') { sfV = sfB; sfMv = 0; }',
-            'var sfVc = clamp(sfV, 0, 100), sfX = -sfW / 2 + sfW * sfVc / 100, sfBw = sfKd * 2.1, sfBh = sfKd * 1.3, sfBy = -sfKd / 2 - 14 - sfBh * 0.75;'].join('\n') + '\n';
+            'var sfVc = clamp(sfV, 0, 100), sfX = -sfW / 2 + sfW * sfVc / 100, sfBw = sfKd * 2.1, sfBh = sfKd * 1.3, sfBy = -sfKd / 2 - 14 * sfCf - sfBh * 0.75;'].join('\n') + '\n';
     }
     creatorTool({
         id: 'uiSlider', title: 'Slider', prefix: 'Slider - ', helpers: ['uiSliderLabel'],
@@ -301,7 +305,7 @@
         gRect(S, ['Track'], 'Track Shape', g + '[sfW, sfTh];', null, g + 'sfTh / 2;');
         gFill(S, ['Track'], 'Track Fill', K('Track Color') + ';');
         addShapeGroup(S, [], 'Ticks');
-        gRect(S, ['Ticks'], 'Tick', g + '[2, sfTh * 1.6];', g + '[-sfW / 2, sfTh * 2.2];');
+        gRect(S, ['Ticks'], 'Tick', g + '[2 * sfCf, sfTh * 1.6];', g + '[-sfW / 2, sfTh * 2.2];');
         gFill(S, ['Ticks'], 'Tick Fill', K('Track Color') + ';');
         gRepeat(S, ['Ticks'], 'Tick Repeat', 'var sfN = Math.round(' + K('Ticks') + ');\n(sfN > 0) ? sfN + 1 : 0;', g + '[sfW / Math.max(Math.round(' + K('Ticks') + '), 1), 0];');
         gExpr(S, ['Knob'], 'ADBE Vector Position', g + '[sfX, 0];');
@@ -326,10 +330,10 @@
     ];
     function toastCode(d, px) {
         var K = kx(d, px), R = kr(d, px), tx = px ? 'thisLayer' : 'effect("SaaSFlow Toast Text")(1)';
-        return [X_EASE,
+        return [X_EASE, X_CF,
             'var sfTw = 0;',
-            'try { var sfTx = ' + tx + ', sfTr = sfTx.sourceRectAtTime(time, false); sfTw = sfTr.width * 0.3; } catch (eTx) { sfTw = 0; }',
-            'var sfW = Math.max(' + K('Min Width') + ', sfTw + 112), sfH = 88;',
+            'try { var sfTx = ' + tx + ', sfTr = sfTx.sourceRectAtTime(time, false); sfTw = sfTr.width * 0.3 * sfCf; } catch (eTx) { sfTw = 0; }',
+            'var sfW = Math.max(' + K('Min Width') + ', sfTw + 112 * sfCf), sfH = 88 * sfCf;',
             'var sfD = Math.max(' + K('Duration') + ', 0.01), sfHo = Math.max(' + K('Hold') + ', 0), sfZ = ' + R('Easing') + ', sfT = ' + uiTime(d, px) + ';',
             'var sfKi = sfE(clamp(sfT / sfD, 0, 1), sfZ), sfKo = sfEi(clamp((sfT - sfD - sfHo) / sfD, 0, 1), 1);',
             'if (!' + onX(d, px) + ') { sfKi = 1; sfKo = 0; }',
@@ -367,7 +371,7 @@
         try { ref.property(1).setValue(L.index); } catch (e0) {}
         addShapeGroup(S, [], 'Toast');
         addShapeGroup(S, ['Toast'], 'Timer');
-        gRect(S, ['Toast', 'Timer'], 'Timer Bar', g + 'var sfTl = (sfW - 32) * (1 - sfTi);\n[sfTl, 3];', g + '[-sfW / 2 + 16 + (sfW - 32) * (1 - sfTi) / 2, sfH / 2 - 7];', '1.5;');
+        gRect(S, ['Toast', 'Timer'], 'Timer Bar', g + 'var sfTl = (sfW - 32 * sfCf) * (1 - sfTi);\n[sfTl, 3 * sfCf];', g + '[-sfW / 2 + 16 * sfCf + (sfW - 32 * sfCf) * (1 - sfTi) / 2, sfH / 2 - 7 * sfCf];', g + '1.5 * sfCf;');
         gFill(S, ['Toast', 'Timer'], 'Timer Fill', g + 'sfAc;');
         for (i = 0; i < TOAST_GLYPHS.length; i++) {
             var gn = TOAST_GLYPHS[i][0], gl = TOAST_GLYPHS[i][1];
@@ -377,15 +381,16 @@
             gStroke(S, ['Toast', gn], 'Glyph Stroke', g + 'sfAc;', '3.5;', null, 2);
         }
         addShapeGroup(S, ['Toast'], 'Icon');
-        gEllipse(S, ['Toast', 'Icon'], 'Icon Disc', '[44, 44];');
+        gEllipse(S, ['Toast', 'Icon'], 'Icon Disc', g + '[44 * sfCf, 44 * sfCf];');
         gFill(S, ['Toast', 'Icon'], 'Icon Fill', g + 'sfAc;', '20;');
         addShapeGroup(S, ['Toast'], 'Card');
-        gRect(S, ['Toast', 'Card'], 'Card Shape', g + '[sfW, sfH];', null, 'clamp(' + K('Roundness') + ', 0, 44);');
+        gRect(S, ['Toast', 'Card'], 'Card Shape', g + '[sfW, sfH];', null, g + 'clamp(' + K('Roundness') + ', 0, sfH / 2);');
         gStroke(S, ['Toast', 'Card'], 'Card Border', '[1, 1, 1, 1];', 'Math.max(' + K('Border') + ', 0);', '(' + K('Border') + ' > 0) ? 14 : 0;', 1);
         gFill(S, ['Toast', 'Card'], 'Card Fill', K('Card Color') + ';', 'clamp(' + K('Card Opacity') + ', 0, 100);');
-        var iconAt = g + '[-sfW / 2 + 44, 0];';
+        var iconAt = g + '[-sfW / 2 + 44 * sfCf, 0];';
         for (i = 0; i < TOAST_GLYPHS.length; i++) {
             gExpr(S, ['Toast', TOAST_GLYPHS[i][0]], 'ADBE Vector Position', iconAt);
+            gExpr(S, ['Toast', TOAST_GLYPHS[i][0]], 'ADBE Vector Scale', g + '[100 * sfCf, 100 * sfCf];');
             gExpr(S, ['Toast', TOAST_GLYPHS[i][0]], 'ADBE Vector Group Opacity', g + '(sfTp == ' + (i + 1) + ') ? 100 : 0;');
         }
         gExpr(S, ['Toast', 'Icon'], 'ADBE Vector Position', iconAt);
@@ -393,17 +398,17 @@
         gExpr(S, ['Toast'], 'ADBE Vector Position', g + '[sfOx, sfOy];');
         gExpr(S, ['Toast'], 'ADBE Vector Scale', g + '[sfSc, sfSc];');
         gExpr(S, ['Toast'], 'ADBE Vector Group Opacity', g + '100 * sfVis;');
-        var sh = rigFx(S, d, 'ADBE Drop Shadow', 'Shadow FX');
+        var sh = rigFx(S, d, 'ADBE Drop Shadow', 'Shadow FX'), cf = Math.min(ctx.comp.width, ctx.comp.height) / 1080;
         if (sh) {
             setParam(sh, ['ADBE Drop Shadow-0003', 3], 180);
-            setParam(sh, ['ADBE Drop Shadow-0004', 4], 12);
-            setParam(sh, ['ADBE Drop Shadow-0005', 5], 36);
+            setParam(sh, ['ADBE Drop Shadow-0004', 4], 12 * cf);
+            setParam(sh, ['ADBE Drop Shadow-0005', 5], 36 * cf);
             wirePct(sh, ['ADBE Drop Shadow-0002', 2], '45');
         }
-        // the message: 30 px type, left of the icon, vertically centred; it slides and fades with the card
+        // the message: 30 px type (at 1080), right of the icon, vertically centred; it slides and fades with the card
         var gt = toastCode(d, 'parent.');
-        setExpr(tr(L).property('ADBE Scale'), gt + '[30 * sfSc / 100, 30 * sfSc / 100];');
-        setExpr(tr(L).property('ADBE Position'), gt + 'var sfR = sourceRectAtTime(time, false), sfK = sfSc / 100;\n[sfOx + (-sfW / 2 + 84) * sfK, sfOy - (sfR.top + sfR.height / 2) * 0.3 * sfK];');
+        setExpr(tr(L).property('ADBE Scale'), gt + '[30 * sfCf * sfSc / 100, 30 * sfCf * sfSc / 100];');
+        setExpr(tr(L).property('ADBE Position'), gt + 'var sfR = sourceRectAtTime(time, false), sfK = sfSc / 100;\n[sfOx + (-sfW / 2 + 84 * sfCf) * sfK, sfOy - (sfR.top + sfR.height / 2) * 0.3 * sfCf * sfK];');
         setExpr(tr(L).property('ADBE Opacity'), gt + '100 * sfVis;');
         var tc = addFx(L, 'ADBE Fill', 'SaaSFlow Toast Text Color');
         wire(tc, [[['ADBE Fill-0002', 3], kx(d, 'parent.')('Text Color') + ';']]);

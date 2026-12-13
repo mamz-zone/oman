@@ -17,7 +17,7 @@
             ['colorA', 'co', 'Color A', null, '#a855f7'],
             ['colorB', 'co', 'Color B', null, '#22d3ee'],
             ['midpoint', 'sl', 'Color Balance', rg(0, 100, '%'), 50],
-            ['basedOn', 'dd', 'Based On', dd('Color|Alpha', 'color|alpha'), 'color'],
+            ['basedOn', 'dd', 'Based On', dd('Auto|Color|Alpha', 'auto|color|alpha'), 'auto'],
             ['dims', 'dd', 'Direction', dd('All|Horizontal|Vertical', 'hv|h|v'), 'hv'],
             ['composite', 'dd', 'Composite', dd('Glow behind|Glow on top|Glow only', 'behind|top|only'), 'behind'],
             ['pulse', 'sl', 'Pulse', rg(0, 100, '%'), 0],
@@ -37,7 +37,10 @@
             var use = '(' + onX(d) + ' && ' + i + ' < Math.round(' + K('Layers') + '))';
             var amt = use + ' ? Math.max(' + K('Intensity') + ', 0) / 100 * Math.pow(1 - clamp(' + K('Falloff') + ', 0, 100) / 100, ' + i + ') * sfK : 0';
             wire(e, [
-                [['ADBE Glo2-0001', 1], '(' + R('Based On') + ' == 2) ? 1 : 2;'],
+                // Auto: a glow in your colours (Tint, Two Colors) comes from the layer's shape, one in its own colours
+                // from its bright parts. Based on colour, a tinted glow took its strength from how bright the layer is,
+                // so a purple or blue card hardly glowed at all (self check 11)
+                [['ADBE Glo2-0001', 1], 'var b = ' + R('Based On') + ';\n(b == 3 || (b == 1 && ' + R('Color') + ' != 1)) ? 1 : 2;'],
                 // a pass that adds nothing (not in use, intensity 0, the tool off) has no radius: with one it drew a dark ring
                 [['ADBE Glo2-0003', 3], glowRad(live, use + ' ? ' + K('Radius') + ' * Math.pow(Math.max(' + K('Spread') + ', 1), ' + i + ') : 0', amt)],
                 [['ADBE Glo2-0004', 4], live + '\n' + amt + ';'],
@@ -104,7 +107,7 @@
             ['fromSource', 'cb', 'Color from Layer', null, true],
             ['color', 'co', 'Color', null, '#fde68a'],
             ['originX', 'sl', 'Origin X', rg(-100, 200, '%'), 50],
-            ['originY', 'sl', 'Origin Y', rg(-100, 200, '%'), 50],
+            ['originY', 'sl', 'Origin Y', rg(-100, 200, '%'), -50],
             ['sweep', 'sl', 'Sweep', rg(0, 100, '%'), 0],
             ['sweepSpeed', 'sl', 'Sweep Speed', rg(0, 4, 'Hz', 0.05), 0.3],
             ['flicker', 'sl', 'Flicker', rg(0, 100, '%'), 0]
@@ -119,15 +122,24 @@
             wire(gb, [[['ADBE Grow Bounds-0001', 1], 'Math.max(thisComp.width, thisComp.height);']]);
         }
         var e = rigFx(L, d, 'CC Light Rays', 'Rays FX');
+        // the source, in the effect's space (Origin X and Y are shares of the layer's box, Sweep swings it)
+        var org = fxSpace(L) + ['var sfR = sourceRectAtTime(time, false);',
+            'var sfU = ' + K('Origin X') + ' / 100 + ' + K('Sweep') + ' / 100 * Math.sin(2 * Math.PI * ' + K('Sweep Speed') + ' * (time - inPoint));',
+            'var sfO = sfFx([sfR.left + sfR.width * sfU, sfR.top + sfR.height * ' + K('Origin Y') + ' / 100]);', ''].join('\n');
         wire(e, [
             [['CC Light Rays-0001', 1], onOr(d, '', 'Math.max(' + K('Intensity') + ', 0) * (1 - ' + K('Flicker') + ' / 100 * Math.max(0, noise((time - inPoint) * 7.1)))', '0')],
-            [['CC Light Rays-0002', 2], [fxSpace(L) + 'var r = sourceRectAtTime(time, false);',
-                'var u = ' + K('Origin X') + ' / 100 + ' + K('Sweep') + ' / 100 * Math.sin(2 * Math.PI * ' + K('Sweep Speed') + ' * (time - inPoint));',
-                'sfFx([r.left + r.width * u, r.top + r.height * ' + K('Origin Y') + ' / 100]);'].join('\n')],
+            [['CC Light Rays-0002', 2], org + 'sfO;'],
             // CC Light Rays streams out only what lies within Source Size of its centre: a size in pixels (50 up to
             // 2.1.1) caught two letters of a text, and the rays were two wedges (self check 10). 100% reaches the
-            // corners of the layer's box from its middle, so every letter shines
-            [['CC Light Rays-0003', 3], fxSpace(L) + 'var sfR = sourceRectAtTime(time, false);\nMath.max(Math.sqrt(sfR.width * sfR.width + sfR.height * sfR.height) / 2 * ' + K('Source Size') + ' / 100 * sfFk, 0);'],
+            // farthest corner of the layer's box from the source, so every letter shines. Each one streams away
+            // from the source: from the middle of a line of text that was sideways only, two smears (self check
+            // 11); from a little above it (Origin Y -50%) the rays fan out down from every letter
+            [['CC Light Rays-0003', 3], org + ['var sfM = 0, sfI, sfJ, sfQ;',
+                'for (sfI = 0; sfI < 2; sfI++) { for (sfJ = 0; sfJ < 2; sfJ++) {',
+                '  sfQ = sfFx([sfR.left + sfR.width * sfI, sfR.top + sfR.height * sfJ]);',
+                '  sfM = Math.max(sfM, Math.sqrt((sfQ[0] - sfO[0]) * (sfQ[0] - sfO[0]) + (sfQ[1] - sfO[1]) * (sfQ[1] - sfO[1])));',
+                '} }',
+                'Math.max(sfM * ' + K('Source Size') + ' / 100, 0);'].join('\n')],
             [['CC Light Rays-0004', 4], 'clamp(' + K('Softness') + ', 0, 100);'],
             [['CC Light Rays-0005', 5], 'clamp(' + R('Shape') + ', 1, 2);'],
             [['CC Light Rays-0006', 6], K('Direction') + ';'],

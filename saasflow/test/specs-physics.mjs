@@ -342,45 +342,72 @@ export function registerPhysics(h) {
   });
 
   // ---------------------------------------------------------------- page curl
-  // CC Page Turn folds the effect's whole area. On a text or shape layer that is the comp's frame (1920 x 1080
-  // here), so the rig moves the frame's corner B to its mirror image across the fold the layer's corner C needs
-  // to reach G: the fold is half way between C and G. across(P, A, B): P mirrored across the line half way
-  // between A and B (the fold that takes A to B)
-  const across = (p, a, b) => {
-    let nx = b[0] - a[0], ny = b[1] - a[1];
-    const l = Math.hypot(nx, ny);
-    if (l < 0.01) { return [p[0], p[1]]; }
-    nx /= l; ny /= l;
-    const dd = (p[0] - (a[0] + b[0]) / 2) * nx + (p[1] - (a[1] + b[1]) / 2) * ny;
-    return [p[0] - 2 * dd * nx, p[1] - 2 * dd * ny];
+  // CC Page Turn folds the effect's whole area: on a text or shape layer the comp's frame (1920 x 1080 here),
+  // whose corner is not the layer's, and a fold position off the frame does nothing (self checks 10 and 11: the
+  // text never moved). So while the page turns, Move FX takes the layer's corner C to the frame's corner B, the
+  // curl folds there (the corner goes to the point it needs, moved the same way) and Back FX puts it back.
+  // xf(L, fx, X, t): the point X through one of those Transform effects
+  const xf = (L, name, X, t) => {
+    const a = FX(L, name, 'ADBE Geometry2-0001', t), p = FX(L, name, 'ADBE Geometry2-0002', t), k = FX(L, name, 'ADBE Geometry2-0003', t) / 100;
+    return [p[0] + (X[0] - a[0]) * k, p[1] + (X[1] - a[1]) * k];
   };
+  const fxOrder = (L) => { const g = L.property('ADBE Effect Parade'), out = []; for (let i = 1; i <= g.numProperties; i++) { out.push(g.property(i)._name); } return out; };
   toolTest('pageCurl', {
     sel: (s) => [s.cards[0]], params: { mode: 'in', duration: 1.2, arc: 0 }, update: { corner: 'tl' },
     after: ({ s }) => {
       const L = s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t);
+      const mv = (X, t) => xf(L, 'Page Curl - Move FX', X, t), bk = (X, t) => xf(L, 'Page Curl - Back FX', X, t);
       check(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', 0) === 5, 'bottom right corner control');
-      // comp space: the card's box is 300, 650 - 660, 870; turned, its corner [660, 870] lies twice across it at
-      // [-60, 430], and flat the fold position is the frame's own corner
-      check(near(F(0), across([1920, 1080], [660, 870], [-60, 430]), 0.01) && near(F(1.3), [1920, 1080], 0.01), () => 'the corner comes home ' + r2([F(0), F(1.3)]));
-      check(near(across([660, 870], [1920, 1080], F(0)), [-60, 430], 0.01), () => 'the card\'s corner folds over to [-60, 430] ' + r2(across([660, 870], [1920, 1080], F(0))));
+      // half way (0.6 s) the card's corner [660, 870] is at the frame's [1920, 1080] and goes half way across
+      // the card (360 x 220): to [1560, 860]. Moved back, every point is where it was
+      check(near(mv([660, 870], 0.6), [1920, 1080], 0.01), () => 'the corner at the frame\'s ' + r2(mv([660, 870], 0.6)));
+      check(near(F(0.6), [1560, 860], 0.01), () => 'half way across ' + r2(F(0.6)));
+      check(near(bk(mv([480, 760], 0.6), 0.6), [480, 760], 0.01) && near(bk(mv([300, 650], 0.6), 0.6), [300, 650], 0.01), 'and back');
+      // early on the corner has only just started across, still on the frame
+      check(near(F(1.15), [1920, 1080], 25) && F(1.15)[0] < 1920 && F(1.15)[0] >= 0, () => 'starts at the corner ' + r2(F(1.15)));
+      // flat (1.3 s) nothing moves, the fold position is the frame's own corner
+      check(near(F(1.3), [1920, 1080], 0.01) && near(mv([660, 870], 1.3), [660, 870], 0.01) && near(bk([660, 870], 1.3), [660, 870], 0.01), () => 'flat ' + r2([F(1.3), mv([660, 870], 1.3)]));
       check(near(O(L, 0), 0, 0.01) && near(O(L, 1.3), 100, 0.01), 'hidden while fully turned');
       check(near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0008', 0), 80, 0.01), 'back opacity');
+      check(near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0004', 0.6), 60, 0.01), () => 'curl radius ' + r2(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0004', 0.6)));
+      const o = fxOrder(L), a = o.indexOf('Page Curl - Move FX'), b = o.indexOf('Page Curl - Curl FX'), c = o.indexOf('Page Curl - Back FX');
+      check(a >= 0 && a < b && b < c, () => 'move, curl, back: ' + o.join(', '));
+      // the moves have no motion blur of their own
+      check(FX(L, 'Page Curl - Move FX', 'ADBE Geometry2-0009', 0) === 0 && FX(L, 'Page Curl - Back FX', 'ADBE Geometry2-0010', 0) === 0, 'no shutter');
     },
     afterUpdate: ({ s }) => {
-      const L = s.cards[0];
-      check(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', 0) === 2 && near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', 0), across([0, 0], [300, 650], [1020, 1090]), 0.01), 'top left corner');
+      const L = s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t), C = xf(L, 'Page Curl - Move FX', [300, 650], 0.6);
+      // top left: the corner [300, 650] at the frame's [0, 0], half way across: [360, 220]
+      check(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', 0) === 2 && near(C, [0, 0], 0.01) && near(F(0.6), [360, 220], 0.01), () => 'top left corner ' + r2([C, F(0.6)]));
     }
   });
   test('page curl: peels away at the end', () => {
-    const k = rig('pageCurl', (s) => [s.cards[0]], { duration: 1 });
+    const k = rig('pageCurl', (s) => [s.cards[0]], { duration: 1, arc: 0 });
     const L = k.s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t);
-    const G = (t) => across([660, 870], [1920, 1080], F(t));
-    check(near(F(5), [1920, 1080], 0.01) && G(9.5)[0] < 580 && O(L, 9.999) === 0, () => 'flat, then peeled ' + r2([F(5), G(9.5)]));
+    // half way (9.5 s) the corner, moved back with the card, goes to the card's far corner [300, 650]
+    const T = xf(L, 'Page Curl - Move FX', [660, 870], 9.5), G = [F(9.5)[0] - T[0] + 660, F(9.5)[1] - T[1] + 870];
+    check(near(F(5), [1920, 1080], 0.01) && near(G, [300, 650], 0.01) && O(L, 9.999) === 0, () => 'flat, then peeled ' + r2([F(5), G]));
+  });
+  test('page curl: a layer over half the frame turns smaller, so the turn stays on the frame', () => {
+    // the card at 400 %: 1440 x 880, its corner at [1200, 1200]. Twice across it is 2880 x 1760, more than the
+    // frame: while it turns it is 1916 / 2880 = 0.665 and 1076 / 1760 = 0.611 of its size, the smaller
+    const k = rig('pageCurl', (s) => [s.cards[0]], { mode: 'in', duration: 1.2, arc: 0 }, (s) => { s.cards[0].property('ADBE Transform Group').property('ADBE Scale').setValue([400, 400]); });
+    const L = k.s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t), sc = 1076 / 1760;
+    const mv = (X, t) => xf(L, 'Page Curl - Move FX', X, t), bk = (X, t) => xf(L, 'Page Curl - Back FX', X, t);
+    check(near(FX(L, 'Page Curl - Move FX', 'ADBE Geometry2-0003', 0.6), 100 * sc, 0.01), () => 'scale ' + r2(FX(L, 'Page Curl - Move FX', 'ADBE Geometry2-0003', 0.6)));
+    check(near(mv([1200, 1200], 0.6), [1920, 1080], 0.01) && near(bk(mv([100, 500], 0.6), 0.6), [100, 500], 0.01), () => 'to the frame\'s corner and back ' + r2(mv([1200, 1200], 0.6)));
+    check(near(F(0.6), [1920 - 1440 * sc, 1080 - 880 * sc], 0.01), () => 'half way, smaller ' + r2(F(0.6)));
+    check(near(FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0004', 0.6), 60 * 4 * sc, 0.01), 'the curl as much smaller');
+    for (const t of [0.01, 0.05, 0.2, 0.6, 1, 1.19]) {
+      const p = F(t);
+      check(p[0] >= 0 && p[0] <= 1920 && p[1] >= 0 && p[1] <= 1080, () => 'on the frame at ' + t + ': ' + r2(p));
+    }
   });
   test('page curl: on footage the fold position is the layer\'s own corner', () => {
     // footage runs its effects on its own pixels (1200 x 700): the frame is the layer, so no mirror image
     const k = rig('pageCurl', (s) => [s.img], { mode: 'in', duration: 1, arc: 0 });
     const L = k.s.img, F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t);
     check(near(F(0), [-1200, -700], 0.01) && near(F(0.5), [0, 0], 0.01) && near(F(1.1), [1200, 700], 0.01), () => 'turned, half way, home ' + r2([F(0), F(0.5), F(1.1)]));
+    check(!fxOrder(L).some((n) => /Move FX|Back FX/.test(n)), () => 'nothing moved on footage: ' + fxOrder(L).join(', '));
   });
 }

@@ -18,6 +18,19 @@
 
 <div dir="rtl">
 
+## الجديد في 2.1.3
+
+من تقرير الفحص الشامل الثالث وصوره: 196 حالة، كلها اشتغلت بلا أخطاء.
+
+- **طي الصفحة على النص والأشكال، من جديد:** إصلاح 2.1.2 لم ينفع، وبقي النص في الصور كما هو. CC Page Turn على طبقة نص أو شكل يطوي صفحة بحجم الإطار من زاوية الإطار. ونقطة الطي التي حسبناها في 2.1.2 تقع غالبًا خارج الإطار، وعلى الأغلب لا يتبعها المؤثر هناك. الآن، أثناء الطي فقط، ينقل مؤثر Transform زاوية النص إلى زاوية الإطار، فيطويها CC Page Turn من زاويته المعتادة، ثم يرجعها Transform ثانٍ إلى مكانها. وإذا كانت الطبقة أكبر من نصف الإطار تصغر أثناء الطي حتى يتسع لها. وحين تكون الصفحة مسطحة لا يتحرك شيء، وحين تنطوي كلها تختفي الطبقة كما كانت. الصور والفيديو كما هي، بلا نقل.
+- **التوهج الحقيقي: خيار «تلقائي» في «يعتمد على»، وهو الافتراضي الآن:** إذا كان «اللون» لونًا واحدًا أو لونين يأتي التوهج من شكل الطبقة (الشفافية)، وإذا كان «ألوان الطبقة» يأتي من ألوانها. كان يعتمد على الألوان دائمًا، فأخذ التوهج الملوّن قوته من سطوع الطبقة، ولهذا لم تكد البطاقات البنفسجية والزرقاء تتوهج في صورة «نسخ التأثيرات».
+- **أشعة الضوء:** من منتصف سطر النص لا تخرج الأشعة إلا إلى الجانبين، فظهرت في الصورة لطختين جانبيتين. صار المصدر فوق النص قليلًا (Origin Y عند −50٪)، فتنزل الأشعة من كل الحروف على شكل مروحة. و«حجم المصدر» عند 100٪ يصل إلى أبعد زاوية في الطبقة عن المصدر.
+- **الإشعار المنبثق على التركيبات الكبيرة:** في 2.1.2 ظهر الإشعار على تركيبتك بعرض مضاعف، لكن ارتفاعه وأيقونته ونصه بقيت بمقاس 1080، فبدا النص صغيرًا. الآن تكبر البطاقة كلها مع التركيبة: الارتفاع، والأيقونة، والنص، وشريط الوقت، والظل، والاستدارة. وكذلك المسافات الثابتة في شريط التمرير، ونص النسبة في شريط التقدم.
+- **الفحص نفسه (self check 12):**
+  - **تتابع المفاتيح وعشوائية المفاتيح:** صارت الإزاحة ربع ثانية بإطارات تركيبتك (25 إطارًا على 100 fps) بدل 4 إطارات. 4 إطارات على 100 fps هي 0.04 ثانية فقط، فلم يظهر فرق في أي صورة.
+  - **سطر جديد لطي الصفحة:** يطوي مربعًا أبيض (طبقة شكل) في إطار 400×400 بنقاط طي مختلفة، منها نقاط خارج الإطار، ويقيس أين يظهر المربع وأين يظهر ظهر الصفحة الأحمر. منه نعرف من جهازك: هل الصفحة هي الإطار أم حدود الشكل، وماذا يفعل CC Page Turn بنقطة خارج الإطار، وهل طريقة 2.1.3 (نقل الزاوية) تطوي فعلًا. ومعه طبقة Solid للمقارنة.
+- **اختبارات جديدة:** لطي الصفحة على النص (نقل الزاوية وإرجاعها، والطبقة الأكبر من نصف الإطار، والصور بلا نقل)، وخيار التوهج التلقائي، ومصدر أشعة الضوء وحجمه، والإشعار على تركيبة 4K. جرّبنا تعطيل نقل الزاوية عمدًا، ففشلت اختبارات طي الصفحة كما ينبغي.
+
 ## الجديد في 2.1.2
 
 من تقرير الفحص الشامل الثاني وصوره: 196 حالة، كلها اشتغلت بلا أخطاء، والصور كشفت ما بقي.
@@ -176,7 +189,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.2.zip`](dist/SaaSFlow-2.1.2.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.3.zip`](dist/SaaSFlow-2.1.3.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -331,6 +344,19 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+
+### What's new in 2.1.3
+
+From the third full check report and its pictures: 196 cases, all ran without errors.
+
+- **Page Curl on text and shapes, again:** the 2.1.2 fix did not work; the text stayed as it was in the pictures. On a text or shape layer, CC Page Turn folds a page the size of the frame, from the frame's corner. The fold position 2.1.2 worked out mostly lies outside the frame, and the effect most likely does not follow it there. Now, only while the page turns, a Transform effect takes the text's corner to the frame's corner, CC Page Turn folds it from its usual corner, and a second Transform puts it back. A layer bigger than half the frame is made smaller during the turn so the turn fits. While the page lies flat nothing moves, and once it has turned all the way the layer is hidden, as before. Footage is as it was, with no move.
+- **Glow: "Auto" in Based On, now the default:** with Color set to Tint or Two Colors the glow comes from the layer's shape (alpha); with Original it comes from its colours. It was always based on colour, so a tinted glow took its strength from how bright the layer is, and the purple and blue cards hardly glowed in the Copy Rigs picture.
+- **Light Rays:** from the middle of a line of text the rays only stream sideways, so the picture showed two side smears. The source now sits a little above the text (Origin Y at −50%), so the rays fan down from every letter. Source Size at 100% reaches the corner of the layer farthest from the source.
+- **Toast Notification on big comps:** in 2.1.2 the toast on your comp was twice as wide, but its height, icon and text stayed at their 1080 size, so the text looked small. The whole card now grows with the comp: height, icon, text, timer bar, shadow and rounding. So do the fixed gaps of the Slider and the percent label of the Progress Bar.
+- **The check itself (self check 12):**
+  - **Stagger Keys and Randomize Keys** now offset by a quarter second in your comp's frames (25 frames at 100 fps) instead of 4 frames. 4 frames at 100 fps is only 0.04 s, so no picture showed a difference.
+  - **A new Page Curl line:** it folds a white square (a shape layer) in a 400×400 frame at several fold positions, some outside the frame, and measures where the square and the red back of the page show. From it we learn on your machine whether the page is the frame or the shape's box, what CC Page Turn does with a point outside the frame, and whether the 2.1.3 way (moving the corner) really folds. A solid is measured alongside for comparison.
+- **New tests:** for Page Curl on text (the corner moved and put back, a layer bigger than half the frame, footage with no move), Glow's Auto source, the light rays' source and size, and the toast on a 4K comp. We turned off the corner move on purpose to make sure the Page Curl tests fail.
 
 ### What's new in 2.1.2
 
@@ -490,7 +516,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.2.zip`](dist/SaaSFlow-2.1.2.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.3.zip`](dist/SaaSFlow-2.1.3.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

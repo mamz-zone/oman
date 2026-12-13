@@ -1342,8 +1342,10 @@ function layerBoxComp(ae, L, t) {
 const FX_POINT_FREE = [['lensFlare', 'Flare FX', 'Flare Center'], ['shine', '', 'Center'], ['chrome', 'Shine FX', 'Center'],
   // Polar Warp fits the layer into the effect buffer and back: those two points are buffer points
   ['polarWarp', 'Fit FX', 'Position'], ['polarWarp', 'Place FX', 'Anchor Point'],
-  // CC Page Turn folds the whole effect area, the frame on text and shape: flat, its corner is the frame's
-  ['pageCurl', 'Curl FX', 'Fold Position', ['text', 'shape']]];
+  // CC Page Turn folds the whole effect area, the frame on text and shape: flat, its corner is the frame's, and
+  // while it turns the layer's corner is moved to the frame's corner and back
+  ['pageCurl', 'Curl FX', 'Fold Position', ['text', 'shape']], ['pageCurl', 'Move FX', 'Position', ['text', 'shape']],
+  ['pageCurl', 'Back FX', 'Anchor Point', ['text', 'shape']]];
 test('effect points land on the layer (text, shape, footage)', () => {
   for (const id of LAYER_TOOLS) {
     for (const kind of ['text', 'shape', 'footage']) {
@@ -2000,7 +2002,11 @@ test('self check: the quick check (a script run), test comps the size of the act
   const r = call('apply', 'selfCheck', '{"keep": false}');
   check(r.ok && typeof r.report === 'string', () => 'ran ' + JSON.stringify(r).slice(0, 300));
   const rep = r.report || '';
-  check(/self check 11 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 11, at the size and rate of the active comp');
+  check(/self check 12 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 12, at the size and rate of the active comp');
+  // where CC Page Turn folds a shape (the frame or the box of its content), read in After Effects: every case there
+  const curl = (rep.match(/^page curl \(CC Page Turn.*$/m) || [''])[0];
+  check(['400,400: ', '300,300: ', '200,200: ', '-600,400: ', '-200,-200: ', 'classic 300,300: ', 'fold 150,150: ', 'moved onto the corner, fold 350,350: ', 'solid, fold 100,100 of its 200: '].every((s) => curl.includes(s)) && !/ ERR (?!TypeError: thisComp)/.test(curl),
+    () => 'page curl diagnosis\n' + curl);
   check(/built-in sounds: found/.test(rep) && /glow composite \(a 40% grey square[^\n]*1: over [^\n]*\| 2: over [^\n]*\| 3: over /.test(rep), () => 'sounds found, glow composite measured\n' + (rep.match(/^glow composite.*$/m) || [''])[0]);
   ['plain', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder'].forEach((id, i) => {
     check(new RegExp('^\\[' + String(i).padStart(3, '0') + ' ' + id + '\\] [^\\n]*\\| OK \\|', 'm').test(rep), () => id + ' ran in the check\n' + (rep.match(new RegExp('^\\[\\d+ ' + id + '\\].*', 'm')) || [''])[0]);
@@ -2120,8 +2126,9 @@ test('self check: every tool of the panel, one by one, each with its scene, pict
   check(/trackers on the footage: "Check Track" 4 points/.test(line('lockOn')), () => 'tracked footage\n' + line('lockOn'));
   check(/set up: Beat Markers on the sound/.test(line('beatPulse')), () => 'beats before the pulse\n' + line('beatPulse'));
   check(/\| picture \| OK/.test(line('colorPop')), () => 'colour looks on a picture\n' + line('colorPop'));
-  // keys selected on all three layers (2.1.0: on the last one made only)
-  check(/"Key B" Position 0\.(?!5 2 3\.5)/.test(line('staggerKeys')) && /"Key C" Position 0\.(?!5 2 3\.5)/.test(line('staggerKeys')), () => 'Stagger Keys moved the keys of B and C\n' + line('staggerKeys'));
+  // keys selected on all three layers (2.1.0: on the last one made only), and moved by a quarter second a layer:
+  // 4 frames at 100 fps showed in no picture (self check 11). The comp here runs at 100 fps: 25 frames
+  check(/"Key B" Position 0\.75 2\.25 3\.75/.test(line('staggerKeys')) && /"Key C" Position 1 2\.5 4/.test(line('staggerKeys')), () => 'Stagger Keys moved the keys of B and C\n' + line('staggerKeys'));
   // a tool that replaces the comp or the text (Master Controls, Export to Premiere): measured all the same
   check(['masterControls', 'mogrtExport'].every((id) => /\| OK \|/.test(line(id)) && /text moves/.test(line(id))), () => 'invalid objects found again\n' + line('masterControls') + '\n' + line('mogrtExport'));
   // the built-in sounds: the library's and the designer's placed, the tone made, the audio effects on a sound
@@ -2153,7 +2160,7 @@ test('self check: every tool of the panel, one by one, each with its scene, pict
   check(P.activeItem === user, () => 'your comp back in the viewer: ' + (P.activeItem && P.activeItem.name));
   const txt = ae.fsys.files.get(run.dir + '/report.txt');
   const text = txt ? txt.text : '';
-  check(/self check 11/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
+  check(/self check 12/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
   // all of it in one bin, gone again with Remove Test Comps
   const top = P.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
   const outside = P.items.filter((it) => it !== user && it !== top && !(function up(x) { return x && (x === top || up(x.parentFolder)); })(it.parentFolder));

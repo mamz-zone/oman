@@ -15,7 +15,7 @@
         colorA: { ar: 'اللون الأول', vis: function (p) { return p.colors !== 'original'; } },
         colorB: { ar: 'اللون الثاني', vis: function (p) { return p.colors === 'ab'; } },
         midpoint: { ar: 'توازن اللونين', vis: function (p) { return p.colors === 'ab'; } },
-        basedOn: ['يعتمد على', ['الألوان', 'الشفافية']],
+        basedOn: ['يعتمد على', ['تلقائي', 'الألوان', 'الشفافية']],
         dims: ['الاتجاه', ['كل الاتجاهات', 'أفقي', 'عمودي']],
         composite: ['الدمج', ['التوهج خلف الطبقة', 'التوهج فوق الطبقة', 'التوهج فقط']],
         pulse: { ar: 'النبض', group: 'anim' }, pulseSpeed: { ar: 'سرعة النبض', group: 'anim', vis: function (p) { return p.pulse > 0; } },
