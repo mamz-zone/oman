@@ -1993,23 +1993,30 @@ test('extension folder: told by the panel when the host does not know its own fi
 });
 
 // 2.1.3's check: Controls 5 of CC Page Turn lifts the bottom LEFT corner. The check shows what every value lifts
+// the measuring page as After Effects would turn it: LIFT[v] the corner value v lifts to the fold position;
+// the Classic control's corner turns with Fold Direction (the bottom right at 0, the top left half round)
+function curlStandIn(LIFT, classic) {
+  return (L, p) => {
+    if (!L.source || !/Curl Corners/.test(L.source.name || '')) { return [0, 0, 0, 0]; }
+    // (by index: while the host runs, the mock finds nothing by the match names of an unverified effect)
+    const e = L.source.layer(1).property('ADBE Effect Parade').property(1), v = e.property(1).value, F = e.property(2).value;
+    const dir = ((e.property(3).value % 360) + 360) % 360, B = v === classic ? (dir < 1 ? [64, 64] : [0, 0]) : LIFT[v];
+    if (!B) { return [1, 1, 1, 0.5]; }
+    const u = [B[0] - F[0], B[1] - F[1]], d = (p[0] - (B[0] + F[0]) / 2) * u[0] + (p[1] - (B[1] + F[1]) / 2) * u[1];
+    return [1, 1, 1, (u[0] || u[1]) && d > 0 ? 0 : 1];
+  };
+}
+function curlLine(st) { return st.lines.find((l) => /^page curl corners/.test(l)) || ''; }
 test('self check: the corners CC Page Turn lifts, as After Effects shows them', () => {
   const { ae, call } = checkBoot();
   const P = ae.globals.app.project;
   const c = ae.newComp('Comp', 1080, 1920, 10, 30);
   P.items.push(c); P.activeItem = c;
-  // the measuring page as After Effects would turn it: 2 top left, 3 top right, 4 bottom right, 5 bottom left
-  // (1, the Classic control, the bottom right), a fold point past the page followed
-  const LIFT = { 1: [64, 64], 2: [0, 0], 3: [64, 0], 4: [64, 64], 5: [0, 64] };
-  ae.prefs.sampleImage = (L, p) => {
-    if (!L.source || !/Curl Corners/.test(L.source.name || '')) { return [0, 0, 0, 0]; }
-    const e = L.source.layer(1).property('ADBE Effect Parade').property(1), B = LIFT[e.property(1).value], F = e.property(2).value;
-    const u = [B[0] - F[0], B[1] - F[1]], d = (p[0] - (B[0] + F[0]) / 2) * u[0] + (p[1] - (B[1] + F[1]) / 2) * u[1];
-    return [1, 1, 1, (u[0] || u[1]) && d > 0 ? 0 : 1];
-  };
+  // 1 the Classic control, 2 top left, 3 top right, 4 bottom right, 5 bottom left; a fold point past the page followed
+  ae.prefs.sampleImage = curlStandIn({ 2: [0, 0], 3: [64, 0], 4: [64, 64], 5: [0, 64] }, 1);
   const st = call('check', asciiJSON({ op: 'start', scope: 'x', count: 1, size: 'comp', keep: false }));
-  const line = st.lines.find((l) => /^page curl corners/.test(l)) || '';
-  check(/\| 2: 0 100 100 100 \(tl\) \| 3: 100 0 100 100 \(tr\) \| 4: 100 100 100 0 \(br\) \| 5: 100 100 0 100 \(bl\) \|/.test(line) && /^page curl corners [^:]*: 1: 100 100 100 0 \(br\)/.test(line),
+  const line = curlLine(st);
+  check(/^page curl corners [^:]*: a new one starts at 1 \| 1: 100 100 100 0 \(br\) follows Fold Direction \(the Classic control\) \| 2: 0 100 100 100 \(tl\) \| 3: 100 0 100 100 \(tr\) \| 4: 100 100 100 0 \(br\) \| 5: 100 100 0 100 \(bl\) \|/.test(line),
     () => 'each value and its corner\n' + line);
   check(/map tl 2 tr 3 bl 5 br 4 \(measured\)/.test(line) && /past the page \(bottom right to -32,-32\) at 24,24: 0 followed/.test(line) && !/ERR/.test(line), () => 'the map, measured\n' + line);
   check(!P.items.some((it) => /SaaSFlow Curl/.test(it.name || '')), 'the measuring comps are gone');
@@ -2018,6 +2025,57 @@ test('self check: the corners CC Page Turn lifts, as After Effects shows them', 
   const r = call('check', asciiJSON({ op: 'case', run: st.run, id: 'pageCurl', n: 63, need: 'text', sec: 'trans.3d', name: 'Page Curl' }));
   const dl = (r.lines || []).find((l) => /^ {2}curl /.test(l)) || '';
   check(r.status === 'ok' && /^ {2}curl 4\.9 controls 4 fold -?[\d.]+,-?[\d.]+ \| 5\.4 controls 4 fold [^|]+\| 5\.9 controls 4 fold [^|]+\| corners measured, not moved$/.test(dl), () => 'the case\n' + (r.lines || []).join('\n'));
+});
+
+// self check 13 set Fold Radius to 1 (After Effects takes 4 to 1000) and measured nothing; a new CC Page Turn
+// curls the bottom right corner and its Fold Direction is locked: the value it starts with is that corner's
+test('self check: page curl corners with the bottom right first and the Classic control second', () => {
+  const { ae, call } = checkBoot();
+  const P = ae.globals.app.project;
+  const c = ae.newComp('Comp', 1080, 1920, 10, 30);
+  P.items.push(c); P.activeItem = c;
+  ae.prefs.sampleImage = curlStandIn({ 1: [64, 64], 3: [0, 0], 4: [64, 0], 5: [0, 64] }, 2);
+  const line = curlLine(call('check', asciiJSON({ op: 'start', scope: 'x', count: 1, size: 'comp', keep: false })));
+  check(/ 1: 100 100 100 0 \(br\) \| 2: 100 100 100 0 \(br\) follows Fold Direction \(the Classic control\) \| 3: 0 100 100 100 \(tl\) \|/.test(line) &&
+    /map tl 3 tr 4 bl 5 br 1 \(measured\)/.test(line) && !/ERR/.test(line), () => 'the bottom right the first value, the Classic control never\n' + line);
+});
+
+test('self check: page curl corners partly seen, the rest guessed', () => {
+  const { ae, call } = checkBoot();
+  const P = ae.globals.app.project;
+  const c = ae.newComp('Comp', 1080, 1920, 10, 30);
+  P.items.push(c); P.activeItem = c;
+  // 3 shows no single corner: bottom left 2, bottom right 4, top left 5 as seen, the top right the value left (3)
+  ae.prefs.sampleImage = curlStandIn({ 2: [0, 64], 4: [64, 64], 5: [0, 0] }, 1);
+  const line = curlLine(call('check', asciiJSON({ op: 'start', scope: 'x', count: 1, size: 'comp', keep: false })));
+  check(/ 3: 50 50 50 50 \|/.test(line) && /map tl 5 tr 3 bl 2 br 4 \(NOT MEASURED: tl bl br seen, tr the guess\)/.test(line) && !/past the page/.test(line),
+    () => 'seen where seen\n' + line);
+});
+
+test('self check: page curl corners partly seen, the value a new one starts with the Classic control', () => {
+  const { ae, call } = checkBoot();
+  const P = ae.globals.app.project;
+  const c = ae.newComp('Comp', 1080, 1920, 10, 30);
+  P.items.push(c); P.activeItem = c;
+  // the mock's CC Page Turn starts at 1, here the Classic control: never the bottom right, even unmeasured
+  ae.prefs.sampleImage = curlStandIn({ 2: [0, 0], 4: [64, 0], 5: [0, 64] }, 1);
+  const line = curlLine(call('check', asciiJSON({ op: 'start', scope: 'x', count: 1, size: 'comp', keep: false })));
+  check(/a new one starts at 1 \| 1: 100 100 100 0 \(br\) follows Fold Direction \(the Classic control\) \|/.test(line) &&
+    /map tl 2 tr 4 bl 5 br 3 \(NOT MEASURED: tl tr bl seen, br the guess\)/.test(line), () => 'not the Classic control\n' + line);
+});
+
+test('self check: page curl corners when Fold Direction cannot be set, the value a new one starts with first', () => {
+  const { ae, call } = checkBoot();
+  const P = ae.globals.app.project;
+  const c = ae.newComp('Comp', 1080, 1920, 10, 30);
+  P.items.push(c); P.activeItem = c;
+  // 1 bottom right (the value it starts with), 2 the Classic control (the bottom right at its Fold Direction);
+  // Fold Direction refused, so the Classic control cannot be told apart: the value it starts with goes first
+  ae.prefs.sampleImage = curlStandIn({ 1: [64, 64], 3: [0, 0], 4: [64, 0], 5: [0, 64] }, 2);
+  ae.prefs.refuseSet = (leaf) => leaf.matchName === 'CC Page Turn-0003';
+  const line = curlLine(call('check', asciiJSON({ op: 'start', scope: 'x', count: 1, size: 'comp', keep: false })));
+  check(/ 2: 100 100 100 0 \(br\) \(Fold Direction not tried\) \|/.test(line) && /map tl 3 tr 4 bl 5 br 1 \(measured\)/.test(line) && !/ERR/.test(line),
+    () => 'the value it starts with first\n' + line);
 });
 
 test('self check: the quick check (a script run), test comps the size of the active one, a report', () => {
@@ -2029,10 +2087,11 @@ test('self check: the quick check (a script run), test comps the size of the act
   const r = call('apply', 'selfCheck', '{"keep": false}');
   check(r.ok && typeof r.report === 'string', () => 'ran ' + JSON.stringify(r).slice(0, 300));
   const rep = r.report || '';
-  check(/self check 13 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 13, at the size and rate of the active comp');
-  // which corner CC Page Turn lifts for each Controls value, read in After Effects (the mock has no pixels: the guess)
+  check(/self check 14 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 14, at the size and rate of the active comp');
+  // which corner CC Page Turn lifts for each Controls value, read in After Effects (the mock has no pixels: the
+  // bottom right the value a new one starts with, the rest the guess)
   const curl = (rep.match(/^page curl corners \(CC Page Turn.*$/m) || [''])[0];
-  check(/map tl 2 tr 3 bl 5 br 4 \(NOT MEASURED, the guess\)/.test(curl) && /ERR [^|]*sampleImage/.test(curl) && !/SaaSFlow Curl/.test(P.items.map((it) => it.name).join('|')),
+  check(/: a new one starts at 1 \| map tl 3 tr 4 bl 5 br 1 \(NOT MEASURED: br the value a new one starts with, tl tr bl the guess\)/.test(curl) && /ERR [^|]*sampleImage/.test(curl) && !/SaaSFlow Curl/.test(P.items.map((it) => it.name).join('|')),
     () => 'page curl corners\n' + curl);
   check(/built-in sounds: found/.test(rep) && /glow composite \(a 40% grey square[^\n]*1: over [^\n]*\| 2: over [^\n]*\| 3: over /.test(rep), () => 'sounds found, glow composite measured\n' + (rep.match(/^glow composite.*$/m) || [''])[0]);
   ['plain', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder'].forEach((id, i) => {
@@ -2187,7 +2246,7 @@ test('self check: every tool of the panel, one by one, each with its scene, pict
   check(P.activeItem === user, () => 'your comp back in the viewer: ' + (P.activeItem && P.activeItem.name));
   const txt = ae.fsys.files.get(run.dir + '/report.txt');
   const text = txt ? txt.text : '';
-  check(/self check 13/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
+  check(/self check 14/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
   // all of it in one bin, gone again with Remove Test Comps
   const top = P.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
   const outside = P.items.filter((it) => it !== user && it !== top && !(function up(x) { return x && (x === top || up(x.parentFolder)); })(it.parentFolder));

@@ -18,6 +18,29 @@
 
 <div dir="rtl">
 
+## الجديد في 2.1.5
+
+من تقرير الفحص الشامل الخامس وصوره: 196 حالة، كلها اشتغلت بلا أخطاء، في 8 دقائق و48 ثانية.
+
+- **طي الصفحة صار يطوي النص، لكن من الزاوية الخطأ.** لأول مرة منذ 2.0 تظهر الصفحة مطوية في الصور. لكن قياس الزوايا لم يشتغل: الأداة وضعت نصف قطر الطي (Fold Radius) على 1، وAfter Effects لا يقبل أقل من 4، فتوقف القياس واستُعمل التخمين (4 للزاوية السفلية اليمنى). والصور بيّنت أن 4 ترفع الزاوية **العلوية اليمنى**: خط الطي قطع أعلى يمين النص بميل مثل `\`، وانقلبت الحروف المطوية نحو 90 درجة.
+  - القياس الآن يضع نصف القطر على 4، وهي أصغر قيمة. وأي إعداد غير أساسي يتعذر ضبطه لا يوقف القياس.
+  - يقرأ القيمة التي يبدأ بها CC Page Turn الجديد. المؤثر الجديد يطوي الزاوية السفلية اليمنى، وFold Direction فيه مقفل، فهذه القيمة زاوية وليست Classic UI.
+  - يجرب كل قيمة مرتين، والمرة الثانية بعد قلب Fold Direction نصف دورة. القيمة التي يتغير طيّها هي Classic UI، ولا تُستعمل لأي زاوية، لأن الأداة لا تتحكم باتجاهها.
+  - إذا لم تظهر الزوايا الأربع كلها، تستعمل الأداة ما ظهر منها. بعدها، للزاوية السفلية اليمنى، القيمة التي يبدأ بها المؤثر. والباقي من التخمين الجديد: أسفل يمين 2، أعلى يسار 3، أعلى يمين 4، أسفل يسار 5. القيمتان 4 و5 كما رأيناهما في الفحص.
+- **أشعة الضوء رجعت مثل 2.1.0:** أشعة طويلة من داخل الحروف، مثل أجمل صورة سابقة.
+- **باقي الفروق طبيعية:**
+  - «Exploder» و«Float» عشوائيتان في كل تشغيل.
+  - «Gradient Reveal» يتأرجح بين نتيجتين متقاربتين من تشغيل لآخر بلا أي تغيير في الكود (ظهر هذا منذ 2.1.0)، وهذا من رسم After Effects نفسه.
+  - باقي الصور (174 صورة) مطابقة تمامًا لصور الفحص السابق.
+- **الفحص نفسه (self check 14):** سطر زوايا طي الصفحة يكتب ثلاثة أشياء: القيمة التي يبدأ بها المؤثر، وأي قيمة تتبع Fold Direction (أي Classic UI)، ومن أين جاءت كل زاوية إذا لم يكتمل القياس.
+- **اختبارات جديدة:**
+  - المحاكي صار يرفض نصف قطر أقل من 4 مثل After Effects. جربنا نسخة 2.1.4 عليه، فظهر نفس الخطأ الذي ظهر في فحصك.
+  - قائمة تبدأ بالزاوية السفلية اليمنى، وفيها Classic UI ثانيًا.
+  - قياس ناقص يكمّله التخمين.
+  - قيمة بداية تظهر أنها Classic UI: لا تُستعمل للزاوية السفلية اليمنى أبدًا.
+  - Fold Direction لا يقبل التغيير: عندها تُقدَّم قيمة البداية على غيرها.
+  - كسرنا القياس عمدًا أربع مرات (نصف قطر 1، وعدم استبعاد Classic UI، وتأخير قيمة البداية، واستعمالها وهي Classic UI)، وفشلت الاختبارات كل مرة كما ينبغي.
+
 ## الجديد في 2.1.4
 
 من تقرير الفحص الشامل الرابع وصوره: 196 حالة، كلها اشتغلت بلا أخطاء (على 30 fps هذه المرة).
@@ -206,7 +229,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.4.zip`](dist/SaaSFlow-2.1.4.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.5.zip`](dist/SaaSFlow-2.1.5.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -361,6 +384,29 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+
+### What's new in 2.1.5
+
+From the fifth full check report and its pictures: 196 cases, all ran without errors, in 8 min 48 s.
+
+- **Page Curl folds the text now, but from the wrong corner.** For the first time since 2.0, the pictures show the page folded. But the corner measurement did not run: the tool set Fold Radius to 1, and After Effects takes nothing below 4, so the measurement stopped and the guess was used (4 for the bottom right). The pictures showed 4 lifting the **top right** corner: the fold cut the text's top right along a line like `\`, and the folded letters turned about 90°.
+  - The measurement now sets the radius to 4, its smallest value. A setting that only helps and cannot be set no longer stops the measurement.
+  - It reads the value a new CC Page Turn starts with. A new one curls the bottom right corner with Fold Direction locked, so that value is a corner, not Classic UI.
+  - It tries each value twice, the second time with Fold Direction turned half round. A value whose fold changes is Classic UI. It is never used for a corner, because the tool does not steer its direction.
+  - If not all four corners show, the tool uses the ones that did. The bottom right then gets the value the effect starts with. The rest come from the new guess: bottom right 2, top left 3, top right 4, bottom left 5. Values 4 and 5 are as the checks saw them.
+- **Light Rays look like 2.1.0 again:** long beams from inside the letters, like the best earlier picture.
+- **The other differences are expected:**
+  - Exploder and Float are random on every run.
+  - Gradient Reveal swings between two close results from run to run with no change in its code (seen since 2.1.0). That comes from After Effects' own rendering.
+  - The other 174 pictures are exactly the same as in the previous check.
+- **The check itself (self check 14):** the Page Curl corners line writes three things: the value a new effect starts with, any value that follows Fold Direction (that is, Classic UI), and where each corner came from when the measurement is incomplete.
+- **New tests:**
+  - The mock now refuses a radius below 4, as After Effects does. Run against it, 2.1.4 fails with the same error your check showed.
+  - A menu that starts with the bottom right, with Classic UI second.
+  - An incomplete measurement, completed by the guess.
+  - A starting value that turns out to be Classic UI: never used for the bottom right.
+  - Fold Direction that cannot be set: the starting value then goes before the others.
+  - We broke the measurement on purpose four times (radius 1, Classic UI not left out, the starting value not first, the starting value used while it is Classic UI), and the tests failed each time, as they should.
 
 ### What's new in 2.1.4
 
@@ -550,7 +596,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.4.zip`](dist/SaaSFlow-2.1.4.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.5.zip`](dist/SaaSFlow-2.1.5.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

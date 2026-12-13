@@ -477,8 +477,13 @@
     // was (self checks 10 to 12). Nothing we could read gives the menu's order, so After Effects shows it, once a
     // session: a white 64 px page, each value in turn with the fold point at the middle; the corner that goes is
     // the one that value lifts. Then the bottom right corner pulled to -32,-32, past the page's far corner: a page
-    // that follows the point is gone at 24,24, one held at its edge folds along the diagonal and keeps that spot
-    var CURL_GUESS = { tl: 2, tr: 3, br: 4, bl: 5 }, CURL_SEEN = null;
+    // that follows the point is gone at 24,24, one held at its edge folds along the diagonal and keeps that spot.
+    // Self check 13 could not measure (Fold Radius takes 4 to 1000, and it was set to 1), so the tool took the
+    // guess 4 for the bottom right; its pictures showed 4 lifting the TOP RIGHT corner (the fold cut the text's
+    // top right along a line like \ and turned the letters about 90 degrees), followed to -868,2584, off the frame.
+    // The guess now: 4 top right and 5 bottom left as seen, and of 2 and 3 the bottom right first. A new CC Page
+    // Turn curls the bottom right corner, so when nothing could be measured the value it starts with stands for it
+    var CURL_GUESS = { br: 2, tl: 3, tr: 4, bl: 5 }, CURL_SEEN = null;
     var CURL_SPOTS = [[5, 5], [59, 5], [5, 59], [59, 59]], CURL_NAMES = ['tl', 'tr', 'bl', 'br'];
     // alphas at the four corners (TL, TR, BL, BR) -> the one corner that went, or ''
     function curlPick(a) {
@@ -493,10 +498,28 @@
         }
         return gone;
     }
-    // { map: corner -> Controls value (null unless every value lifted a different corner), beyond: true (followed)
-    // / false (held) / null, rows: [[value, alphas]], far: the alpha at 24,24, err }
+    // what the page showed: corner -> the value seen lifting it alone. The value a new CC Page Turn starts with
+    // first (it curls the bottom right corner, and Fold Direction is locked in it: a corner of its own, not the
+    // Classic control), then 2 to 5, then 1. A value whose fold turned with Fold Direction is the Classic control,
+    // whose fold the tool cannot place: never one. { map, n: corners found, used: value -> true }
+    function curlSeen(m) {
+        var g = {}, used = {}, n = 0, by = {}, order = [], i, k, r, rows = (m && m.rows) || [];
+        for (i = 0; i < rows.length; i++) { by[rows[i][0]] = rows[i]; }
+        if (m && typeof m.dflt === 'number') { order.push(m.dflt); }
+        order.push(2, 3, 4, 5, 1);
+        for (i = 0; i < order.length; i++) {
+            r = by[order[i]];
+            if (!r || r[2] === true) { continue; }
+            k = curlPick(r[1]);
+            if (k && !g[k] && !used[r[0]]) { g[k] = r[0]; used[r[0]] = true; n++; }
+        }
+        return { map: g, n: n, used: used };
+    }
+    // { map: corner -> Controls value (null unless the page showed all four), beyond: true (followed) / false
+    // (held) / null, rows: [[value, alphas, turns with Fold Direction: true / false / null]], far: the alpha at
+    // 24,24, dflt: the Controls value a new CC Page Turn starts with, err }
     function curlMeasure() {
-        var out = { map: null, beyond: null, rows: [], far: null, err: '' }, c = null, V = null, v;
+        var out = { map: null, beyond: null, rows: [], far: null, dflt: null, err: '' }, c = null, V = null, v, n = 0;
         try {
             c = app.project.items.addComp('SaaSFlow Curl Corners', 64, 64, 1, 1, 30);
             var S = newShapeLayer(c, 'Curl Page');
@@ -509,9 +532,13 @@
             item('Rect').property('ADBE Vector Rect Position').setValue([32, 32]);
             item('Fill').property('ADBE Vector Fill Color').setValue([1, 1, 1, 1]);
             fxGroup(S).addProperty('CC Page Turn');
-            var par = function (mn, n, kind) { return fxParam(fxGroup(S).property(1), [mn, n], kind); };
-            par('CC Page Turn-0004', 4, 'n').setValue(1);
-            par('CC Page Turn-0006', 6, 'n').setValue(1);
+            var par = function (mn, i, kind) { return fxParam(fxGroup(S).property(1), [mn, i], kind); };
+            try { out.dflt = par('CC Page Turn-0001', 1, 'n').value; } catch (eD) {}
+            // the curl as small as it goes (After Effects takes 4 to 1000), and the front and back drawn: neither
+            // stops the measuring when it cannot be set
+            var rad = par('CC Page Turn-0004', 4, 'n');
+            try { rad.setValue(4); } catch (eR) { try { rad.setValue(rad.minValue); } catch (eR2) {} }
+            try { par('CC Page Turn-0006', 6, 'n').setValue(1); } catch (eM) {}
             V = app.project.items.addComp('SaaSFlow Curl View', 64, 64, 1, 1, 30);
             var VL = V.layers.add(c);
             VL.name = 'Curl Page';
@@ -524,22 +551,35 @@
                     var p = spots[Math.min(j, spots.length - 1)];
                     code.push('L.sampleImage([' + p[0] + ', ' + p[1] + '], [3, 3], true, 0)[3]');
                 }
-                P.expression = 'var L = thisComp.layer("Curl Page");\n[' + code.join(', ') + '];';
+                // a new expression each time (sfN), so After Effects reads the page again and keeps nothing it read
+                P.expression = 'var sfN = ' + (++n) + ', L = thisComp.layer("Curl Page");\n[' + code.join(', ') + '];';
                 r = P.valueAtTime(0, false);
                 var er = '';
                 try { er = String(P.expressionError || ''); } catch (e0) {}
                 if (er) { throw new Error(er); }
                 return [r[0], r[1], r[2], r[3]];
             };
-            var map = {}, seen = 0;
+            var dir = null, d0 = 0;
+            try { dir = par('CC Page Turn-0003', 3, 'n'); d0 = dir.value; } catch (eF) { dir = null; }
             for (v = 1; v <= 5; v++) {
                 par('CC Page Turn-0001', 1, 'n').setValue(v);
                 par('CC Page Turn-0002', 2, 'p').setValue([32, 32]);
-                var a = look(CURL_SPOTS), g = curlPick(a);
-                out.rows.push([v, a]);
-                if (v >= 2 && g && !map[g]) { map[g] = v; seen++; }
+                var a = look(CURL_SPOTS), turns = null;
+                // Fold Direction turned half round: the Classic control's fold goes elsewhere, a corner's stays
+                if (dir) {
+                    var turned = false;
+                    try { dir.setValue(d0 + 180); turned = true; } catch (eT) {}
+                    if (turned) {
+                        var b = look(CURL_SPOTS);
+                        turns = false;
+                        for (var q = 0; q < 4; q++) { if (!(Math.abs(b[q] - a[q]) <= 0.5)) { turns = true; } }
+                        try { dir.setValue(d0); } catch (eT2) {}
+                    }
+                }
+                out.rows.push([v, a, turns]);
             }
-            if (seen === 4) { out.map = map; }
+            var seen = curlSeen(out);
+            if (seen.n === 4) { out.map = seen.map; }
             if (out.map) {
                 par('CC Page Turn-0001', 1, 'n').setValue(out.map.br);
                 par('CC Page Turn-0002', 2, 'p').setValue([-32, -32]);
@@ -551,10 +591,36 @@
         try { if (c) { c.remove(); } } catch (e2) {}
         return out;
     }
-    // the map Page Curl uses (measured once a session, else the best guess: clockwise from the top left)
+    // the map when the page did not show all four corners: those it showed; the bottom right, if not among them,
+    // the value a new CC Page Turn starts with (when read, not 4 or 5, seen lifting other corners, and not seen
+    // following Fold Direction); the rest the guess, or the values left. { map, how: corner -> 'seen' /
+    // 'default' / 'guess' }
+    function curlGuess(m) {
+        var s = curlSeen(m), g = s.map, used = s.used, how = {}, i, k, v, d = m ? m.dflt : null, classic = false;
+        var order = ['br', 'tl', 'tr', 'bl'], rows = (m && m.rows) || [];
+        for (i = 0; i < rows.length; i++) { if (rows[i][0] === d && rows[i][2] === true) { classic = true; } }
+        for (i = 0; i < 4; i++) { if (g[order[i]]) { how[order[i]] = 'seen'; } }
+        if (!g.br && !classic && typeof d === 'number' && d >= 1 && d <= 3 && d === Math.round(d) && !used[d]) {
+            g.br = d; how.br = 'default'; used[d] = true;
+        }
+        for (i = 0; i < 4; i++) {
+            k = order[i];
+            if (!g[k] && !used[CURL_GUESS[k]]) { g[k] = CURL_GUESS[k]; how[k] = 'guess'; used[g[k]] = true; }
+        }
+        for (i = 0; i < 4; i++) {
+            k = order[i];
+            for (v = 2; !g[k] && v <= 5; v++) { if (!used[v]) { g[k] = v; how[k] = 'guess'; used[v] = true; } }
+        }
+        return { map: g, how: how };
+    }
+    // the map Page Curl uses (measured once a session, else what curlGuess makes of it)
     function curlKeep(m) {
-        CURL_SEEN = (m && m.map) ? { map: m.map, beyond: m.beyond !== false, measured: true, far: m.far }
-            : { map: CURL_GUESS, beyond: true, measured: false, far: null, err: m ? m.err : '' };
+        if (m && m.map) {
+            CURL_SEEN = { map: m.map, beyond: m.beyond !== false, measured: true, far: m.far };
+        } else {
+            var q = curlGuess(m);
+            CURL_SEEN = { map: q.map, how: q.how, beyond: true, measured: false, far: null, err: m ? m.err : '' };
+        }
         return CURL_SEEN;
     }
     function curlCorners() {

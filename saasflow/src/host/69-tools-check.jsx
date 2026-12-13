@@ -695,14 +695,25 @@
         var m = null, out = [], i, k;
         try { m = curlMeasure(); } catch (e) { return 'page curl corners: ERR ' + e; }
         // the tool then uses what this line shows
-        if (m.map) { curlKeep(m); }
+        var kept = curlKeep(m), mp = kept.map;
+        out.push('a new one starts at ' + (typeof m.dflt === 'number' ? m.dflt : '?'));
         for (i = 0; i < m.rows.length; i++) {
             var a = m.rows[i][1], s = [], g = curlPick(a);
             for (k = 0; k < 4; k++) { s.push(chkR(a[k] * 100)); }
-            out.push(m.rows[i][0] + ': ' + s.join(' ') + (g ? ' (' + g + ')' : ''));
+            out.push(m.rows[i][0] + ': ' + s.join(' ') + (g ? ' (' + g + ')' : '') +
+                (m.rows[i][2] === true ? ' follows Fold Direction (the Classic control)' : (m.rows[i][2] === null ? ' (Fold Direction not tried)' : '')));
         }
-        var mp = m.map || CURL_GUESS;
-        out.push('map tl ' + mp.tl + ' tr ' + mp.tr + ' bl ' + mp.bl + ' br ' + mp.br + (m.map ? ' (measured)' : ' (NOT MEASURED, the guess)'));
+        var how = '';
+        if (!kept.measured) {
+            var hs = [], kinds = [['seen', 'seen'], ['default', 'the value a new one starts with'], ['guess', 'the guess']], j, w;
+            for (j = 0; j < kinds.length; j++) {
+                w = [];
+                for (k = 0; k < CURL_NAMES.length; k++) { if (kept.how[CURL_NAMES[k]] === kinds[j][0]) { w.push(CURL_NAMES[k]); } }
+                if (w.length) { hs.push(w.join(' ') + ' ' + kinds[j][1]); }
+            }
+            how = ' (NOT MEASURED: ' + hs.join(', ') + ')';
+        }
+        out.push('map tl ' + mp.tl + ' tr ' + mp.tr + ' bl ' + mp.bl + ' br ' + mp.br + (kept.measured ? ' (measured)' : how));
         if (m.far !== null) {
             out.push('past the page (bottom right to -32,-32) at 24,24: ' + chkR(m.far * 100) +
                 (m.beyond === true ? ' followed' : (m.beyond === false ? ' HELD AT THE EDGE (a text or shape layer moves for the turn)' : ' unclear')));
@@ -1150,7 +1161,7 @@
         var top = projBin('SaaSFlow Check'), bin = top ? chkSubBin(top, 'Run ' + stamp) : null;
         var run = { v: 1, stamp: stamp, dir: D ? D.fsName : '', bin: bin ? bin.id : 0, W: W, H: H, fps: fps, keep: p.keep !== false, src: src ? src.id : 0, srcSig: src ? chkSig(src) : '', ext: chkExt() };
         var lines = [
-            'SaaSFlow ' + VERSION + ' self check 13 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
+            'SaaSFlow ' + VERSION + ' self check 14 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
             'scope: ' + String(p.scope || 'core') + ', ' + Math.round(num(p.count, 0)) + ' tools | started ' + stamp + ' | built-in sounds: ' + (chkExt() ? 'found' : 'NOT FOUND (the extension folder is unknown)'),
             'ink = alpha%/brightness% of the rendered case (.3 1 3 = seconds): box = where the text sits, below = under it, ring = just outside it, far = top of the frame, whole = the whole frame',
             checkUnits(fps),

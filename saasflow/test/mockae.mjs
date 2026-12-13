@@ -162,7 +162,7 @@ const FX = {
   'ADBE Block Dissolve': ['Block Dissolve', [L1('ADBE Block Dissolve-0001', 'Transition Completion', 0, { max: 100 }), L1('ADBE Block Dissolve-0002', 'Block Width', 10, { min: 1 }),
     L1('ADBE Block Dissolve-0003', 'Block Height', 10, { min: 1 }), L1('ADBE Block Dissolve-0004', 'Feather', 0, { min: 0 }), L1('ADBE Block Dissolve-0005', 'Soft Edges (Best Quality)', 1)]],
   'CC Page Turn': ['CC Page Turn', [L1('CC Page Turn-0001', 'Controls', 1, { popup: 5 }), L2('CC Page Turn-0002', 'Fold Position', [960, 540], { spatial: true }), L1('CC Page Turn-0003', 'Fold Direction', 0),
-    L1('CC Page Turn-0004', 'Fold Radius', 50, { min: 0 }), L1('CC Page Turn-0005', 'Light Direction', 0), L1('CC Page Turn-0006', 'Render', 1, { popup: 3 }),
+    L1('CC Page Turn-0004', 'Fold Radius', 50, { min: 4, maxv: 1000 }), L1('CC Page Turn-0005', 'Light Direction', 0), L1('CC Page Turn-0006', 'Render', 1, { popup: 3 }),
     { mn: 'CC Page Turn-0007', name: 'Back Page', dims: 'layer', value: 0 }, L1('CC Page Turn-0008', 'Back Opacity', 50, { max: 100 }), L4('CC Page Turn-0009', 'Paper Color', [1, 1, 1, 1])]],
   'ADBE Corner Pin': ['Corner Pin', [L2('ADBE Corner Pin-0001', 'Upper Left', [0, 0], { spatial: true }), L2('ADBE Corner Pin-0002', 'Upper Right', [100, 0], { spatial: true }),
     L2('ADBE Corner Pin-0003', 'Lower Left', [0, 100], { spatial: true }), L2('ADBE Corner Pin-0004', 'Lower Right', [100, 100], { spatial: true })]],
@@ -339,7 +339,7 @@ export function createAE(opts = {}) {
   // replaces become invalid (precompose moving layers, exportAsMotionGraphicsTemplate renewing the comp)
   // sampleImage: null leaves layers without sampleImage (the check's probes then read an error, as before); a
   // function (layer, point, radius, postEffect, time) => [r, g, b, a] stands in for After Effects' pixels
-  const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false, viewerStays: false, noScriptTrackers: false, aeSelect: false, aeInvalidate: false, sampleImage: null };
+  const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false, viewerStays: false, noScriptTrackers: false, aeSelect: false, aeInvalidate: false, sampleImage: null, refuseSet: null };
   let cmdBusy = false;
   let nextId = 1;
   const evalStack = [];
@@ -473,6 +473,8 @@ export function createAE(opts = {}) {
     get isSpatial() { return !!this._def.spatial; }
     get hasMax() { return this._def.max !== undefined; }
     get maxValue() { return this._def.max; }
+    get hasMin() { return this._def.min !== undefined; }
+    get minValue() { return this._def.min; }
     get canSetExpression() { return !this._def.noExpr && this._def.dims !== 'layer' && this._def.dims !== 'mask' && this._def.dims !== 'topic'; }
     get expression() { this._chk(); return this._expr; }
     set expression(s) {
@@ -545,6 +547,8 @@ export function createAE(opts = {}) {
     _isXf() { return this.matchName === 'ADBE Position' || this.matchName === 'ADBE Anchor Point' || this.matchName === 'ADBE Scale'; }
     setValue(v) {
       this._chk();
+      // a test's stand-in for a parameter After Effects will not set (one greyed out, say)
+      if (prefs.refuseSet && prefs.refuseSet(this, v)) { throw new Error('After Effects error: ' + this.matchName + ' cannot be set now'); }
       if (this._keys.length) { throw new Error('setValue on keyframed property ' + this.matchName); }
       if (this._def.dims === 'layer') { this._ref = v > 0 ? this._layer._comp.layer(v) : null; return; }
       if (this._def.dropdown && this._items && (v < 1 || v > this._items.length)) { throw new Error('dropdown value out of range'); }
