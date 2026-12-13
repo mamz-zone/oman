@@ -81,6 +81,26 @@
         drive: DRIVE, keys: WHICH
       }
     },
+    elasticEnd: {
+      sec: 'keys.physics', need: 'keys', preview: 'ui',
+      icon: '<path d="M3 19.5C8 19.5 9.6 5.5 13.4 5.5c2.1 0 2.3 4.9 4.1 4.9 1.3 0 1.8-1.4 3.5-1.4"/><path d="M3 9h18" opacity=".35" stroke-dasharray="2 2.5"/><path d="M11.2 3v18" opacity=".3"/><circle cx="21" cy="9" r="1.4" fill="currentColor"/>',
+      name: ['Elastic End', 'النهاية المرنة'],
+      kw: ['elastic end overshoot settle bounce rebound end of motion finish landing strength wobble keyframes physics ease',
+        'النهاية المرنة اوفرشوت أوفرشوت تجاوز نهاية الحركة استقرار ارتداد هبوط قوة تذبذب مفاتيح فيزياء'],
+      desc: ['At the end of the move the layer runs past its key by the strength you set (a share of the move: 20% is a fifth of the way) and settles back in shrinking swings, or rebounds off the key like a ball. It looks right with eased keys too, and it rests when the duration is over, or on the key itself. It never moves faster than three times the move itself: a duration too short for the strength takes a little longer instead of jumping.',
+        'في نهاية الحركة تتجاوز الطبقة مفتاحها بالقوة التي تحددها (نسبة من مسافة الحركة: 20% تعني خُمس المسافة) ثم ترجع وتستقر بتذبذبات تصغر، أو ترتد عن المفتاح مثل كرة. تعمل بشكل صحيح حتى مع المفاتيح المنعّمة، وتستقر عند نهاية المدة أو عند المفتاح نفسه. ولا تتحرك أبدًا أسرع من ثلاثة أضعاف سرعة الحركة نفسها: إذا كانت المدة قصيرة جدًا على القوة تطول قليلًا بدل أن تقفز.'],
+      c: {
+        style: { ar: 'النوع', ui: 'chips', items: ['مرن', 'ارتداد'],
+          hint: ['Elastic swings past the key and back; Bounce rebounds off it and never passes it.', 'المرن يتجاوز المفتاح ثم يرجع، والارتداد يرتد عنه ولا يتجاوزه أبدًا.'] },
+        strength: S('القوة', 0, 100, 1, '%', { hint: ['How far past the key it goes (or back off it), as a share of the move.', 'مقدار التجاوز (أو الارتداد) كنسبة من مسافة الحركة.'] }),
+        swings: S('عدد التذبذبات', 1, 10, 1, '', { hint: ['Swings past the key for Elastic, rebounds for Bounce. A very strong settle with no time for all of them leaves out the last, smallest ones.', 'عدد مرات التجاوز للمرن، وعدد الارتدادات للارتداد. إذا كانت القوة كبيرة جدًا ولا يكفي الوقت لكلها تُحذف آخر التذبذبات وأصغرها.'] }),
+        duration: S('المدة', 0.1, 4, 0.05, 's', { hint: ['How long it takes to come to rest once it reaches the key. Too short for the strength, it takes a little longer, so that nothing jumps.', 'الوقت الذي تحتاجه لتستقر بعد أن تصل للمفتاح. إذا كانت قصيرة جدًا على القوة تطول قليلًا حتى لا تقفز الحركة.'] }),
+        decay: S('التلاشي', 0, 100, 1, '%', { hint: ['How much smaller each swing is than the one before.', 'كم يصغر كل تذبذب عن الذي قبله.'] }),
+        timing: { ar: 'التوقيت', ui: 'chips', items: ['بعد المفتاح', 'عند المفتاح'],
+          hint: ['After the Key settles after it; On the Key plays the move a little faster so that it rests on the key itself.', 'بعد المفتاح: يستقر بعده. عند المفتاح: تتسارع الحركة قليلًا لتستقر عند المفتاح نفسه.'] },
+        keys: WHICH
+      }
+    },
     springKeys: {
       sec: 'keys.physics', need: 'keys', preview: 'ui',
       icon: '<path d="M2.5 12h2.2l1.7-4.5 3 9 3-9 3 9 2.2-4.5h1.7"/><circle cx="21" cy="12" r="1.6" fill="currentColor"/>',

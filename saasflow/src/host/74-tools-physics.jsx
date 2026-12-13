@@ -481,9 +481,11 @@
     // Self check 13 could not measure (Fold Radius takes 4 to 1000, and it was set to 1), so the tool took the
     // guess 4 for the bottom right; its pictures showed 4 lifting the TOP RIGHT corner (the fold cut the text's
     // top right along a line like \ and turned the letters about 90 degrees), followed to -868,2584, off the frame.
-    // The guess now: 4 top right and 5 bottom left as seen, and of 2 and 3 the bottom right first. A new CC Page
-    // Turn curls the bottom right corner, so when nothing could be measured the value it starts with stands for it
-    var CURL_GUESS = { br: 2, tl: 3, tr: 4, bl: 5 }, CURL_SEEN = null;
+    // Self check 14 measured: a new CC Page Turn starts at 6, 1 and 2 follow Fold Direction (the Classic control,
+    // and the line under it in the menu), 3 lifts the top left, 4 the top right, 5 the bottom left. It tried 1 to
+    // 5 only, so the bottom right (6, the value a new one starts with: it curls that corner) went to the guess 2
+    // and the page folded away whole. Every value is tried now, to the menu's end; the guess is what was seen
+    var CURL_GUESS = { tl: 3, tr: 4, bl: 5, br: 6 }, CURL_SEEN = null, CURL_MAXV = 12;
     var CURL_SPOTS = [[5, 5], [59, 5], [5, 59], [59, 59]], CURL_NAMES = ['tl', 'tr', 'bl', 'br'];
     // alphas at the four corners (TL, TR, BL, BR) -> the one corner that went, or ''
     function curlPick(a) {
@@ -500,13 +502,14 @@
     }
     // what the page showed: corner -> the value seen lifting it alone. The value a new CC Page Turn starts with
     // first (it curls the bottom right corner, and Fold Direction is locked in it: a corner of its own, not the
-    // Classic control), then 2 to 5, then 1. A value whose fold turned with Fold Direction is the Classic control,
-    // whose fold the tool cannot place: never one. { map, n: corners found, used: value -> true }
+    // Classic control), then 2 to the menu's end, then 1. A value whose fold turned with Fold Direction is the
+    // Classic control, whose fold the tool cannot place: never one. { map, n: corners found, used: value -> true }
     function curlSeen(m) {
         var g = {}, used = {}, n = 0, by = {}, order = [], i, k, r, rows = (m && m.rows) || [];
         for (i = 0; i < rows.length; i++) { by[rows[i][0]] = rows[i]; }
         if (m && typeof m.dflt === 'number') { order.push(m.dflt); }
-        order.push(2, 3, 4, 5, 1);
+        for (i = 2; i <= CURL_MAXV; i++) { order.push(i); }
+        order.push(1);
         for (i = 0; i < order.length; i++) {
             r = by[order[i]];
             if (!r || r[2] === true) { continue; }
@@ -561,8 +564,13 @@
             };
             var dir = null, d0 = 0;
             try { dir = par('CC Page Turn-0003', 3, 'n'); d0 = dir.value; } catch (eF) { dir = null; }
-            for (v = 1; v <= 5; v++) {
-                par('CC Page Turn-0001', 1, 'n').setValue(v);
+            // every value of the menu, and past its end (After Effects refuses those): a value refused, or one
+            // that does not stay (a line between the menu's items, say), is passed over
+            for (v = 1; v <= CURL_MAXV; v++) {
+                var ctl = par('CC Page Turn-0001', 1, 'n'), got = v;
+                if (v === 1) { ctl.setValue(v); } else { try { ctl.setValue(v); } catch (eV) { continue; } }
+                try { got = ctl.value; } catch (eV2) {}
+                if (got !== v) { continue; }
                 par('CC Page Turn-0002', 2, 'p').setValue([32, 32]);
                 var a = look(CURL_SPOTS), turns = null;
                 // Fold Direction turned half round: the Classic control's fold goes elsewhere, a corner's stays
@@ -592,15 +600,16 @@
         return out;
     }
     // the map when the page did not show all four corners: those it showed; the bottom right, if not among them,
-    // the value a new CC Page Turn starts with (when read, not 4 or 5, seen lifting other corners, and not seen
-    // following Fold Direction); the rest the guess, or the values left. { map, how: corner -> 'seen' /
-    // 'default' / 'guess' }
+    // the value a new CC Page Turn starts with (when read, and not seen lifting another corner or following Fold
+    // Direction); the rest the guess, or the values left, never one seen following Fold Direction. { map, how:
+    // corner -> 'seen' / 'default' / 'guess' }
     function curlGuess(m) {
-        var s = curlSeen(m), g = s.map, used = s.used, how = {}, i, k, v, d = m ? m.dflt : null, classic = false;
+        var s = curlSeen(m), g = s.map, used = s.used, how = {}, i, k, v, d = m ? m.dflt : null, top = 6;
         var order = ['br', 'tl', 'tr', 'bl'], rows = (m && m.rows) || [];
-        for (i = 0; i < rows.length; i++) { if (rows[i][0] === d && rows[i][2] === true) { classic = true; } }
+        // a value seen following Fold Direction is the Classic control: no corner's
+        for (i = 0; i < rows.length; i++) { if (rows[i][2] === true) { used[rows[i][0]] = true; } if (rows[i][0] > top) { top = rows[i][0]; } }
         for (i = 0; i < 4; i++) { if (g[order[i]]) { how[order[i]] = 'seen'; } }
-        if (!g.br && !classic && typeof d === 'number' && d >= 1 && d <= 3 && d === Math.round(d) && !used[d]) {
+        if (!g.br && typeof d === 'number' && d >= 1 && d <= CURL_MAXV && d === Math.round(d) && !used[d]) {
             g.br = d; how.br = 'default'; used[d] = true;
         }
         for (i = 0; i < 4; i++) {
@@ -609,7 +618,7 @@
         }
         for (i = 0; i < 4; i++) {
             k = order[i];
-            for (v = 2; !g[k] && v <= 5; v++) { if (!used[v]) { g[k] = v; how[k] = 'guess'; used[v] = true; } }
+            for (v = 2; !g[k] && v <= top; v++) { if (!used[v]) { g[k] = v; how[k] = 'guess'; used[v] = true; } }
         }
         return { map: g, how: how };
     }

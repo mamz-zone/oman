@@ -21,9 +21,10 @@
     var CHECK_SHOTS_KIND = { keys: [0.8, 2.15, 4.6], keysMany: [0.8, 2.15, 4.6] };
     // a page curl leaves at the end of the layer (its default); the fast move of the streak is at 0.9-1 s; a
     // continuous spin turns once in 2 s, so at 1 and 3 s it was upside down both times (2.1.1); the shake is over
-    // by 0.55 s; the riser under Audio React is loudest at 4 s
+    // by 0.55 s; the riser under Audio React is loudest at 4 s; Elastic End (its defaults, keys at 2 and 3.5 s) is
+    // furthest past the last key at 3.7 s, furthest back at 3.96 s and at rest by 4.2 s
     var CHECK_SHOTS_FOR = { gridBuilder: [1, 2.5, 4.5], pageCurl: [4.9, 5.4, 5.9], motionStreak: [0.85, 0.95, 1.2], spin: [0.3, 0.7, 1.6],
-        shake: [0.08, 0.2, 0.4], audioReact: [1, 3, 4] };
+        shake: [0.08, 0.2, 0.4], audioReact: [1, 3, 4], elasticEnd: [3.7, 3.96, 4.6] };
     var CHECK_LEN = 6;
     var CHECK_TXT = '\u0627\u0646\u0637\u0644\u0642 Go';
     // the tools that work on something in the text get it: diacritics to reveal, digits to turn Arabic
@@ -817,6 +818,29 @@
                     (findFx(S.target, TOOLS.pageCurl.prefix + 'Move FX') ? ', moved onto the frame\'s corner' : ', not moved'));
             } else { out.push('curl: NO CURL FX'); }
         }
+        // Elastic End: how far past the last key the text goes along the move into it (Strength 20: +20%), when,
+        // how far back it swings and when it rests; the keys alone never pass the key
+        if (id === 'elasticEnd' && S.target) {
+            var EP = tr(S.target).property('ADBE Position'), en = 0;
+            try { en = EP.numKeys; } catch (e6) { en = 0; }
+            if (en >= 2) {
+                var kA = EP.keyValue(en - 1), kB = EP.keyValue(en), kt = EP.keyTime(en), M = [kB[0] - kA[0], kB[1] - kA[1]], M2 = M[0] * M[0] + M[1] * M[1], fd = c.frameDuration;
+                var past = function (t, pre) { try { var w = EP.valueAtTime(t, pre); return ((w[0] - kB[0]) * M[0] + (w[1] - kB[1]) * M[1]) / M2; } catch (e7) { return null; } };
+                var t2 = function (x) { return Math.round(x * 100) / 100; }, pc = function (x) { return (x >= 0 ? '+' : '') + Math.round(x * 1000) / 10 + '%'; };
+                var top = -1e9, tTop = kt, low = 1e9, tLow = kt, rest = null, cross = null, kTop = -1e9, o, ko, t;
+                for (t = Math.max(kt - 1, 0); t <= Math.min(kt + 3, c.duration); t += fd) {
+                    o = past(t, false);
+                    ko = past(t, true);
+                    if (ko !== null && ko > kTop) { kTop = ko; }
+                    if (o === null) { continue; }
+                    if (cross === null && o >= 0) { cross = t; }
+                    if (o > top) { top = o; tTop = t; low = 1e9; } else if (o < low) { low = o; tLow = t; }
+                    if (Math.abs(o) > 0.002) { rest = t + fd; }
+                }
+                out.push('past the key: top ' + pc(top) + ' at ' + t2(tTop) + 's, back ' + (low < 0 ? pc(low) + ' at ' + t2(tLow) + 's' : 'none') + ', reaches the key (' + t2(kt) + 's) at ' +
+                    (cross === null ? '?' : t2(cross) + 's') + ', rests by ' + (rest === null ? '?' : t2(rest) + 's') + ' | the keys alone: top ' + pc(kTop) + ' of a ' + Math.round(Math.sqrt(M2)) + ' px move');
+            } else { out.push('past the key: FEWER THAN TWO KEYS'); }
+        }
         return out;
     }
 
@@ -1161,7 +1185,7 @@
         var top = projBin('SaaSFlow Check'), bin = top ? chkSubBin(top, 'Run ' + stamp) : null;
         var run = { v: 1, stamp: stamp, dir: D ? D.fsName : '', bin: bin ? bin.id : 0, W: W, H: H, fps: fps, keep: p.keep !== false, src: src ? src.id : 0, srcSig: src ? chkSig(src) : '', ext: chkExt() };
         var lines = [
-            'SaaSFlow ' + VERSION + ' self check 14 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
+            'SaaSFlow ' + VERSION + ' self check 15 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
             'scope: ' + String(p.scope || 'core') + ', ' + Math.round(num(p.count, 0)) + ' tools | started ' + stamp + ' | built-in sounds: ' + (chkExt() ? 'found' : 'NOT FOUND (the extension folder is unknown)'),
             'ink = alpha%/brightness% of the rendered case (.3 1 3 = seconds): box = where the text sits, below = under it, ring = just outside it, far = top of the frame, whole = the whole frame',
             checkUnits(fps),

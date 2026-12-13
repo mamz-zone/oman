@@ -285,6 +285,96 @@
     }
   };
 
+  // ------------------------------------------------------------------ Elastic End (the host's expression, on one number with eased keys)
+  var EK = [[0.3, 0], [1.1, 420], [1.9, 1000]];
+  function eeKey(t) { return keyed(EK, t, smooth); }
+  // what key k (counted from 1) changes at time t, or null: the same steps as the host's sfEnd
+  function eeEnd(p, k, t, s0) {
+    var ty = p.style === 'bounce' ? 2 : 1, ns = clamp(Math.round(num(p.swings, 2)), 1, 20), du = Math.max(num(p.duration, 0.8), 0.02);
+    var dd = 1 - clamp(num(p.decay, 50), 0, 100) / 100, on = p.timing === 'on';
+    var t0 = EK[k - 2][0], t1 = EK[k - 1][0], dT = t1 - t0, Dd = du, A = EK[k - 2][1], B = EK[k - 1][1], L = Math.abs(B - A);
+    if (!(dT > 0) || !(L > 1e-6)) { return null; }
+    if ((on ? t < t0 : t < t0 + 0.2 * dT) || t > t1 + du + 2 * dT) { return null; }
+    if (on) { Dd = Math.min(du, 0.6 * dT); }
+    var e = Math.min(FD / 4, dT / 40);
+    if (Math.abs(B - eeKey(t1 - e)) > 0.5 * L) { return null; }
+    var dir = B - eeKey(t1 - 0.1 * dT);
+    dir = Math.abs(dir) > L * 1e-4 ? (dir > 0 ? 1 : -1) : (B > A ? 1 : -1);
+    var a0 = t0 + 0.2 * dT, st = 0.55 * dT / 12, p0 = eeKey(a0) * dir, sv = [], sp = -1, j = 0, i, p1, dn, dj = 0;
+    for (i = 0; i < 12; i++) { p1 = eeKey(a0 + (i + 1) * st) * dir; sv.push(p1 - p0); if (p1 - p0 >= 0.995 * sp) { sp = Math.max(sp, p1 - p0); j = i; } p0 = p1; }
+    if (j > 0 && j < 11) { dn = sv[j - 1] - 2 * sv[j] + sv[j + 1]; if (dn < -1e-9 * L) { dj = clamp(0.5 * (sv[j - 1] - sv[j + 1]) / dn, -0.5, 0.5); } }
+    var ts = a0 + (j + 0.5 + dj) * st, mu = (ts - t0) / dT;
+    var us = (eeKey(ts) - B) * dir, ws = (eeKey(ts + e) - eeKey(ts - e)) * dir / (2 * e);
+    if (!(us < -1e-4 * L)) { return null; }
+    ws = Math.max(ws, 0.05 * L / dT);
+    var P = s0 * L, q = Math.sqrt(dd), tpN = Dd / (2 * ns + 1), lam = dT, g, lo, hi, it;
+    var Sx = on ? 0.6 * dT : Dd + 1.5 * dT, Tx = on ? 0.6 * Sx : 0.6 * (Dd + dT);
+    // nothing in the settle moves faster than three times the keys' own speed: it takes longer instead, up to
+    // Sx, and the last swings that still do not fit are left out (as in After Effects)
+    function geo(lm) {
+      var w = ws * dT / lm, V = 3 * ws, m, tp = 0, T1 = 0, hh = 0, S, nn, Tq, hm;
+      if (ty === 2) {
+        for (nn = ns; nn >= 1; nn--) {
+          Tq = (q < 0.999999) ? (1 - q) / (1 - Math.pow(q, nn)) : 1 / nn;
+          T1 = Math.max(4 * P / V, Dd * Tq); if (nn === 1 || T1 / Tq <= Sx) { break; }
+        }
+        T1 = Math.min(T1, Sx * Tq); m = clamp(4 * P / T1, w, Math.min(1.6 * w, Math.max(w, V))); S = T1 / Tq;
+      } else {
+        m = clamp(Math.PI * P / (2 * tpN), 0.6 * w, 1.6 * w); tp = Math.PI * P / (2 * m);
+        if (tp > 0.6 * Dd) { tp = 0.6 * Dd; m = Math.PI * P / (2 * tp); }
+        if (m > V) { tp = Math.min(Math.PI * P / (2 * V), Tx); m = Math.PI * P / (2 * tp); }
+        hm = Math.PI * P / (2 * Math.max(V, m));
+        for (nn = ns; nn >= 1; nn--) {
+          hh = Math.max((Math.max(Dd, tp / 0.6) - tp) / nn, hm * (nn > 1 ? 1 + dd : 1)); if (nn === 1 || tp + nn * hh <= Sx) { break; }
+        }
+        hh = Math.min(hh, (Sx - tp) / nn); S = tp + nn * hh;
+      }
+      var Ta = -2 * us / (w + m);
+      return { w: w, m: m, tp: tp, T1: T1, hh: hh, n: nn, Ta: Ta, tc: t0 + mu * lm + Ta, S: S };
+    }
+    g = geo(dT);
+    if (on && g.tc + g.S > t1) {
+      lo = 0.02 * dT; hi = dT;
+      for (it = 0; it < 30; it++) { lam = (lo + hi) / 2; g = geo(lam); if (g.tc + g.S > t1) { hi = lam; } else { lo = lam; } }
+      lam = lo; g = geo(lam);
+    }
+    var base = function (x) { return (lam >= dT || x <= t0) ? eeKey(x) : (x >= t0 + lam ? B : eeKey(t0 + (x - t0) * dT / lam)); };
+    var tsl = t0 + mu * lam, x = t - g.tc, y = 0, a, c, Ti, Hi, hh, z, n, Ei, Ej;
+    if (t < tsl) { return on ? base(t) - eeKey(t) : null; }
+    if (x < 0) {
+      a = (t - tsl) / g.Ta;
+      y = us + g.Ta * (g.w * a + (g.m - g.w) * (a * a * a - a * a * a * a / 2));
+    } else if (x > g.S) {
+      if (t >= t1) { return null; }
+    } else if (ty === 2) {
+      c = 0; Ti = g.T1; Hi = P;
+      for (i = 0; i < g.n && Ti > 1e-6; i++) { if (x < c + Ti) { y = -4 * Hi * (x - c) * (Ti - x + c) / (Ti * Ti); break; } c += Ti; Ti *= q; Hi *= dd; }
+    } else if (x < g.tp) { y = P * Math.sin(Math.PI * x / (2 * g.tp)); } else {
+      hh = g.hh; z = x - g.tp; n = Math.floor(z / hh);
+      if (n < g.n) { Ei = P * Math.pow(-dd, n); Ej = (n + 1 < g.n) ? P * Math.pow(-dd, n + 1) : 0; y = Ei + (Ej - Ei) * (1 - Math.cos(Math.PI * (z - n * hh) / hh)) / 2; }
+    }
+    var nw = B + dir * y;
+    return t >= t1 ? nw - B : nw - eeKey(t);
+  }
+  function eeVal(p, t) {
+    var v = eeKey(t), n = keyN(EK, t), s0 = clamp(num(p.strength, 20), 0, 200) / 100, lo, hi, k, c;
+    if (!(s0 > 0)) { return v; }
+    if (p.keys === 'every') { lo = Math.max(2, n - 8); hi = Math.min(EK.length, n + 1); } else { lo = (n >= EK.length - 1) ? EK.length : 0; hi = lo; }
+    for (k = lo; k >= 2 && k <= hi; k++) { c = eeEnd(p, k, t, s0); if (c !== null) { v += c; } }
+    return v;
+  }
+  P.elasticEnd = {
+    dur: function () { return 3.6; },
+    draw: function (g, env) {
+      var p = env.p, ball = p.style === 'bounce', X = function (v) { return 90 + v * 0.38; };
+      track(g, X(0), X(1000), 136);
+      EK.forEach(function (k, i) { diamond(g, X(k[1]), 136, 6, (p.keys === 'every' || i === EK.length - 1) ? C.pink : 'rgba(244,114,182,.4)'); });
+      ghost(g, X(eeKey(env.t)), 92, 56, ball);
+      puck(g, env, X(eeVal(p, env.t)), 92, { size: 56, ball: ball });
+      graph(g, { x: 50, y: 196, w: 540, h: 124 }, { t0: 0, t1: 3.6, f: function (tt) { return eeVal(p, tt); }, ghost: eeKey, keys: EK, t: env.t, label: tr(env, 'VALUE', 'القيمة') });
+    }
+  };
+
   // ------------------------------------------------------------------ Spring (semi-implicit Euler, a quarter frame a step, like the host)
   var SK = [[0.3, 0], [0.55, 1], [1.8, 1], [2.05, 0.25]];
   function springVal(p, t) {

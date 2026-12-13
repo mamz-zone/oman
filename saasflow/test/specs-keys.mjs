@@ -1,5 +1,7 @@
 // SaaSFlow 2.0 keyframe tools: Curve Studio, maths curves, keyframe physics, timing tools and utilities.
 // Curves are checked numerically: the mock evaluates After Effects temporal ease (createAE({ easeEval: true })).
+import fs from 'node:fs';
+import vm from 'node:vm';
 
 // rigs that drive keyframed properties: a layer with keys on Position and Rotation (inside 4..9 s, so the
 // mid-timeline tests can use the same layer)
@@ -12,7 +14,8 @@ function keyed(s) {
 export const TIMED_KEYS = {
   // they move where the keys are, not from the playhead: still for the two-probe check
   mathEase: { sel: (s) => [s.cards[0]], setup: keyed, still: true }, overshoot: { sel: (s) => [s.cards[0]], setup: keyed, still: true },
-  bounceKeys: { sel: (s) => [s.cards[0]], setup: keyed, still: true }, springKeys: { sel: (s) => [s.cards[0]], setup: keyed, still: true },
+  bounceKeys: { sel: (s) => [s.cards[0]], setup: keyed, still: true }, elasticEnd: { sel: (s) => [s.cards[0]], setup: keyed, still: true },
+  springKeys: { sel: (s) => [s.cards[0]], setup: keyed, still: true },
   squashStretch: { sel: (s) => [s.cards[0]], setup: keyed, still: true }, stopMotion: { sel: (s) => [s.cards[0]], setup: keyed, still: true }
 };
 
@@ -201,6 +204,206 @@ export function registerKeys(h) {
       check(low > 600, () => 'a rebound lower than the drop: ' + r2(low));
       check(near(P._post(4)[1], 900, 0.01), 'rests on the key');
       check(P._post(0.7)[1] <= 900 + 1e-6, 'never below the floor');
+    }
+  });
+  // ---------------------------------------------------------------- Elastic End
+  // how far past the end key the value is, along the move, as a share of it (0.2: a fifth of the move past it)
+  const pastEnd = (P, A, B) => {
+    const a = [].concat(A), b = [].concat(B), M = b.map((x, i) => x - a[i]), L = Math.hypot(...M), d = M.map((x) => x / L);
+    return (t) => [].concat(P._post(t)).reduce((s, x, i) => s + (x - b[i]) * (d[i] || 0), 0) / L;
+  };
+  // the biggest jump of value and of speed from one 1/240 s step to the next
+  const jolts = (f, a, b) => {
+    const dt = 1 / 240;
+    let dv = 0, dx = 0, pv = null;
+    for (let t = a; t <= b; t += dt) { const d = f(t + dt) - f(t); dx = Math.max(dx, Math.abs(d)); if (pv !== null) { dv = Math.max(dv, Math.abs(d / dt - pv)); } pv = d / dt; }
+    return { dv, dx };
+  };
+  // the top past the key, the deepest back after it, and the last moment it is off the key
+  const settleOf = (f, a, b) => {
+    let top = -Infinity, tTop = 0, low = Infinity, rest = a;
+    for (let t = a; t <= b; t += 1 / 240) { const o = f(t); if (o > top) { top = o; tTop = t; } if (t > tTop && tTop > 0 && o < low) { low = o; } if (Math.abs(o) > 1e-5) { rest = t; } }
+    return { top, tTop, low, rest };
+  };
+  const easeKeys = (ae, P) => {
+    const K = ae.globals.KeyframeInterpolationType;
+    for (let k = 1; k <= P.numKeys; k++) { P.setInterpolationTypeAtKey(k, K.BEZIER, K.BEZIER); P.setTemporalEaseAtKey(k, [new ae.globals.KeyframeEase(0, 33.33)], [new ae.globals.KeyframeEase(0, 33.33)]); }
+  };
+  toolTest('elasticEnd', {
+    sel: (s) => [s.cards[0]], params: { strength: 30, swings: 2, duration: 0.8 }, update: { strength: 10, style: 'bounce' }, t1: 0.3, t2: 1.3,
+    setup: (s) => { const P = s.cards[0].property('ADBE Transform Group').property('ADBE Position'); P.setValueAtTime(0, [200, 600]); P.setValueAtTime(1, [1200, 600]); },
+    after: ({ s }) => {
+      const P = prop(s.cards[0], 'ADBE Position'), f = pastEnd(P, [200, 600], [1200, 600]), st = settleOf(f, 0.2, 4);
+      check(near(st.top, 0.3, 0.002), () => 'past the key by the strength: ' + r2(st.top * 100) + '% at ' + r2(st.tTop) + 's');
+      check(near(st.low, -0.15, 0.002), () => 'swings back half as far (decay 50): ' + r2(st.low * 100) + '%');
+      check(st.rest < 1 + 0.85, () => 'rests within the duration: ' + r2(st.rest));
+      check(near(P._post(0.15), [350, 600], 1e-6) && near(P._post(4), [1200, 600], 1e-6), 'the start of the move is the keys\', and it rests on the key');
+      check(near(P._post(1.5)[1], 600, 1e-6), 'along the move only');
+    },
+    afterUpdate: ({ s }) => {
+      const P = prop(s.cards[0], 'ADBE Position'), st = settleOf(pastEnd(P, [200, 600], [1200, 600]), 0.2, 4);
+      check(st.top < 1e-9 && near(st.low, -0.1, 0.002), () => 'bounce: never past the key, rebounds by the strength: ' + r2([st.top * 100, st.low * 100]));
+    }
+  });
+  test('elastic end: eased keys pass the key with speed, swing past it by the strength and rest smoothly', () => {
+    for (const style of ['elastic', 'bounce']) {
+      for (const timing of ['after', 'on']) {
+        const { ae, call } = easeBoot();
+        const s = scene(ae), c = s.c, L = s.cards[0], P = prop(L, 'ADBE Position');
+        P.setValueAtTime(0.5, [300, 700]); P.setValueAtTime(2, [1500, 700]);
+        easeKeys(ae, P);
+        c.select([L]);
+        const tag = style + ' ' + timing;
+        if (!check(call('apply', 'elasticEnd', asciiJSON({ style, timing, strength: 20, swings: 2, duration: 0.8, decay: 50 })).ok, tag + ' apply')) { continue; }
+        evalAll(c, tag);
+        const f = pastEnd(P, [300, 700], [1500, 700]), st = settleOf(f, 0.6, 4), x = (t) => P._post(t)[0];
+        if (style === 'elastic') {
+          check(near(st.top, 0.2, 0.002) && near(st.low, -0.1, 0.002), () => tag + ': 20% past the key, then 10% back: ' + r2([st.top * 100, st.low * 100]));
+          // no jolt anywhere: the keys alone change speed by up to ~40 px/s a step here, the swings by ~100
+          const j = jolts(x, 0.55, 4);
+          check(j.dv < 250, () => tag + ': a jolt of ' + r2(j.dv) + ' px/s in 1/240 s');
+        } else {
+          check(st.top < 1e-9 && near(-st.low, 0.2, 0.002), () => tag + ': never past the key, the first rebound 20%: ' + r2([st.top * 100, st.low * 100]));
+          check(jolts(x, 0.55, 4).dx < 25, tag + ': no jump');
+        }
+        // the move into the key is taken over: it reaches the key with speed (the keys alone arrive at none), at
+        // most 60% faster than the keys at their fastest, so that it never lurches into the key
+        if (timing === 'after') {
+          // where it reaches the key: past it (elastic), or where it turns back off it (bounce)
+          let cross = 0.6;
+          while (cross < 4 && f(cross) < 0 && !(f(cross) > -0.05 && f(cross + 1 / 240) < f(cross))) { cross += 1 / 240; }
+          const ramp = jolts(x, 0.55, cross - 1 / 240).dx / jolts((t) => P._static(t)[0], 0.55, 4).dx;
+          check(cross < 2.1 && ramp > 1.3 && ramp < 1.62, () => tag + ': into the key at ' + r2(ramp) + ' times the keys\' fastest, reaching it at ' + r2(cross));
+          check(st.rest < 2 + 0.85, () => tag + ': rests by ' + r2(st.rest));
+          check(near(P._post(0.75)[0], P._static(0.75)[0], 1e-6), tag + ': the start of the move is the keys\'');
+        } else {
+          check(st.rest <= 2 + 1e-6 && near(P._post(2), [1500, 700], 1e-6), () => tag + ': rests on the key itself: ' + r2(st.rest));
+          check(near(P._post(0.5), [300, 700], 1e-6) && P._post(0.9)[0] > P._static(0.9)[0] + 20, tag + ': starts on the first key, and moves sooner to make room');
+        }
+      }
+    }
+  });
+  // a short settle on keys that ease in ends before the key's time: the value waits on the key, it does not go
+  // back to where the keys alone still are. However short the duration or many the swings, nothing in the settle
+  // moves faster than three times the move itself (it takes longer instead): no jump from one frame to the next
+  test('elastic end: never faster than three times the move, and a settle that ends before the key waits on it', () => {
+    const run = (params) => {
+      const { ae, call } = easeBoot();
+      const s = scene(ae), c = s.c, L = s.cards[0], P = prop(L, 'ADBE Position');
+      P.setValueAtTime(0.5, [300, 700]); P.setValueAtTime(2, [1500, 700]);
+      easeKeys(ae, P);
+      c.select([L]);
+      const r = call('apply', 'elasticEnd', asciiJSON(params));
+      const fast = jolts((t) => P._post(t)[0], 0.55, 4.5).dx / jolts((t) => P._static(t)[0], 0.55, 4.5).dx;
+      return { P, ok: check(r.ok, () => JSON.stringify(params) + ' apply'), fast, st: settleOf(pastEnd(P, [300, 700], [1500, 700]), 0.6, 4.5) };
+    };
+    for (const style of ['elastic', 'bounce']) {
+      const { P, ok, fast, st } = run({ style, strength: 10, duration: 0.15 });
+      if (!ok) { continue; }
+      check(st.rest < 1.95, () => style + ': rests before the key ' + r2(st.rest));
+      for (const t of [1.96, 1.99, 2, 2.5]) { check(near(P._post(t), [1500, 700], 1e-6), () => style + ': waits on the key at ' + t + ': ' + r2(P._post(t))); }
+      check(fast < 3.05, () => style + ': no jump, ' + r2(fast) + ' times the keys\' fastest step');
+      for (const timing of ['after', 'on']) {
+        for (const more of [{ duration: 0.1 }, { swings: 10, decay: 0 }, { strength: 100, swings: 10, duration: 0.1 }]) {
+          const p = Object.assign({ style, timing, strength: 20 }, more), tag = JSON.stringify(p), o = run(p);
+          if (!o.ok) { continue; }
+          // a full move past the key and back, all before the key's time, is three moves in the time of one: at
+          // least about four times the keys' speed (before the limit, 19 to 40 times)
+          const lim = (timing === 'on' && p.strength === 100) ? 4.5 : 3.4;
+          check(o.fast < lim, () => tag + ': ' + r2(o.fast) + ' times the keys\' fastest step');
+          if (style === 'elastic') { check(near(o.st.top, p.strength / 100, 0.003), () => tag + ': past the key by the strength ' + r2(o.st.top * 100)); }
+          else { check(o.st.top < 1e-9 && near(-o.st.low, p.strength / 100, 0.003), () => tag + ': rebounds by the strength ' + r2([o.st.top * 100, o.st.low * 100])); }
+          if (timing === 'on') { check(o.st.rest <= 2 + 1e-6, () => tag + ': rests on the key ' + r2(o.st.rest)); }
+        }
+      }
+    }
+  });
+  test('elastic end: every key or the last one, curved paths, 3D, rotation and scale, holds, strength 0', () => {
+    const run = (setup, params, opts) => {
+      const { ae, call } = (opts && opts.ease) ? easeBoot() : boot();
+      const s = scene(ae), c = s.c, L = s.cards[0];
+      const P = setup(L, ae);
+      c.select([L]);
+      const r = call('apply', 'elasticEnd', asciiJSON(params || {}));
+      check(r.ok, () => 'apply ' + JSON.stringify(r));
+      evalAll(c, 'elastic end');
+      return P;
+    };
+    const keysX = (L) => { const P = prop(L, 'ADBE Position'); P.setValueAtTime(0.5, [300, 540]); P.setValueAtTime(1.5, [1200, 540]); P.setValueAtTime(2.5, [600, 540]); return P; };
+    // last key (the default): the middle key is the keys' own
+    let P = run(keysX);
+    for (const t of [0.9, 1.4, 1.5, 1.6, 2.0]) { check(near(P._post(t), P._static(t), 1e-6), () => 'last key: untouched at ' + t + ': ' + r2(P._post(t))); }
+    let st = settleOf(pastEnd(P, [1200, 540], [600, 540]), 2.0, 5);
+    check(near(st.top, 0.2, 0.002), () => 'last key: 20% past it ' + r2(st.top * 100));
+    // every key: past the middle one too, on top of the next move
+    P = run(keysX, { keys: 'every' });
+    check(P._post(1.55)[0] > P._static(1.55)[0] + 60, () => 'every key: past the middle key ' + r2([P._post(1.55)[0], P._static(1.55)[0]]));
+    check(jolts((t) => P._post(t)[0], 0.55, 5).dx < 12, () => 'every key: no jump ' + r2(jolts((t) => P._post(t)[0], 0.55, 5).dx));
+    st = settleOf(pastEnd(P, [1200, 540], [600, 540]), 2.6, 5);
+    check(near(P._post(5)[0], 600, 1e-6), 'every key: rests on the last');
+    // a curved path: past the key along the way it arrives, and back on it
+    P = run((L) => { const Q = prop(L, 'ADBE Position'); Q.setValueAtTime(0.5, [300, 800]); Q.setValueAtTime(2, [1500, 800]); Q.setValueAtTime(3.5, [960, 300]); Q.setSpatialTangentsAtKey(2, [-300, 0], [300, 0]); return Q; }, {}, { ease: true });
+    // the farthest it goes past the key lies the way the path arrives (0 degrees off), not along the straight line
+    // between the two keys (about 12 degrees off here)
+    const unit = (v) => { const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; };
+    const deg = (a, b) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1])) * 180 / Math.PI;
+    const arr = unit([960 - P._static(3.35)[0], 300 - P._static(3.35)[1]]), chord = unit([960 - 1500, 300 - 800]);
+    let far = 0, pk = null;
+    for (let t = 3.3; t < 5; t += 1 / 240) {
+      const p = P._post(t), d = Math.hypot(p[0] - 960, p[1] - 300);
+      if ((p[0] - 960) * arr[0] + (p[1] - 300) * arr[1] > 0 && d > far) { far = d; pk = p; }
+    }
+    check(deg(arr, chord) > 5, () => 'curved: the path arrives off the straight line ' + r2(deg(arr, chord)));
+    check(pk && deg(unit([pk[0] - 960, pk[1] - 300]), arr) < 1, () => 'curved: past the key the way it arrives ' + (pk ? r2(deg(unit([pk[0] - 960, pk[1] - 300]), arr)) + ' degrees off' : 'never'));
+    check(near(P._post(5), [960, 300], 1e-6), 'curved: rests on the key');
+    check(jolts((t) => P._post(t)[0], 0.55, 5).dx < 12 && jolts((t) => P._post(t)[1], 0.55, 5).dx < 12, 'curved: no jump');
+    // 3D position, rotation, scale
+    P = run((L) => { L.threeDLayer = true; const Q = prop(L, 'ADBE Position'); Q.setValueAtTime(0.5, [300, 540, 0]); Q.setValueAtTime(1.5, [900, 540, -800]); return Q; });
+    st = settleOf(pastEnd(P, [300, 540, 0], [900, 540, -800]), 0.6, 4);
+    check(near(st.top, 0.2, 0.002) && near(P._post(4), [900, 540, -800], 1e-6), () => '3D: 20% past it, rests ' + r2(st.top * 100));
+    P = run((L) => { const Q = prop(L, 'ADBE Rotate Z'); Q.setValueAtTime(0.5, 0); Q.setValueAtTime(1.5, 90); return Q; });
+    st = settleOf(pastEnd(P, 0, 90), 0.6, 4);
+    check(near(st.top, 0.2, 0.002) && near(P._post(4), 90, 1e-9), () => 'rotation: 18 degrees past 90 ' + r2(st.top * 90));
+    P = run((L) => { const Q = prop(L, 'ADBE Scale'); Q.setValueAtTime(0.5, [0, 0]); Q.setValueAtTime(1.5, [100, 50]); return Q; }, { style: 'bounce' });
+    st = settleOf(pastEnd(P, [0, 0], [100, 50]), 0.6, 4);
+    check(st.top < 1e-9 && near(st.low, -0.2, 0.002) && near(P._post(4), [100, 50], 1e-9), () => 'scale bounce ' + r2([st.top, st.low]));
+    // a hold into the key, and strength 0: the keys alone
+    P = run((L, ae) => { const Q = keysX(L); Q.setInterpolationTypeAtKey(2, ae.globals.KeyframeInterpolationType.HOLD); return Q; });
+    for (const t of [1.7, 2.3, 2.45, 2.5, 2.6, 3]) { check(near(P._post(t), P._static(t), 1e-6), () => 'a hold into the key is left alone at ' + t); }
+    P = run(keysX, { strength: 0, keys: 'every' });
+    for (let t = 0; t < 4; t += 0.05) { if (!check(near(P._post(t), P._static(t), 1e-9), () => 'strength 0 at ' + r2(t))) { break; } }
+    // swings 1 and decay 100 never swing back; decay 0 swings back as far
+    for (const [p, low] of [[{ swings: 1 }, 0], [{ decay: 100 }, 0], [{ decay: 0 }, -0.2], [{ swings: 3, decay: 50 }, -0.1]]) {
+      P = run(keysX, p);
+      st = settleOf(pastEnd(P, [1200, 540], [600, 540]), 2.0, 5);
+      check(near(st.top, 0.2, 0.002) && near(Math.min(st.low, 0), low, 0.002), () => JSON.stringify(p) + ': ' + r2([st.top * 100, st.low * 100]));
+    }
+  });
+
+  // the panel's preview runs the host's own numbers: After Effects' ease at speed 0 and influence 1/3 is the
+  // smoothstep the preview eases its sample keys with, so the two must agree
+  test('elastic end: the panel preview moves the way After Effects will', () => {
+    const src = fs.readFileSync(new URL('../extension/js/preview/pv-keys.js', import.meta.url), 'utf8')
+      .replace(/\}\)\(\);\s*$/, 'P.elasticEnd._value = eeVal; P.elasticEnd._keys = EK;\n})();\n');
+    const win = { document: {}, console };
+    win.window = win;
+    vm.createContext(win);
+    vm.runInContext(fs.readFileSync(new URL('../extension/js/preview/engine.js', import.meta.url), 'utf8'), win);
+    win.SF.previews = {};
+    vm.runInContext(src, win);
+    const PV = win.SF.previews.elasticEnd;
+    if (!check(PV && PV._value, 'preview hook')) { return; }
+    for (const p of [{}, { style: 'bounce' }, { timing: 'on' }, { keys: 'every' }, { strength: 60, swings: 4, decay: 20, duration: 1.4 }, { style: 'bounce', timing: 'on', keys: 'every', swings: 3 }]) {
+      const { ae, call } = easeBoot();
+      const s = scene(ae), c = s.c, L = s.cards[0], R = prop(L, 'ADBE Rotate Z');
+      for (const [t, v] of PV._keys) { R.setValueAtTime(t, v); }
+      const K = ae.globals.KeyframeInterpolationType, E = () => [new ae.globals.KeyframeEase(0, 100 / 3)];
+      for (let k = 1; k <= R.numKeys; k++) { R.setInterpolationTypeAtKey(k, K.BEZIER, K.BEZIER); R.setTemporalEaseAtKey(k, E(), E()); }
+      c.select([L]);
+      if (!check(call('apply', 'elasticEnd', asciiJSON(p)).ok, () => 'apply ' + JSON.stringify(p))) { continue; }
+      let worst = 0, at = 0;
+      for (let t = 0; t <= 3.6; t += 0.01) { const d = Math.abs(R._post(t) - PV._value(p, t)); if (d > worst) { worst = d; at = t; } }
+      check(worst < 0.05, () => JSON.stringify(p) + ': the preview is ' + r2(worst) + ' off at ' + r2(at) + 's (' + r2([R._post(at), PV._value(p, at)]) + ')');
     }
   });
   toolTest('springKeys', {
@@ -461,7 +664,7 @@ export function registerKeys(h) {
     O.setValueAtTime(0, 0); O.setValueAtTime(1, 100);
     pick(L, [O], [[1]]);
     for (const id of ['retime', 'reverseKeys', 'mirrorKeys']) { check(call('apply', id, '{}').code === 'needTwoKeys', id + ': needTwoKeys'); }
-    for (const id of ['mathEase', 'overshoot', 'bounceKeys', 'springKeys', 'stopMotion']) {
+    for (const id of ['mathEase', 'overshoot', 'bounceKeys', 'elasticEnd', 'springKeys', 'stopMotion']) {
       c.select([s.cards[2]]);
       s.cards[2].selectedProperties = [];
       check(call('apply', id, '{}').code === 'noKeys', id + ': no keyframed property, noKeys');
@@ -473,14 +676,14 @@ export function registerKeys(h) {
     const s = scene(ae), c = s.c, L = s.cards[0];
     keyed(s);
     c.select([L]);
-    for (const id of ['mathEase', 'overshoot', 'bounceKeys', 'springKeys', 'stopMotion', 'squashStretch']) {
+    for (const id of ['mathEase', 'overshoot', 'bounceKeys', 'elasticEnd', 'springKeys', 'stopMotion', 'squashStretch']) {
       check(call('apply', id, '{}').ok, id + ' apply');
     }
     syntaxAll(c, 'keyframe rigs');
     evalAll(c, 'keyframe rigs');
     const blocks = (prop(L, 'ADBE Position').expression.match(/\/\/<sf:[a-zA-Z]+ /g) || []).map((x) => x.slice(6, -1));
-    check(JSON.stringify(blocks) === JSON.stringify(['mathEase', 'overshoot', 'bounceKeys', 'springKeys', 'stopMotion']), () => 'composed in order ' + JSON.stringify(blocks));
-    for (const id of ['mathEase', 'overshoot', 'bounceKeys', 'springKeys', 'stopMotion', 'squashStretch']) { c.select([L]); check(call('remove', id).ok, id + ' remove'); }
+    check(JSON.stringify(blocks) === JSON.stringify(['mathEase', 'overshoot', 'bounceKeys', 'elasticEnd', 'springKeys', 'stopMotion']), () => 'composed in order ' + JSON.stringify(blocks));
+    for (const id of ['mathEase', 'overshoot', 'bounceKeys', 'elasticEnd', 'springKeys', 'stopMotion', 'squashStretch']) { c.select([L]); check(call('remove', id).ok, id + ' remove'); }
     check(prop(L, 'ADBE Position').expression === '' && prop(L, 'ADBE Scale').expression === '', 'clean again');
   });
 }

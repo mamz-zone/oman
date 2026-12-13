@@ -347,8 +347,8 @@ export function registerPhysics(h) {
   // corner's mirror image across the line half way between the layer's corner and where it goes, so the fold is
   // the layer's own and nothing has to move. Which Controls value lifts which corner After Effects shows once a
   // session (a page in a comp of its own, read with sampleImage); the mock has no pixels unless a test gives
-  // some, so for the bottom right the tool takes the value a new CC Page Turn starts with (it curls that corner;
-  // the mock's 1), and for the others its guess (top left 3, top right 4, bottom left 5)
+  // some, so for the bottom right the tool takes the value a new CC Page Turn starts with (it curls that corner:
+  // 6, in After Effects and the mock), and for the others its guess (top left 3, top right 4, bottom left 5)
   // mirror(B, C, F): B mirrored across the line half way between C and F
   const mirror = (B, C, F) => {
     const n = [F[0] - C[0], F[1] - C[1]], l = Math.hypot(n[0], n[1]);
@@ -368,15 +368,18 @@ export function registerPhysics(h) {
   };
   const fxOrder = (L) => { const g = L.property('ADBE Effect Parade'), out = []; for (let i = 1; i <= g.numProperties; i++) { out.push(g.property(i)._name); } return out; };
   // a stand-in for After Effects' pixels of the measuring page: Controls v lifts corner LIFT[v] of the 64 px page
-  // to the fold position, held on the page if held; alpha 0 where the page turned over. The Classic control's
-  // corner turns with Fold Direction: the bottom right at 0, the top left half round
-  const curlPixels = (LIFT, held, classic = 1) => (L, p) => {
+  // to the fold position, held on the page if held; alpha 0 where the page turned over. CLASSIC[v]: a value whose
+  // fold turns with Fold Direction, 'half' the right half away at 0 and the left half half round (After Effects'
+  // 1 and 2), 'corner' the bottom right at 0 and the top left half round. Any other value: no single corner
+  const curlPixels = (LIFT, held, CLASSIC = { 1: 'half', 2: 'half' }) => (L, p) => {
     const src = L.source;
     if (!src || !/Curl Corners/.test(src.name || '')) { return [0, 0, 0, 0]; }
     // (by index: while the host runs, the mock finds nothing by the match names of an unverified effect)
     const e = src.layer(1).property('ADBE Effect Parade').property(1);
-    const v = e.property(1).value, F0 = e.property(2).value, dir = ((e.property(3).value % 360) + 360) % 360;
-    const B = v === classic ? (dir < 1 ? [64, 64] : [0, 0]) : LIFT[v], F = held ? [Math.min(Math.max(F0[0], 0), 64), Math.min(Math.max(F0[1], 0), 64)] : F0;
+    const v = e.property(1).value, F0 = e.property(2).value, dir = ((e.property(3).value % 360) + 360) % 360, cl = CLASSIC[v];
+    if (cl === 'half') { return [1, 1, 1, (dir < 1 ? p[0] > 32 : p[0] < 32) ? 0 : 1]; }
+    const B = cl === 'corner' ? (dir < 1 ? [64, 64] : [0, 0]) : LIFT[v], F = held ? [Math.min(Math.max(F0[0], 0), 64), Math.min(Math.max(F0[1], 0), 64)] : F0;
+    if (!B) { return [1, 1, 1, 0.5]; }
     return [1, 1, 1, side(B, F, p) > 0 ? 0 : 1];
   };
   const C1 = [660, 870], O1 = [300, 650];
@@ -384,7 +387,7 @@ export function registerPhysics(h) {
     sel: (s) => [s.cards[0]], params: { mode: 'in', duration: 1.2, arc: 0 }, update: { corner: 'tl' },
     after: ({ s }) => {
       const L = s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t), ctl = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', t);
-      check(ctl(0.6) === 1 && ctl(1.3) === 1, () => 'the frame\'s bottom right corner, by the value a new one starts with (1): ' + ctl(0.6));
+      check(ctl(0.6) === 6 && ctl(1.3) === 6, () => 'the frame\'s bottom right corner, by the value a new one starts with (6): ' + ctl(0.6));
       // half way (0.6 s) the card's corner goes to its far corner: the frame's corner [1920, 1080] goes to its
       // mirror image across the line half way, off the frame to the top left (After Effects follows it there)
       const want = mirror([1920, 1080], C1, O1);
@@ -427,9 +430,10 @@ export function registerPhysics(h) {
     }
   });
   test('page curl: the corners After Effects shows are the ones it lifts', () => {
-    // as if After Effects' menu ran 2 bottom right, 3 bottom left, 4 top left, 5 top right
+    // as if After Effects' menu ran 1 the Classic control, 2 bottom right, 3 bottom left, 4 top left, 5 top right
+    // (6, the value a new one starts with, no single corner)
     const LIFT = { 2: [64, 64], 3: [0, 64], 4: [0, 0], 5: [64, 0] };
-    const k = rig('pageCurl', (s) => [s.cards[0]], { mode: 'in', duration: 1.2, arc: 0 }, (s, c, ae) => { ae.prefs.sampleImage = curlPixels(LIFT, false); });
+    const k = rig('pageCurl', (s) => [s.cards[0]], { mode: 'in', duration: 1.2, arc: 0 }, (s, c, ae) => { ae.prefs.sampleImage = curlPixels(LIFT, false, { 1: 'half' }); });
     const L = k.s.cards[0], ctl = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', t);
     check(ctl(0.6) === 2, () => 'bottom right is 2 here: ' + ctl(0.6));
     check(!fxOrder(L).some((n) => /Move FX|Back FX/.test(n)), 'followed past the page: nothing moves');
@@ -438,12 +442,12 @@ export function registerPhysics(h) {
     check(r.ok && ctl(0.6) === 4, () => 'top left is 4 here: ' + ctl(0.6));
   });
   test('page curl: the value a new CC Page Turn starts with is a corner, the Classic control never', () => {
-    // as if After Effects' menu ran 1 bottom right (the value it starts with), 2 the Classic control (its fold
-    // turning with Fold Direction), 3 top left, 4 top right, 5 bottom left
-    const LIFT = { 1: [64, 64], 3: [0, 0], 4: [64, 0], 5: [0, 64] };
-    const k = rig('pageCurl', (s) => [s.cards[0]], { mode: 'in', duration: 1.2, arc: 0 }, (s, c, ae) => { ae.prefs.sampleImage = curlPixels(LIFT, false, 2); });
+    // as After Effects showed it (self check 14), but 1 lifting the bottom right at its Fold Direction: 1 and 2
+    // follow Fold Direction, 3 top left, 4 top right, 5 bottom left, 6 bottom right (the value it starts with)
+    const LIFT = { 3: [0, 0], 4: [64, 0], 5: [0, 64], 6: [64, 64] };
+    const k = rig('pageCurl', (s) => [s.cards[0]], { mode: 'in', duration: 1.2, arc: 0 }, (s, c, ae) => { ae.prefs.sampleImage = curlPixels(LIFT, false, { 1: 'corner', 2: 'half' }); });
     const L = k.s.cards[0], ctl = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0001', t);
-    check(ctl(0.6) === 1, () => 'bottom right is 1 here: ' + ctl(0.6));
+    check(ctl(0.6) === 6, () => 'bottom right is 6 here: ' + ctl(0.6));
     const r = k.call('update', 'pageCurl', asciiJSON({ corner: 'tl' }));
     check(r.ok && ctl(0.6) === 3, () => 'top left is 3 here: ' + ctl(0.6));
   });
@@ -453,7 +457,7 @@ export function registerPhysics(h) {
     // the frame: while it turns it is 1916 / 2880 = 0.665 and 1076 / 1760 = 0.611 of its size, the smaller
     const LIFT = { 2: [0, 0], 3: [64, 0], 4: [64, 64], 5: [0, 64] };
     const k = rig('pageCurl', (s) => [s.cards[0]], { mode: 'in', duration: 1.2, arc: 0 }, (s, c, ae) => {
-      ae.prefs.sampleImage = curlPixels(LIFT, true);
+      ae.prefs.sampleImage = curlPixels(LIFT, true, { 1: 'half' });
       s.cards[0].property('ADBE Transform Group').property('ADBE Scale').setValue([400, 400]);
     });
     const L = k.s.cards[0], F = (t) => FX(L, 'Page Curl - Curl FX', 'CC Page Turn-0002', t), sc = 1076 / 1760;

@@ -606,6 +606,132 @@
         }
     });
 
+    // ---------------- Elastic End: the move runs past its key by a share of its length and settles, or rebounds ----------------
+    // Strength is a share of the move into the key: 20 means a fifth of the way past it, whatever the property
+    // and however the keys are eased. Overshoot and Key Bounce above start at the key from the speed the value
+    // arrives with, so keys that ease in (and arrive at no speed) gave them little, or a jolt. Here the move into
+    // the key is taken over where it is fastest: from there the value keeps its momentum (it may speed up or
+    // slow down smoothly, at most by 60%) and passes the key; Elastic then swings past it by Strength and settles
+    // in half-swings that shrink by Decay, Bounce rebounds off it in arcs that get lower and quicker. It rests
+    // Duration after it reaches the key. On the Key plays the move faster, so that it rests on the key itself.
+    // A jump into a key (a hold) is left alone. The first swing is as quick as the momentum allows (a value that
+    // arrives slowly cannot swing far fast), the swings after it share the rest of Duration. Nothing in the
+    // settle moves faster than three times the move itself, or it would jump from frame to frame: a Duration too
+    // short for the Strength takes longer instead, at most a move and a half longer, and the last (smallest)
+    // swings that still do not fit are left out.
+    propRig({
+        id: 'elasticEnd', title: 'Elastic End', prefix: 'Elastic End - ', motion: true, pri: 6.7,
+        controls: [
+            ['style', 'dd', 'Style', { items: ['Elastic', 'Bounce'], values: ['elastic', 'bounce'] }, 'elastic'],
+            ['strength', 'sl', 'Strength', { min: 0, max: 100 }, 20],
+            ['swings', 'sl', 'Swings', { min: 1, max: 10 }, 2],
+            ['duration', 'sl', 'Duration', { min: 0.1, max: 4 }, 0.8],
+            ['decay', 'sl', 'Decay', { min: 0, max: 100 }, 50],
+            ['timing', 'dd', 'Timing', { items: ['After the Key', 'On the Key'], values: ['after', 'on'] }, 'after'],
+            ['keys', 'dd', 'Keys', { items: ['Every Key', 'Last Key'], values: ['every', 'last'] }, 'last']
+        ],
+        accepts: keyedNumeric,
+        block: function () {
+            return ['sf = (function (v) {', X_VEC,
+                'if (' + fx(HDR + 'Elastic End') + ' == 0 || numKeys < 2) { return v; }',
+                'function sfDot(a, b) { return (typeof a == "number") ? a * b : dot(a, b); }',
+                'var sfTy = Math.round(' + fx('Elastic End - Style') + '), sfP0 = clamp(' + fx('Elastic End - Strength') + ', 0, 200) / 100;',
+                'var sfNs = clamp(Math.round(' + fx('Elastic End - Swings') + '), 1, 20), sfDu = Math.max(' + fx('Elastic End - Duration') + ', 0.02);',
+                'var sfDd = 1 - clamp(' + fx('Elastic End - Decay') + ', 0, 100) / 100, sfOn = Math.round(' + fx('Elastic End - Timing') + ') == 2;',
+                'if (!(sfP0 > 0)) { return v; }',
+                // what key k changes at time t: null for nothing
+                'function sfEnd(k, t) {',
+                '  var t0 = key(k - 1).time, t1 = key(k).time, dT = t1 - t0, Dd = sfDu;',
+                '  if (!(dT > 0)) { return null; }',
+                '  var B = key(k).value, L = sfLen(sfS(B, key(k - 1).value));',
+                '  if (!(L > 1e-6)) { return null; }',
+                '  if (sfOn ? t < t0 : t < t0 + 0.2 * dT) { return null; }',
+                '  if (t > t1 + sfDu + 2 * dT) { return null; }',
+                '  if (sfOn) { Dd = Math.min(sfDu, 0.6 * dT); }',
+                '  var e = Math.min(thisComp.frameDuration / 4, dT / 40);',
+                '  if (sfLen(sfS(B, valueAtTime(t1 - e))) > 0.5 * L) { return null; }',
+                // the direction it arrives in, and where along it the keys move fastest (the later of near ties)
+                '  var dir = sfS(B, valueAtTime(t1 - 0.1 * dT)), dl = sfLen(dir), i, j = 0, sp = -1, a0 = t0 + 0.2 * dT, st = 0.55 * dT / 12, p0, p1, sv = [], dn, dj = 0;',
+                '  if (!(dl > L * 1e-4)) { dir = sfS(B, key(k - 1).value); dl = L; }',
+                '  dir = sfMu(dir, 1 / dl);',
+                '  p0 = sfDot(valueAtTime(a0), dir);',
+                '  for (i = 0; i < 12; i++) { p1 = sfDot(valueAtTime(a0 + (i + 1) * st), dir); sv.push(p1 - p0); if (p1 - p0 >= 0.995 * sp) { sp = Math.max(sp, p1 - p0); j = i; } p0 = p1; }',
+                // the top of the speed between the samples (a parabola through three), for a seamless start
+                '  if (j > 0 && j < 11) { dn = sv[j - 1] - 2 * sv[j] + sv[j + 1]; if (dn < -1e-9 * L) { dj = clamp(0.5 * (sv[j - 1] - sv[j + 1]) / dn, -0.5, 0.5); } }',
+                '  var ts = a0 + (j + 0.5 + dj) * st, mu = (ts - t0) / dT;',
+                '  var us = sfDot(sfS(valueAtTime(ts), B), dir), ws = sfDot(sfS(valueAtTime(ts + e), valueAtTime(ts - e)), dir) / (2 * e);',
+                '  if (!(us < -1e-4 * L)) { return null; }',
+                '  ws = Math.max(ws, 0.05 * L / dT);',
+                '  var P = sfP0 * L, q = Math.sqrt(sfDd), tpN = Dd / (2 * sfNs + 1), lam = dT, g, lo, hi, it;',
+                // the longest the settle may take (Sx) and its first swing (Tx): after the key, a move and a half more
+                // than Duration; on the key, 60% of the move, so that the move into the key runs at most about 2.5
+                // times faster to make room for it
+                '  var Sx = sfOn ? 0.6 * dT : Dd + 1.5 * dT, Tx = sfOn ? 0.6 * Sx : 0.6 * (Dd + dT);',
+                // the approach when the move into the key takes lm seconds: its speed w where it is fastest, the speed m
+                // it reaches the key with, the first swing's time tp (the first bounce's T1), the other swings' time hh,
+                // the ramp's time Ta, when it reaches the key, and how long it settles. Nothing in the settle moves faster
+                // than three times the keys' own speed (V): a settle too short for that takes longer instead, up to Sx,
+                // and the swings that still do not fit are left out (the last ones, the smallest)
+                '  function geo(lm) {',
+                '    var w = ws * dT / lm, V = 3 * ws, m, tp = 0, T1 = 0, hh = 0, S, nn, Tq, hm;',
+                '    if (sfTy == 2) {',
+                '      for (nn = sfNs; nn >= 1; nn--) {',
+                '        Tq = (q < 0.999999) ? (1 - q) / (1 - Math.pow(q, nn)) : 1 / nn;',
+                '        T1 = Math.max(4 * P / V, Dd * Tq); if (nn == 1 || T1 / Tq <= Sx) { break; }',
+                '      }',
+                '      T1 = Math.min(T1, Sx * Tq); m = clamp(4 * P / T1, w, Math.min(1.6 * w, Math.max(w, V))); S = T1 / Tq;',
+                '    } else {',
+                '      m = clamp(Math.PI * P / (2 * tpN), 0.6 * w, 1.6 * w); tp = Math.PI * P / (2 * m);',
+                '      if (tp > 0.6 * Dd) { tp = 0.6 * Dd; m = Math.PI * P / (2 * tp); }',
+                '      if (m > V) { tp = Math.min(Math.PI * P / (2 * V), Tx); m = Math.PI * P / (2 * tp); }',
+                '      hm = Math.PI * P / (2 * Math.max(V, m));',
+                '      for (nn = sfNs; nn >= 1; nn--) {',
+                '        hh = Math.max((Math.max(Dd, tp / 0.6) - tp) / nn, hm * (nn > 1 ? 1 + sfDd : 1)); if (nn == 1 || tp + nn * hh <= Sx) { break; }',
+                '      }',
+                '      hh = Math.min(hh, (Sx - tp) / nn); S = tp + nn * hh;',
+                '    }',
+                '    var Ta = -2 * us / (w + m);',
+                '    return { w: w, m: m, tp: tp, T1: T1, hh: hh, n: nn, Ta: Ta, tc: t0 + mu * lm + Ta, S: S };',
+                '  }',
+                // on the key: the move into it runs faster, so that the settle ends on the key
+                '  g = geo(dT);',
+                '  if (sfOn && g.tc + g.S > t1) {',
+                '    lo = 0.02 * dT; hi = dT;',
+                '    for (it = 0; it < 30; it++) { lam = (lo + hi) / 2; g = geo(lam); if (g.tc + g.S > t1) { hi = lam; } else { lo = lam; } }',
+                '    lam = lo; g = geo(lam);',
+                '  }',
+                '  function base(x) { return (lam >= dT || x <= t0) ? valueAtTime(x) : (x >= t0 + lam ? B : valueAtTime(t0 + (x - t0) * dT / lam)); }',
+                '  var tsl = t0 + mu * lam, x = t - g.tc, y = 0, nw, bt, pr, a, s3, c, Ti, Hi, hh, z, n, Ei, Ej;',
+                '  if (t < tsl) { return sfOn ? sfS(base(t), value) : null; }',
+                '  if (x < 0) {',
+                '    a = (t - tsl) / g.Ta; s3 = a * a * (3 - 2 * a);',
+                '    y = us + g.Ta * (g.w * a + (g.m - g.w) * (a * a * a - a * a * a * a / 2));',
+                '    bt = (!sfOn && t >= t1) ? B : base(t);',
+                '    pr = sfS(bt, B); pr = sfS(pr, sfMu(dir, sfDot(pr, dir)));',
+                '    nw = sfA(sfA(B, sfMu(dir, y)), sfMu(pr, 1 - s3));',
+                '  } else {',
+                '    if (x > g.S) { if (t >= t1) { return null; } y = 0; }',
+                '    else if (sfTy == 2) {',
+                '      c = 0; Ti = g.T1; Hi = P;',
+                '      for (i = 0; i < g.n && Ti > 1e-6; i++) { if (x < c + Ti) { y = -4 * Hi * (x - c) * (Ti - x + c) / (Ti * Ti); break; } c += Ti; Ti *= q; Hi *= sfDd; }',
+                '    } else if (x < g.tp) { y = P * Math.sin(Math.PI * x / (2 * g.tp)); }',
+                '    else {',
+                '      hh = g.hh; z = x - g.tp; n = Math.floor(z / hh);',
+                '      if (n < g.n) { Ei = P * Math.pow(-sfDd, n); Ej = (n + 1 < g.n) ? P * Math.pow(-sfDd, n + 1) : 0; y = Ei + (Ej - Ei) * (1 - Math.cos(Math.PI * (z - n * hh) / hh)) / 2; }',
+                '    }',
+                '    nw = sfA(B, sfMu(dir, y));',
+                '  }',
+                '  return (t >= t1) ? sfS(nw, B) : sfS(nw, value);',
+                '}',
+                X_KEYN,
+                'var sfR = v, sfK, sfC, sfLo = Math.max(2, sfN - 8), sfHi = Math.min(numKeys, sfN + 1);',
+                'if (Math.round(' + fx('Elastic End - Keys') + ') == 2) { sfLo = (sfN >= numKeys - 1) ? numKeys : 0; sfHi = sfLo; }',
+                'for (sfK = sfLo; sfK >= 2 && sfK <= sfHi; sfK++) { sfC = sfEnd(sfK, time); if (sfC !== null) { sfR = sfA(sfR, sfC); } }',
+                'return sfR;',
+                '})(sf);'].join('\n');
+        }
+    });
+
     // ---------------- Spring: the value chases its keys through a damped spring ----------------
     propRig({
         id: 'springKeys', title: 'Spring', prefix: 'Spring - ', motion: true, pri: 7,

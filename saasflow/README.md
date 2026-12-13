@@ -4,7 +4,7 @@
 
 **أدوات موشن مجانية لأفتر إفكتس: للتطبيقات والواجهات والنصوص العربية، والحين لكل شغل الموشن جرافيك.**
 
-لوحة (Panel) لأفتر إفكتس فيها **195 أداة في 60 قسم** تحت 15 مجموعة. كل أداة لها **معاينة حية** داخل اللوحة تتحرك على طول، و**ربط مباشر** مع الكومب: بعد ما تطبّق الأداة، أي تعديل في اللوحة يتحدّث على الطبقة فورًا.
+لوحة (Panel) لأفتر إفكتس فيها **196 أداة في 60 قسم** تحت 15 مجموعة. كل أداة لها **معاينة حية** داخل اللوحة تتحرك على طول، و**ربط مباشر** مع الكومب: بعد ما تطبّق الأداة، أي تعديل في اللوحة يتحدّث على الطبقة فورًا.
 
 - مجانية بالكامل للجميع: بدون ترخيص ولا تفعيل ولا حساب.
 - ملف واحد للويندوز والماك.
@@ -17,6 +17,41 @@
 ![SaaSFlow panel](docs/panel.png)
 
 <div dir="rtl">
+
+## الجديد في 2.2.0
+
+**أداة جديدة: «النهاية المرنة» (Elastic End)** في قسم فيزياء المفاتيح. تضيف تجاوزًا (Overshoot) في نهاية الحركة: الطبقة تصل لمفتاحها وهي مندفعة، تتجاوزه، ثم ترجع وتستقر بتذبذبات تصغر. وبنوع «ارتداد» ترتد عن المفتاح مثل كرة على الأرض ولا تتجاوزه أبدًا.
+
+- **المنزلقات:**
+  - **القوة (0 إلى 100%):** مقدار التجاوز كنسبة من مسافة الحركة. 20% (الافتراضي) تعني خُمس المسافة، وهذا مقدار التجاوز بالضبط مهما كانت الخاصية أو تنعيم المفاتيح.
+  - **عدد التذبذبات (1 إلى 10):** مرات التجاوز للمرن، أو عدد الارتدادات.
+  - **المدة:** الوقت الذي تحتاجه لتستقر بعد أن تصل للمفتاح.
+  - **التلاشي:** كم يصغر كل تذبذب عن الذي قبله (50% = النصف).
+  - **التوقيت:** «بعد المفتاح» تستقر بعده. «عند المفتاح» تتسارع الحركة قليلًا لتستقر عند المفتاح نفسه.
+  - **المفاتيح:** «آخر مفتاح فقط» (الافتراضي) أو «كل مفتاح».
+- **تعمل على أي خاصية فيها مفاتيح:** الموضع (حتى المسار المنحني والثلاثي الأبعاد، فتتجاوز في اتجاه وصولها)، والدوران، والحجم، والشفافية، والمؤثرات. والقفزة المفاجئة بين مفتاحين (Hold) تتركها كما هي.
+- **الفرق عن «التجاوز المرن» و«ارتداد المفاتيح» (باقيتان كما هما):** القديمتان تبدآن عند المفتاح من السرعة التي وصلت بها القيمة. ومع المفاتيح المنعّمة (Easy Ease) تصل القيمة للمفتاح بسرعة صفر تقريبًا، فيكون التجاوز ضعيفًا أو بقفزة. الأداة الجديدة تستلم الحركة من النقطة التي تكون فيها أسرع، وتحافظ على اندفاعها حتى تتجاوز المفتاح. لهذا تعمل مع أي تنعيم، ويكون التجاوز بالقوة التي اخترتها بالضبط.
+- **بلا قفزات:** لا شيء في الاستقرار يتحرك أسرع من ثلاثة أضعاف سرعة الحركة نفسها. إذا كانت المدة قصيرة جدًا على القوة، تطول قليلًا بدل أن تقفز الطبقة من إطار لإطار. وإذا كانت القوة كبيرة جدًا ولا يكفي الوقت لكل التذبذبات، تُحذف آخرها وأصغرها. الاستثناء الوحيد: قوة كبيرة جدًا (فوق 60% تقريبًا) مع «عند المفتاح»، لأن الطبقة تتجاوز المفتاح كثيرًا وترجع قبل وقته، فتتحرك أسرع (حتى نحو 6.5 أضعاف عند 100%).
+- **المعاينة في اللوحة** تحسب الحركة بنفس حسابات After Effects، واختبار يقارن الاثنين.
+
+ومن تقرير الفحص الشامل السادس وصوره: 196 حالة في 7 دقائق و59 ثانية: 195 سليمة، وتحذير واحد في طي الصفحة.
+
+- **طي الصفحة: اختفى النص.** سطر القياس الجديد بيّن أن قائمة Controls في CC Page Turn فيها **6 قيم**، وأن المؤثر الجديد يبدأ بالقيمة 6. لكن القياس في 2.1.5 توقف عند 5، فلم تُقَس الزاوية السفلية اليمنى، واستُعمل التخمين القديم (2). والقيمة 2 هي التحكم الكلاسيكي (Classic UI) الذي يتبع Fold Direction، فذهب الطي إلى يسار الإطار، واختفى النص في اللحظات الثلاث.
+  - الآن يجرب القياس كل القيم من 1 إلى أن يرفض After Effects قيمة (حتى 12). والقيمة التي لا تثبت يتخطاها بدل أن يتوقف.
+  - القيمة التي يبدأ بها المؤثر (6) تُستعمل للزاوية السفلية اليمنى، ما لم تكن هي التحكم الكلاسيكي.
+  - التخمين الجديد كله من فحصك: أعلى يسار 3، أعلى يمين 4، أسفل يسار 5، أسفل يمين 6.
+- **باقي الفروق طبيعية:**
+  - «Exploder» و«Float» عشوائيتان في كل تشغيل.
+  - «تثبيت الفيديو» أخذ 72 ثانية هذه المرة (6.7 ثانية في المرة السابقة)، وتصدير القالب 42 ثانية (151 في السابقة). هذا وقت After Effects نفسه.
+  - باقي صور الأدوات مطابقة تمامًا لصور 2.1.4، حتى «Gradient Reveal» هذه المرة.
+- **الفحص نفسه (self check 15):** فيه حالة جديدة للأداة الجديدة، فصار 197 حالة. سطرها يقيس حركة البطاقة إطارًا إطارًا: أعلى تجاوز ووقته، وأعمق رجوع، ومتى وصلت للمفتاح، ومتى استقرت، ثم نفس الشيء للمفاتيح وحدها. ولها ثلاث صور: عند أعلى تجاوز (3.7 ث)، وعند الرجوع (3.96 ث)، وبعد الاستقرار (4.6 ث).
+- **اختبارات جديدة:**
+  - تجاوز بالقوة بالضبط، ثم رجوع بنصفها (التلاشي 50%)، ثم استقرار في وقته. مع مفاتيح خطية ومنعّمة، بالنوعين والتوقيتين.
+  - كل مفتاح أو آخر مفتاح، ومسار منحنٍ، وثلاثي الأبعاد، ودوران وحجم، وقفزة Hold، وقوة صفر.
+  - مدة 0.1 ثانية، و10 تذبذبات بلا تلاشٍ، وقوة 100%: لا شيء أسرع من ثلاثة أضعاف الحركة (وأقل من 4.5 أضعاف لقوة 100% «عند المفتاح»، وكانت قبل الإصلاح تصل إلى 40 ضعفًا)، والتجاوز بالقوة نفسها، و«عند المفتاح» تستقر قبل المفتاح أو عنده.
+  - استقرار ينتهي قبل وقت المفتاح ينتظر عند المفتاح، ولا يرجع لمكان المفاتيح.
+  - المعاينة في اللوحة تطابق After Effects في ست حالات.
+  - طي الصفحة: قائمة من 6 قيم تبدأ بالسادسة، وقيمة لا تثبت أو تُرفض في الوسط، والتحكم الكلاسيكي لا يُستعمل لأي زاوية.
 
 ## الجديد في 2.1.5
 
@@ -229,7 +264,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.5.zip`](dist/SaaSFlow-2.1.5.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.2.0.zip`](dist/SaaSFlow-2.2.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -337,7 +372,7 @@
 | **البيانات** | المخططات | مخطط أعمدة، مخطط دائري، مخطط خطي |
 |  | الإنفوجرافيك | عداد قياس، خطوات التقدم، مخطط أيقونات |
 | **الكيفريمات** | المنحنيات | استوديو المنحنيات، منحنيات رياضية |
-|  | مفاتيح فيزيائية | التجاوز المرن، ارتداد المفاتيح، الزنبرك، المط والانضغاط |
+|  | مفاتيح فيزيائية | التجاوز المرن، ارتداد المفاتيح، النهاية المرنة، الزنبرك، المط والانضغاط |
 |  | التوقيت | تمديد الوقت، عكس المفاتيح، ذهاب وعودة، تتابع المفاتيح، محاذاة المفاتيح، عشوائية المفاتيح، ستوب موشن |
 |  | أدوات المفاتيح | التكرار، تحويل لمفاتيح، تقليل المفاتيح، نوع المفاتيح |
 | **التتبع** | أدوات التتبع | تتبع الكاميرا 3D، تتبع النقاط، تثبيت الفيديو، تنعيم التتبع |
@@ -377,13 +412,48 @@
 
 **Free motion toolkit for After Effects: for SaaS, UI and Arabic text, and now for motion graphics work of every kind.**
 
-SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 groups. Every tool has a **live preview** inside the panel that animates continuously, and a **live link** with your composition: once a tool is applied, every change in the panel updates the layer straight away.
+SaaSFlow is an After Effects panel with **196 tools in 60 sections** under 15 groups. Every tool has a **live preview** inside the panel that animates continuously, and a **live link** with your composition: once a tool is applied, every change in the panel updates the layer straight away.
 
 - Free for everyone: no license, activation or account.
 - One file for Windows and macOS.
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+
+### What's new in 2.2.0
+
+**A new tool: Elastic End**, in the keyframe physics section. It adds an overshoot at the end of a move: the layer reaches its key with momentum, runs past it, then swings back and settles in shrinking swings. With the Bounce style it rebounds off the key like a ball on the floor, and never passes it.
+
+- **The sliders:**
+  - **Strength (0 to 100%):** how far past the key it goes, as a share of the move. 20% (the default) is a fifth of the way, and that is exactly how far it goes, whatever the property and however the keys are eased.
+  - **Swings (1 to 10):** swings past the key for Elastic, rebounds for Bounce.
+  - **Duration:** how long it takes to come to rest once it reaches the key.
+  - **Decay:** how much smaller each swing is than the one before (50% = half).
+  - **Timing:** After the Key settles after it. On the Key plays the move a little faster, so that it rests on the key itself.
+  - **Keys:** Last Key (the default) or Every Key.
+- **It works on any keyed property:** Position (curved and 3D paths too: it overshoots the way it arrives), Rotation, Scale, Opacity and effects. A jump between two keys (a hold) is left alone.
+- **How it differs from Overshoot and Key Bounce (both still there):** those start at the key from the speed the value arrives with. Eased keys (Easy Ease) arrive at almost no speed, so they gave a weak overshoot, or a jolt. The new tool takes the move over where it is fastest and keeps its momentum until it passes the key. So it works with any easing, and it overshoots by exactly the strength you set.
+- **No jumps:** nothing in the settle moves faster than three times the move itself. If Duration is too short for the strength, the settle takes a little longer instead of jumping from frame to frame. If the strength is so big that there is no time for every swing, the last, smallest ones are left out. The one exception: a very strong settle (above about 60%) On the Key, since the layer goes far past the key and back before the key's time: it then moves faster (up to about 6.5 times at 100%).
+- **The panel's preview** computes the motion the same way After Effects does, and a test compares the two.
+
+And from the sixth full check report and its pictures: 196 cases in 7 min 59 s: 195 OK and one warning, on Page Curl.
+
+- **Page Curl: the text disappeared.** The new measurement line showed that CC Page Turn's Controls menu has **6 values**, and that a new effect starts at 6. But the 2.1.5 measurement stopped at 5, so the bottom right was never measured, and the old guess (2) was used. Value 2 is the Classic UI control, which follows Fold Direction: the fold went off to the left of the frame, and the text was gone at all three moments.
+  - The measurement now tries every value from 1 until After Effects refuses one (up to 12). A value that does not stay is passed over instead of stopping it.
+  - The value a new effect starts with (6) is used for the bottom right, unless it is the Classic control.
+  - The new guess all comes from your check: top left 3, top right 4, bottom left 5, bottom right 6.
+- **The other differences are expected:**
+  - Exploder and Float are random on every run.
+  - Stabilizer took 72 s this time (6.7 s the time before), and the template export 42 s (151 s before). That is After Effects' own time.
+  - The other tool pictures are exactly the same as in 2.1.4, Gradient Reveal too this time.
+- **The check itself (self check 15):** one new case, for the new tool, so 197 cases. Its line measures the card's motion frame by frame: the top past the key and when, the deepest swing back, when it reaches the key and when it rests, then the same for the keys alone. It has three pictures: at the top (3.7 s), on the swing back (3.96 s) and at rest (4.6 s).
+- **New tests:**
+  - Past the key by exactly the strength, back by half of it (Decay 50%), then at rest on time. With linear and eased keys, both styles and both timings.
+  - Every key or the last one, a curved path, 3D, Rotation and Scale, a hold, and strength 0.
+  - Duration 0.1 s, 10 swings with no decay, and strength 100%: nothing faster than three times the move (under 4.5 times for 100% On the Key, up to 40 times before the fix), past the key by the strength itself, and On the Key resting before or on the key.
+  - A settle that ends before the key's time waits on the key, rather than going back to where the keys are.
+  - The panel's preview matches After Effects in six cases.
+  - Page Curl: a 6-value menu that starts at 6, a value in the middle that does not stay or is refused, and the Classic control never used for a corner.
 
 ### What's new in 2.1.5
 
@@ -596,7 +666,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.5.zip`](dist/SaaSFlow-2.1.5.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.2.0.zip`](dist/SaaSFlow-2.2.0.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 
@@ -688,7 +758,7 @@ Use a Premiere Pro version from the same year as your After Effects, or newer.
 | **Data** | Charts | Bar Chart, Donut / Pie Chart, Line Chart |
 |  | Infographics | Gauge, Steps / Progress, Pictogram |
 | **Keyframes** | Curves | Curve Studio, Math Curves |
-|  | Physics Keys | Overshoot, Key Bounce, Spring, Squash & Stretch |
+|  | Physics Keys | Overshoot, Key Bounce, Elastic End, Spring, Squash & Stretch |
 |  | Timing | Time Stretch, Reverse Keys, Go And Back, Stagger Keys, Align Keys, Randomize Keys, Stop Motion |
 |  | Keyframe Utilities | Loop, Bake Keys, Simplify Keys, Key Type |
 | **Tracking** | Trackers | Camera Tracker, Point Tracker, Stabilizer, Smooth Track |
