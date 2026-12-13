@@ -109,13 +109,22 @@ export function register(h) {
     sel: (s) => [s.img], params: { intensity: 150, sweep: 30, sweepSpeed: 1 }, update: { intensity: 220 },
     after: ({ s }) => {
       check(fxOf(s.img, 'Light Rays - Rays FX'), 'CC Light Rays added');
-      // only what lies within the radius streams out: 50 px caught two letters of the title, two wedges (self
-      // check 10). Source Size is a share of the distance from the source to the layer's farthest corner: the
-      // source half the layer's height above its middle top (1200 x 700 here: at [600, -350]), the rays fan out
-      // down from the whole layer (from its middle, a line of text streamed sideways only: self check 11)
-      check(near(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0002', 0), [600, -350], 0.01), () => 'the source above the layer ' + r2(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0002', 0)));
-      check(near(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0), Math.hypot(600, 1050), 0.01), () => 'the whole layer is the source ' + r2(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0)));
+      // only what lies within the radius streams out, away from the centre: a small source in the layer makes
+      // beams (2.1.0), one over the whole layer smears it (self checks 10 to 12). The source a third of the way
+      // down the middle (1200 x 700 here: at [600, 210]), 20% of the short side across (140)
+      check(near(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0002', 0), [600, 210], 0.01), () => 'the source in the layer ' + r2(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0002', 0)));
+      check(near(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0), 140, 0.01), () => 'a small source ' + r2(at(s.img, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0)));
     }
+  });
+  test('light rays: on a text the source is a fifth of its height, scaled with the layer', () => {
+    const { ae, call } = boot();
+    const s = scene(ae), c = s.c;
+    s.en.property('ADBE Transform Group').property('ADBE Scale').setValue([200, 200]);
+    c.select([s.en]);
+    check(call('apply', 'lightRays', '{}').ok, 'applied');
+    const rc = s.en.sourceRectAtTime(0), r = at(s.en, 'Light Rays - Rays FX', 'CC Light Rays-0003', 0);
+    check(near(r, Math.min(rc.width, rc.height) * 0.2 * 2, 0.01), () => 'radius ' + r2(r) + ' for a box ' + r2([rc.width, rc.height]));
+    check(near(at(s.en, 'Light Rays - Rays FX', 'CC Light Rays-0001', 0), 180, 0.01), 'beams across the frame (180%)');
   });
   creatorTest('lensFlare', {
     params: { brightness: 130, path: 'drift', flicker: 0 },

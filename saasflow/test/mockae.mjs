@@ -337,7 +337,9 @@ export function createAE(opts = {}) {
   // aeSelect: as After Effects does, a new layer is the only selected one, and a layer that is deselected
   // loses its selected properties and keys (2.1.0's check on Windows). aeInvalidate: objects a command
   // replaces become invalid (precompose moving layers, exportAsMotionGraphicsTemplate renewing the comp)
-  const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false, viewerStays: false, noScriptTrackers: false, aeSelect: false, aeInvalidate: false };
+  // sampleImage: null leaves layers without sampleImage (the check's probes then read an error, as before); a
+  // function (layer, point, radius, postEffect, time) => [r, g, b, a] stands in for After Effects' pixels
+  const prefs = { createAtCTI: false, noAME: false, frameAsync: false, stopRender: false, viewerStays: false, noScriptTrackers: false, aeSelect: false, aeInvalidate: false, sampleImage: null };
   let cmdBusy = false;
   let nextId = 1;
   const evalStack = [];
@@ -1327,7 +1329,7 @@ export function createAE(opts = {}) {
       get yRotation() { return tp('ADBE Rotate Y'); }, get orientation() { return tp('ADBE Orientation'); }, get opacity() { return tp('ADBE Opacity'); },
       get pointOfInterest() { return tp('ADBE Anchor Point'); }
     } : null;
-    return {
+    const o = {
       __layer: L,
       get name() { return L._name; }, get index() { return L.index; },
       get inPoint() { return L.inPoint; }, get outPoint() { return L.outPoint; }, get startTime() { return L.startTime; },
@@ -1372,6 +1374,10 @@ export function createAE(opts = {}) {
         };
       }
     };
+    if (typeof prefs.sampleImage === 'function') {
+      o.sampleImage = (p, r, post, tt) => prefs.sampleImage(L, vec(p), r === undefined ? [0.5, 0.5] : vec(r), post === undefined ? true : !!post, tt === undefined ? t : tt);
+    }
+    return o;
   }
   function findKid(group, k) {
     if (!group) { return null; }

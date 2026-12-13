@@ -471,6 +471,99 @@
     });
 
     // ---------------- Page Curl: a corner peels the layer away like paper (or lays it back down) ----------------
+    // Which corner of the page CC Page Turn lifts for each value of its Controls menu (2 to 5), and whether it
+    // follows a fold point past the page. Self check 12 found 5 lifting the bottom LEFT corner: since 2.0 the
+    // tool had taken 5 for the bottom right, so the fold ran through the empty frame and the text stayed as it
+    // was (self checks 10 to 12). Nothing we could read gives the menu's order, so After Effects shows it, once a
+    // session: a white 64 px page, each value in turn with the fold point at the middle; the corner that goes is
+    // the one that value lifts. Then the bottom right corner pulled to -32,-32, past the page's far corner: a page
+    // that follows the point is gone at 24,24, one held at its edge folds along the diagonal and keeps that spot
+    var CURL_GUESS = { tl: 2, tr: 3, br: 4, bl: 5 }, CURL_SEEN = null;
+    var CURL_SPOTS = [[5, 5], [59, 5], [5, 59], [59, 59]], CURL_NAMES = ['tl', 'tr', 'bl', 'br'];
+    // alphas at the four corners (TL, TR, BL, BR) -> the one corner that went, or ''
+    function curlPick(a) {
+        var gone = '', i;
+        if (!a || a.length < 4) { return ''; }
+        for (i = 0; i < 4; i++) {
+            if (typeof a[i] !== 'number' || isNaN(a[i])) { return ''; }
+            if (a[i] < 0.25) {
+                if (gone) { return ''; }
+                gone = CURL_NAMES[i];
+            } else if (a[i] < 0.75) { return ''; }
+        }
+        return gone;
+    }
+    // { map: corner -> Controls value (null unless every value lifted a different corner), beyond: true (followed)
+    // / false (held) / null, rows: [[value, alphas]], far: the alpha at 24,24, err }
+    function curlMeasure() {
+        var out = { map: null, beyond: null, rows: [], far: null, err: '' }, c = null, V = null, v;
+        try {
+            c = app.project.items.addComp('SaaSFlow Curl Corners', 64, 64, 1, 1, 30);
+            var S = newShapeLayer(c, 'Curl Page');
+            addShapeGroup(S, [], 'Page');
+            addShapeItem(S, ['Page'], 'ADBE Vector Shape - Rect', 'Rect');
+            addShapeItem(S, ['Page'], 'ADBE Vector Graphic - Fill', 'Fill');
+            // found again each time: adding to a group leaves the objects found in it before invalid
+            var item = function (nm) { return findByName(contentsAt(S, ['Page']), nm); };
+            item('Rect').property('ADBE Vector Rect Size').setValue([64, 64]);
+            item('Rect').property('ADBE Vector Rect Position').setValue([32, 32]);
+            item('Fill').property('ADBE Vector Fill Color').setValue([1, 1, 1, 1]);
+            fxGroup(S).addProperty('CC Page Turn');
+            var par = function (mn, n, kind) { return fxParam(fxGroup(S).property(1), [mn, n], kind); };
+            par('CC Page Turn-0004', 4, 'n').setValue(1);
+            par('CC Page Turn-0006', 6, 'n').setValue(1);
+            V = app.project.items.addComp('SaaSFlow Curl View', 64, 64, 1, 1, 30);
+            var VL = V.layers.add(c);
+            VL.name = 'Curl Page';
+            var N = V.layers.addNull();
+            N.property('ADBE Effect Parade').addProperty('ADBE Color Control');
+            // alphas at the given spots (up to four), read by After Effects from the turned page
+            var look = function (spots) {
+                var P = N.property('ADBE Effect Parade').property(1).property(1), code = [], r;
+                for (var j = 0; j < 4; j++) {
+                    var p = spots[Math.min(j, spots.length - 1)];
+                    code.push('L.sampleImage([' + p[0] + ', ' + p[1] + '], [3, 3], true, 0)[3]');
+                }
+                P.expression = 'var L = thisComp.layer("Curl Page");\n[' + code.join(', ') + '];';
+                r = P.valueAtTime(0, false);
+                var er = '';
+                try { er = String(P.expressionError || ''); } catch (e0) {}
+                if (er) { throw new Error(er); }
+                return [r[0], r[1], r[2], r[3]];
+            };
+            var map = {}, seen = 0;
+            for (v = 1; v <= 5; v++) {
+                par('CC Page Turn-0001', 1, 'n').setValue(v);
+                par('CC Page Turn-0002', 2, 'p').setValue([32, 32]);
+                var a = look(CURL_SPOTS), g = curlPick(a);
+                out.rows.push([v, a]);
+                if (v >= 2 && g && !map[g]) { map[g] = v; seen++; }
+            }
+            if (seen === 4) { out.map = map; }
+            if (out.map) {
+                par('CC Page Turn-0001', 1, 'n').setValue(out.map.br);
+                par('CC Page Turn-0002', 2, 'p').setValue([-32, -32]);
+                out.far = look([[24, 24]])[0];
+                out.beyond = (out.far < 0.25) ? true : ((out.far > 0.75) ? false : null);
+            }
+        } catch (e) { out.err = String(e); }
+        try { if (V) { V.remove(); } } catch (e1) {}
+        try { if (c) { c.remove(); } } catch (e2) {}
+        return out;
+    }
+    // the map Page Curl uses (measured once a session, else the best guess: clockwise from the top left)
+    function curlKeep(m) {
+        CURL_SEEN = (m && m.map) ? { map: m.map, beyond: m.beyond !== false, measured: true, far: m.far }
+            : { map: CURL_GUESS, beyond: true, measured: false, far: null, err: m ? m.err : '' };
+        return CURL_SEEN;
+    }
+    function curlCorners() {
+        if (CURL_SEEN) { return CURL_SEEN; }
+        var m = null;
+        try { m = curlMeasure(); } catch (e) { m = null; }
+        return curlKeep(m);
+    }
+
     layerTool({
         id: 'pageCurl', title: 'Page Curl', prefix: 'Page Curl - ', stack: 74, hasStart: true,
         controls: [
@@ -486,40 +579,46 @@
             START_AT
         ]
     }, function (L) {
-        var d = TOOLS.pageCurl, K = kx(d), R = kr(d), on = onX(d), vec = isVectorLayer(L);
+        var d = TOOLS.pageCurl, K = kx(d), R = kr(d), on = onX(d), cm = curlCorners();
+        // a page held at its edge (measured): a text or shape layer is moved onto the frame's corner for the
+        // turn, as 2.1.3 did, so the fold point stays on the page
+        var mv = isVectorLayer(L) && !cm.beyond;
         var k = phTrans(K, R) + '\nif (!' + on + ') { sfK = 0; }\n';
-        // in the effect's space: the layer's corner (sfC), the corner across from it (sfO), where the corner goes
-        // (sfF: twice across the layer at the end) and the corner of the page CC Page Turn folds (sfB). That page
-        // is the effect's whole area: for a text or shape layer the comp's frame, whose corner is not the text's,
-        // and a fold position outside it does nothing (self checks 10 and 11: the text never moved). So on those
-        // layers, while the page turns, Move FX takes the layer's corner to the frame's (smaller when the layer
-        // is more than half the frame, so the whole turn stays inside it), the curl folds there and Back FX puts
-        // the layer back. On a layer of its own size the corners are one and nothing moves
+        // in the effect's space: the layer's corner (sfC), the corner across from it (sfO) and the way the corner
+        // goes (sfDx, sfDy: twice across the layer at the end, bent sideways by Arc). The page CC Page Turn folds
+        // is the effect's whole area: for a text or shape layer the comp's frame, for any other layer the layer.
+        // Its corner on the same side (sfB) is the one lifted, to the point that makes the fold the line half way
+        // between the layer's corner and where it goes (sfP: sfB mirrored across that line). The back of the page
+        // is the layer's own picture, where the layer is: with no move the two agree (2.1.3 moved the text onto
+        // the frame's corner, and the back showed the letters mirrored at their old place)
         var geo = fxSpace(L) + k + ['var sfR = sourceRectAtTime(time, false), sfCo = ' + R('Corner') + ';',
             'var sfX0 = sfR.left, sfX1 = sfR.left + sfR.width, sfY0 = sfR.top, sfY1 = sfR.top + sfR.height;',
             'var sfCx = (sfCo == 1 || sfCo == 3) ? sfX1 : sfX0, sfCy = (sfCo <= 2) ? sfY1 : sfY0;',
             'var sfVx = (sfX0 + sfX1 - sfCx) - sfCx, sfVy = (sfY0 + sfY1 - sfCy) - sfCy, sfLf = ' + K('Arc') + ' / 100 * Math.sin(Math.PI * sfK);',
             'var sfC = sfFx([sfCx, sfCy]), sfO = sfFx([sfCx + sfVx, sfCy + sfVy]);',
             'var sfF = sfFx([sfCx + sfVx * 2 * sfK - sfVy * sfLf, sfCy + sfVy * 2 * sfK + sfVx * sfLf]);',
-            'var sfB = [(sfCo == 1 || sfCo == 3) ? sfBuf[0] : 0, (sfCo <= 2) ? sfBuf[1] : 0];',
-            'var sfMv = ' + (vec ? '(sfK > 0.0001 && sfK < 0.9999)' : 'false') + ', sfS = 1, sfT = [sfC[0], sfC[1]];',
+            // never outwards: a fold point pulled away from the page folds nothing (self check 12, -600,400)
+            'var sfDx = sfF[0] - sfC[0], sfDy = sfF[1] - sfC[1];',
+            'if (sfDx * (sfO[0] - sfC[0]) < 0) { sfDx = 0; }',
+            'if (sfDy * (sfO[1] - sfC[1]) < 0) { sfDy = 0; }',
+            'var sfBx = (sfC[0] >= sfO[0]) ? 1 : 0, sfBy = (sfC[1] >= sfO[1]) ? 1 : 0, sfB = [sfBx * sfBuf[0], sfBy * sfBuf[1]];',
+            // moved (a page held at its edge): the layer's corner onto the page's, smaller when the layer is more
+            // than half the frame, so the whole turn stays inside it
+            'var sfMv = ' + (mv ? '(sfK > 0.0001 && sfK < 0.9999)' : 'false') + ', sfS = 1, sfT = [sfC[0], sfC[1]];',
             'if (sfMv) {',
             '  sfS = Math.min(1, (sfBuf[0] - 4) / Math.max(2 * Math.abs(sfO[0] - sfC[0]), 1), (sfBuf[1] - 4) / Math.max(2 * Math.abs(sfO[1] - sfC[1]), 1));',
             '  sfT = (sfS >= 1) ? [sfC[0] + Math.round(sfB[0] - sfC[0]), sfC[1] + Math.round(sfB[1] - sfC[1])] : [sfB[0], sfB[1]];',
             '}',
-            // after the move the corner is at sfT and goes to sfG; the fold position is the page's corner mirrored
-            // across the line half way between the two, so whatever the page, the fold is the layer's own
-            'var sfG = [sfT[0] + (sfF[0] - sfC[0]) * sfS, sfT[1] + (sfF[1] - sfC[1]) * sfS], sfP = [sfB[0], sfB[1]];',
-            'var sfNx = sfG[0] - sfT[0], sfNy = sfG[1] - sfT[1], sfNl = Math.sqrt(sfNx * sfNx + sfNy * sfNy);',
+            'var sfP = [sfB[0], sfB[1]], sfNl = Math.sqrt(sfDx * sfDx + sfDy * sfDy);',
             'if (sfNl > 0.01) {',
-            '  sfNx = sfNx / sfNl; sfNy = sfNy / sfNl;',
-            '  var sfDd = (sfB[0] - (sfT[0] + sfG[0]) / 2) * sfNx + (sfB[1] - (sfT[1] + sfG[1]) / 2) * sfNy;',
+            '  var sfNx = sfDx / sfNl, sfNy = sfDy / sfNl;',
+            '  var sfDd = (sfB[0] - sfT[0] - sfDx * sfS / 2) * sfNx + (sfB[1] - sfT[1] - sfDy * sfS / 2) * sfNy;',
             '  sfP = [sfB[0] - 2 * sfDd * sfNx, sfB[1] - 2 * sfDd * sfNy];',
             '}',
-            vec ? 'sfP = [clamp(sfP[0], 0, sfBuf[0]), clamp(sfP[1], 0, sfBuf[1])];' : '', ''].join('\n');
+            mv ? 'sfP = [clamp(sfP[0], 0, sfBuf[0]), clamp(sfP[1], 0, sfBuf[1])];' : '', ''].join('\n');
+        var M = cm.map;
         // the move and the move back: no motion blur of their own (they jump when the turn starts and ends)
         var mover = function (nm, anchor, pos, scale) {
-            if (!vec) { return; }
             wire(rigFx(L, d, 'ADBE Geometry2', nm), [
                 [['ADBE Geometry2-0001', 1], geo + anchor],
                 [['ADBE Geometry2-0002', 2], geo + pos],
@@ -529,10 +628,10 @@
                 [['ADBE Geometry2-0010', 11], 0]
             ]);
         };
-        mover('Move FX', 'sfC;', 'sfT;', '100 * sfS;');
+        if (mv) { mover('Move FX', 'sfC;', 'sfT;', '100 * sfS;'); }
         var e = rigFx(L, d, 'CC Page Turn', 'Curl FX');
         wire(e, [
-            [['CC Page Turn-0001', 1], 'var sfCo = ' + R('Corner') + ';\n(sfCo == 1) ? 5 : ((sfCo == 2) ? 4 : ((sfCo == 3) ? 3 : 2));'],
+            [['CC Page Turn-0001', 1], geo + '(sfBx == 1) ? ((sfBy == 1) ? ' + M.br + ' : ' + M.tr + ') : ((sfBy == 1) ? ' + M.bl + ' : ' + M.tl + ');'],
             [['CC Page Turn-0002', 2], geo + 'sfP;'],
             [['CC Page Turn-0004', 4], geo + 'Math.max(' + K('Curl Radius') + ', 1) * sfFk * sfS;'],
             [['CC Page Turn-0005', 5], K('Light Direction') + ';'],
@@ -540,6 +639,11 @@
             [['CC Page Turn-0009', 9], K('Paper Color') + ';']
         ]);
         wirePct(e, ['CC Page Turn-0008', 8], 'clamp(' + K('Back Opacity') + ', 0, 100)');
-        mover('Back FX', 'sfT;', 'sfC;', '100 / sfS;');
+        // moved, the layer's own picture would be at the wrong place: the back is the paper alone
+        if (mv) {
+            var bp = fxParam(e, ['CC Page Turn-0007', 7], 'l');
+            try { if (bp) { bp.setValue(0); } } catch (e0) {}
+            mover('Back FX', 'sfT;', 'sfC;', '100 / sfS;');
+        }
         setBlock(tr(L).property('ADBE Opacity'), 'pageCurl', 40, wrapFn(k, 'return (sfK >= 0.999) ? 0 : v;'));
     });

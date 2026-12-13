@@ -1342,10 +1342,9 @@ function layerBoxComp(ae, L, t) {
 const FX_POINT_FREE = [['lensFlare', 'Flare FX', 'Flare Center'], ['shine', '', 'Center'], ['chrome', 'Shine FX', 'Center'],
   // Polar Warp fits the layer into the effect buffer and back: those two points are buffer points
   ['polarWarp', 'Fit FX', 'Position'], ['polarWarp', 'Place FX', 'Anchor Point'],
-  // CC Page Turn folds the whole effect area, the frame on text and shape: flat, its corner is the frame's, and
-  // while it turns the layer's corner is moved to the frame's corner and back
-  ['pageCurl', 'Curl FX', 'Fold Position', ['text', 'shape']], ['pageCurl', 'Move FX', 'Position', ['text', 'shape']],
-  ['pageCurl', 'Back FX', 'Anchor Point', ['text', 'shape']]];
+  // CC Page Turn folds the whole effect area, the frame on text and shape: the frame's corner is lifted, to its
+  // mirror image across the layer's fold (off the frame while it turns)
+  ['pageCurl', 'Curl FX', 'Fold Position', ['text', 'shape']]];
 test('effect points land on the layer (text, shape, footage)', () => {
   for (const id of LAYER_TOOLS) {
     for (const kind of ['text', 'shape', 'footage']) {
@@ -1993,6 +1992,34 @@ test('extension folder: told by the panel when the host does not know its own fi
   check(/built-in sounds: found/.test(st2.lines[1]), () => 'told by the start: ' + st2.lines[1]);
 });
 
+// 2.1.3's check: Controls 5 of CC Page Turn lifts the bottom LEFT corner. The check shows what every value lifts
+test('self check: the corners CC Page Turn lifts, as After Effects shows them', () => {
+  const { ae, call } = checkBoot();
+  const P = ae.globals.app.project;
+  const c = ae.newComp('Comp', 1080, 1920, 10, 30);
+  P.items.push(c); P.activeItem = c;
+  // the measuring page as After Effects would turn it: 2 top left, 3 top right, 4 bottom right, 5 bottom left
+  // (1, the Classic control, the bottom right), a fold point past the page followed
+  const LIFT = { 1: [64, 64], 2: [0, 0], 3: [64, 0], 4: [64, 64], 5: [0, 64] };
+  ae.prefs.sampleImage = (L, p) => {
+    if (!L.source || !/Curl Corners/.test(L.source.name || '')) { return [0, 0, 0, 0]; }
+    const e = L.source.layer(1).property('ADBE Effect Parade').property(1), B = LIFT[e.property(1).value], F = e.property(2).value;
+    const u = [B[0] - F[0], B[1] - F[1]], d = (p[0] - (B[0] + F[0]) / 2) * u[0] + (p[1] - (B[1] + F[1]) / 2) * u[1];
+    return [1, 1, 1, (u[0] || u[1]) && d > 0 ? 0 : 1];
+  };
+  const st = call('check', asciiJSON({ op: 'start', scope: 'x', count: 1, size: 'comp', keep: false }));
+  const line = st.lines.find((l) => /^page curl corners/.test(l)) || '';
+  check(/\| 2: 0 100 100 100 \(tl\) \| 3: 100 0 100 100 \(tr\) \| 4: 100 100 100 0 \(br\) \| 5: 100 100 0 100 \(bl\) \|/.test(line) && /^page curl corners [^:]*: 1: 100 100 100 0 \(br\)/.test(line),
+    () => 'each value and its corner\n' + line);
+  check(/map tl 2 tr 3 bl 5 br 4 \(measured\)/.test(line) && /past the page \(bottom right to -32,-32\) at 24,24: 0 followed/.test(line) && !/ERR/.test(line), () => 'the map, measured\n' + line);
+  check(!P.items.some((it) => /SaaSFlow Curl/.test(it.name || '')), 'the measuring comps are gone');
+  // the tool then uses what the line shows, and the case says so
+  ae.prefs.sampleImage = null;
+  const r = call('check', asciiJSON({ op: 'case', run: st.run, id: 'pageCurl', n: 63, need: 'text', sec: 'trans.3d', name: 'Page Curl' }));
+  const dl = (r.lines || []).find((l) => /^ {2}curl /.test(l)) || '';
+  check(r.status === 'ok' && /^ {2}curl 4\.9 controls 4 fold -?[\d.]+,-?[\d.]+ \| 5\.4 controls 4 fold [^|]+\| 5\.9 controls 4 fold [^|]+\| corners measured, not moved$/.test(dl), () => 'the case\n' + (r.lines || []).join('\n'));
+});
+
 test('self check: the quick check (a script run), test comps the size of the active one, a report', () => {
   const { ae, call } = checkBoot();
   const P = ae.globals.app.project;
@@ -2002,11 +2029,11 @@ test('self check: the quick check (a script run), test comps the size of the act
   const r = call('apply', 'selfCheck', '{"keep": false}');
   check(r.ok && typeof r.report === 'string', () => 'ran ' + JSON.stringify(r).slice(0, 300));
   const rep = r.report || '';
-  check(/self check 12 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 12, at the size and rate of the active comp');
-  // where CC Page Turn folds a shape (the frame or the box of its content), read in After Effects: every case there
-  const curl = (rep.match(/^page curl \(CC Page Turn.*$/m) || [''])[0];
-  check(['400,400: ', '300,300: ', '200,200: ', '-600,400: ', '-200,-200: ', 'classic 300,300: ', 'fold 150,150: ', 'moved onto the corner, fold 350,350: ', 'solid, fold 100,100 of its 200: '].every((s) => curl.includes(s)) && !/ ERR (?!TypeError: thisComp)/.test(curl),
-    () => 'page curl diagnosis\n' + curl);
+  check(/self check 13 /.test(rep) && /comp 1080x1920 @25/.test(rep), 'self check 13, at the size and rate of the active comp');
+  // which corner CC Page Turn lifts for each Controls value, read in After Effects (the mock has no pixels: the guess)
+  const curl = (rep.match(/^page curl corners \(CC Page Turn.*$/m) || [''])[0];
+  check(/map tl 2 tr 3 bl 5 br 4 \(NOT MEASURED, the guess\)/.test(curl) && /ERR [^|]*sampleImage/.test(curl) && !/SaaSFlow Curl/.test(P.items.map((it) => it.name).join('|')),
+    () => 'page curl corners\n' + curl);
   check(/built-in sounds: found/.test(rep) && /glow composite \(a 40% grey square[^\n]*1: over [^\n]*\| 2: over [^\n]*\| 3: over /.test(rep), () => 'sounds found, glow composite measured\n' + (rep.match(/^glow composite.*$/m) || [''])[0]);
   ['plain', 'reflection', 'waterReflect', 'castShadow', 'longShadow', 'outline', 'liquidGlass', 'lightRays', 'proGradient', 'glow', 'gridBuilder'].forEach((id, i) => {
     check(new RegExp('^\\[' + String(i).padStart(3, '0') + ' ' + id + '\\] [^\\n]*\\| OK \\|', 'm').test(rep), () => id + ' ran in the check\n' + (rep.match(new RegExp('^\\[\\d+ ' + id + '\\].*', 'm')) || [''])[0]);
@@ -2160,7 +2187,7 @@ test('self check: every tool of the panel, one by one, each with its scene, pict
   check(P.activeItem === user, () => 'your comp back in the viewer: ' + (P.activeItem && P.activeItem.name));
   const txt = ae.fsys.files.get(run.dir + '/report.txt');
   const text = txt ? txt.text : '';
-  check(/self check 12/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
+  check(/self check 13/.test(text) && res.every((r) => !r.lines || text.includes(r.lines[0])) && /SUMMARY: test\n.*left as it was/.test(text), 'report.txt holds every case and the end');
   // all of it in one bin, gone again with Remove Test Comps
   const top = P.items.find((it) => it.__folder && it.name === 'SaaSFlow Check');
   const outside = P.items.filter((it) => it !== user && it !== top && !(function up(x) { return x && (x === top || up(x.parentFolder)); })(it.parentFolder));

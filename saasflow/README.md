@@ -18,6 +18,23 @@
 
 <div dir="rtl">
 
+## الجديد في 2.1.4
+
+من تقرير الفحص الشامل الرابع وصوره: 196 حالة، كلها اشتغلت بلا أخطاء (على 30 fps هذه المرة).
+
+- **طي الصفحة: عرفنا السبب أخيرًا.** سطر الفحص الجديد في 2.1.3 بيّن أن القيمة 5 في قائمة Controls في CC Page Turn ترفع الزاوية **السفلية اليسرى**، لا اليمنى كما افترضت الأداة منذ 2.0. لهذا كان الطي يمر في الفراغ، والنص لا يتغير في كل الإصدارات السابقة. وفي صورة 2.1.3 ظهرت قطعة مقلوبة من النص في أعلى اليسار: ظهر الصفحة يرسم الطبقة كما هي وفي مكانها الأصلي، فنقل الطبقة أثناء الطي لا ينفع.
+  - الآن تقيس الأداة بنفسها، مرة واحدة في كل جلسة، أي زاوية ترفعها كل قيمة من 2 إلى 5، على صفحة صغيرة مؤقتة تحذفها بعد القياس. وإذا تعذر القياس تستعمل أفضل تخمين: بترتيب عقارب الساعة من أعلى اليسار (أعلى يسار 2، أعلى يمين 3، أسفل يمين 4، أسفل يسار 5).
+  - لا نقل بعد الآن: الأداة ترفع زاوية الإطار التي في جهة زاوية النص، إلى النقطة التي تجعل خط الطي يمر في النص نفسه. فيطابق ظهر الصفحة النص المطوي.
+  - وتقيس أيضًا هل يتبع المؤثر نقطة طي خارج الإطار. إذا كان يوقفها عند حافة الإطار، ترجع الأداة إلى نقل النص إلى زاوية الإطار أثناء الطي، ويصير ظهر الصفحة بلون الورق وحده، حتى لا تظهر الحروف المقلوبة في مكانها القديم.
+  - على طبقة مدوّرة أو مقلوبة تختار الأداة زاوية الإطار بحسب مكان زاوية الطبقة فعلًا.
+  - «الانحناء» (Arc) لا يدفع الزاوية إلى الخارج أبدًا، لأن نقطة طي مسحوبة إلى خارج الصفحة لا تطوي شيئًا (ظهر هذا في الفحص).
+- **أشعة الضوء: رجعنا إلى ما نجح في 2.1.0.** صورة 2.1.0 كانت الأجمل: أشعة طويلة عبر الإطار من مصدر صغير داخل الحروف. أما المصدر الكبير (2.1.2 و2.1.3) فيمدّ كل حرف إلى الخارج، فظهرت لطخات وأهلّة. الآن المصدر داخل النص (Origin Y عند 30٪)، وحجمه نسبة من ارتفاع النص، 20٪ افتراضيًا، فيكبر ويصغر مع النص. والشدة 180٪ كما في 2.1.0. وتغيرت المعاينة في اللوحة لتشبه ذلك.
+- **الفحص نفسه (self check 13):**
+  - **سطر زوايا طي الصفحة** بدل سطر 2.1.3: يقيس كل قيمة من 1 إلى 5 والزاوية التي ترفعها، وهل يتبع المؤثر نقطة خارج الصفحة، ويكتب «measured» إذا نجح القياس.
+  - **سطر جديد في حالة طي الصفحة:** قيمة Controls ونقطة الطي عند كل صورة من الصور الثلاث، وهل الزوايا مقاسة أم مخمّنة، وهل نُقلت الطبقة.
+- **باقي الفروق في التقرير طبيعية:** تركيبتك هذه المرة 30 fps (كانت 100)، فتغيرت الأرقام المرتبطة بالإطارات: مسافات المفاتيح، وعدد المفاتيح في «تثبيت المفاتيح»، وأوقات تحليل الصوت، وضبابية الحركة في الاهتزاز. وكل ما أصلحناه في 2.1.3 ظهر صحيحًا في الصور: توهج البطاقات في «نسخ التأثيرات»، وحجم الإشعار، وتتابع المفاتيح وعشوائيتها. تصدير قالب MOGRT أخذ 148 ثانية، وهذا وقت After Effects نفسه.
+- **اختبارات جديدة:** خط الطي على النص بلا نقل، والزوايا المقاسة تُستعمل كما قيست، والصفحة التي يوقفها المؤثر عند الحافة (النقل وظهر الورق)، و«الانحناء» الذي لا يخرج إلى الخارج، وسطر الزوايا في الفحص، ومصدر أشعة الضوء على نص مكبّر. كسرنا الأداة عمدًا ثلاث مرات (قلب الزوايا، وإلغاء منع الخروج، وفرض النقل)، وفشلت الاختبارات كل مرة كما ينبغي.
+
 ## الجديد في 2.1.3
 
 من تقرير الفحص الشامل الثالث وصوره: 196 حالة، كلها اشتغلت بلا أخطاء.
@@ -189,7 +206,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.3.zip`](dist/SaaSFlow-2.1.3.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.1.4.zip`](dist/SaaSFlow-2.1.4.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -344,6 +361,23 @@ SaaSFlow is an After Effects panel with **195 tools in 60 sections** under 15 gr
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+
+### What's new in 2.1.4
+
+From the fourth full check report and its pictures: 196 cases, all ran without errors (at 30 fps this time).
+
+- **Page Curl: we finally found the cause.** The new check line in 2.1.3 showed that value 5 of CC Page Turn's Controls menu lifts the **bottom left** corner, not the bottom right the tool had assumed since 2.0. So the fold ran through empty space and the text never changed in any earlier version. The 2.1.3 picture also showed a mirrored piece of the text at the top left: the back of the page draws the layer as it is, at its own place, so moving the layer during the turn cannot work.
+  - The tool now measures, once a session, which corner each value from 2 to 5 lifts, on a small temporary page it deletes afterwards. If that fails it uses the best guess: clockwise from the top left (top left 2, top right 3, bottom right 4, bottom left 5).
+  - No more moving: the tool lifts the frame's corner on the side of the text's corner, to the point that makes the fold line run through the text itself, so the back of the page matches the folded text.
+  - It also measures whether the effect follows a fold point outside the frame. If the effect holds it at the frame's edge, the tool goes back to moving the text onto the frame's corner during the turn, and the back of the page is plain paper colour, so no mirrored letters show at the old place.
+  - On a rotated or flipped layer the tool picks the frame's corner by where the layer's corner really is.
+  - Arc never pushes the corner outwards: a fold point pulled out of the page folds nothing (the check showed this).
+- **Light Rays: back to what worked in 2.1.0.** The 2.1.0 picture was the best one: long beams across the frame from a small source inside the letters. A big source (2.1.2 and 2.1.3) stretches every letter outwards, so the pictures showed smears and crescents. The source now sits inside the text (Origin Y at 30%), sized as a share of the text's height, 20% by default, so it grows and shrinks with the text. Intensity is 180%, as in 2.1.0. The panel's preview changed to match.
+- **The check itself (self check 13):**
+  - **A Page Curl corners line** replaces the 2.1.3 one: it measures each value from 1 to 5 and the corner it lifts, and whether the effect follows a point outside the page, and writes "measured" when that worked.
+  - **A new line in the Page Curl case:** the Controls value and fold position at each of the three pictures, whether the corners were measured or guessed, and whether the layer was moved.
+- **The other differences in the report are expected:** your comp ran at 30 fps this time (100 before), so the numbers tied to frames changed: key gaps, the number of baked keys, audio analysis times and the motion blur in the shakes. Everything fixed in 2.1.3 showed right in the pictures: the glow of the copied cards, the toast's size, and Stagger and Randomize Keys. The MOGRT export took 148 s; that is After Effects' own export time.
+- **New tests:** Page Curl's fold line on text without moving, the measured corners used as measured, a page held at the edge (moving, plain paper back), Arc never pushing outwards, the corners line in the check, and the light rays' source on a scaled text. We broke the tool on purpose three times (swapped corners, no outward guard, forced moving) and the tests failed each time, as they should.
 
 ### What's new in 2.1.3
 
@@ -516,7 +550,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.3.zip`](dist/SaaSFlow-2.1.3.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.1.4.zip`](dist/SaaSFlow-2.1.4.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

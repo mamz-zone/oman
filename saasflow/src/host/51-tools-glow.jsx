@@ -99,15 +99,15 @@
     layerTool({
         id: 'lightRays', title: 'Light Rays', prefix: 'Light Rays - ', stack: 42,
         controls: [
-            ['intensity', 'sl', 'Intensity', rg(0, 600, '%'), 100],
-            ['radius', 'sl', 'Source Size', rg(0, 300, '%'), 100],
+            ['intensity', 'sl', 'Intensity', rg(0, 600, '%'), 180],
+            ['radius', 'sl', 'Source Size', rg(0, 200, '%'), 20],
             ['softness', 'sl', 'Softness', rg(0, 100, '%'), 55],
             ['shape', 'dd', 'Shape', dd('Round|Square', 'round|square'), 'round'],
             ['direction', 'an', 'Direction', null, 0],
             ['fromSource', 'cb', 'Color from Layer', null, true],
             ['color', 'co', 'Color', null, '#fde68a'],
             ['originX', 'sl', 'Origin X', rg(-100, 200, '%'), 50],
-            ['originY', 'sl', 'Origin Y', rg(-100, 200, '%'), -50],
+            ['originY', 'sl', 'Origin Y', rg(-100, 200, '%'), 30],
             ['sweep', 'sl', 'Sweep', rg(0, 100, '%'), 0],
             ['sweepSpeed', 'sl', 'Sweep Speed', rg(0, 4, 'Hz', 0.05), 0.3],
             ['flicker', 'sl', 'Flicker', rg(0, 100, '%'), 0]
@@ -129,17 +129,12 @@
         wire(e, [
             [['CC Light Rays-0001', 1], onOr(d, '', 'Math.max(' + K('Intensity') + ', 0) * (1 - ' + K('Flicker') + ' / 100 * Math.max(0, noise((time - inPoint) * 7.1)))', '0')],
             [['CC Light Rays-0002', 2], org + 'sfO;'],
-            // CC Light Rays streams out only what lies within Source Size of its centre: a size in pixels (50 up to
-            // 2.1.1) caught two letters of a text, and the rays were two wedges (self check 10). 100% reaches the
-            // farthest corner of the layer's box from the source, so every letter shines. Each one streams away
-            // from the source: from the middle of a line of text that was sideways only, two smears (self check
-            // 11); from a little above it (Origin Y -50%) the rays fan out down from every letter
-            [['CC Light Rays-0003', 3], org + ['var sfM = 0, sfI, sfJ, sfQ;',
-                'for (sfI = 0; sfI < 2; sfI++) { for (sfJ = 0; sfJ < 2; sfJ++) {',
-                '  sfQ = sfFx([sfR.left + sfR.width * sfI, sfR.top + sfR.height * sfJ]);',
-                '  sfM = Math.max(sfM, Math.sqrt((sfQ[0] - sfO[0]) * (sfQ[0] - sfO[0]) + (sfQ[1] - sfO[1]) * (sfQ[1] - sfO[1])));',
-                '} }',
-                'Math.max(sfM * ' + K('Source Size') + ' / 100, 0);'].join('\n')],
+            // CC Light Rays streams out what lies within Source Size of its centre, each part away from the centre.
+            // A small source in the letters makes beams: their strokes break the light up (2.1.0's pictures: 50 px
+            // on a line 233 px high, beams across the whole frame). A source over the whole text smears every
+            // letter outwards instead (self checks 10 to 12: wedges, sideways smears, crescents). So Source Size
+            // is a share of the layer's short side, 20% by default, and follows the text's size
+            [['CC Light Rays-0003', 3], org + 'Math.max(Math.min(sfR.width, sfR.height) * ' + K('Source Size') + ' / 100 * sfFk, 0);'],
             [['CC Light Rays-0004', 4], 'clamp(' + K('Softness') + ', 0, 100);'],
             [['CC Light Rays-0005', 5], 'clamp(' + R('Shape') + ', 1, 2);'],
             [['CC Light Rays-0006', 6], K('Direction') + ';'],

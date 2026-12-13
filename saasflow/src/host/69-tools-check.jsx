@@ -687,89 +687,28 @@
         return 'glow composite (a 40% grey square with Glow, intensity 2 then 0): ' + out.join(' | ');
     }
 
-    // where CC Page Turn folds a shape layer. Self checks 10 and 11 showed Page Curl leaving text unchanged: on a
-    // text or shape layer the effect runs in comp space, and which page it folds there (the frame or the box of
-    // the layer's content), and what it does with a fold point outside the frame, decides how the tool has to
-    // drive it. A white 200 px square in the lower right of a 400 px frame, the bottom right corner turned, the
-    // back of the page red; ink (alpha%/brightness%) read at five spots each time
-    function checkCurlDiag(fps) {
-        var c = null, V = null, out = [], k;
-        var SPOTS = [[370, 370], [300, 300], [230, 230], [150, 150], [100, 300]];
-        try {
-            c = app.project.items.addComp('Check curl', 400, 400, 1, 1, fps);
-            var S = newShapeLayer(c, 'Check Curl');
-            addShapeGroup(S, [], 'Box');
-            addShapeItem(S, ['Box'], 'ADBE Vector Shape - Rect', 'Rect');
-            addShapeItem(S, ['Box'], 'ADBE Vector Graphic - Fill', 'Fill');
-            // found again each time: adding to a group leaves the objects found in it before invalid
-            var item = function (nm) { return findByName(contentsAt(S, ['Box']), nm); };
-            var box = function (x, y, w) {
-                item('Rect').property('ADBE Vector Rect Size').setValue([w, w]);
-                item('Rect').property('ADBE Vector Rect Position').setValue([x, y]);
-            };
-            box(300, 300, 200);
-            try { item('Fill').property('ADBE Vector Fill Color').setValue([1, 1, 1, 1]); } catch (eC) {}
-            fxGroup(S).addProperty('CC Page Turn');
-            var e = fxGroup(S).property(1);
-            V = app.project.items.addComp('Check curl view', 400, 400, 1, 1, fps);
-            var VL = V.layers.add(c);
-            try { VL.name = 'Curl Case'; } catch (e0) {}
-            var PV = checkProbe(V);
-            var par = function (ef, mn, i, want) { return fxParam(ef, [mn, i], want); };
-            var set = function (ef, mode, x, y) {
-                par(ef, 'CC Page Turn-0001', 1, 'n').setValue(mode);
-                par(ef, 'CC Page Turn-0002', 2, 'p').setValue([x, y]);
-            };
-            var looks = function (spots) {
-                var s = [];
-                for (var j = 0; j < spots.length; j++) { s.push(vtxt(probeInk(PV, 'Curl Case', spots[j], [6, 6], 0))); }
-                return s.join(' ');
-            };
-            try {
-                par(e, 'CC Page Turn-0004', 4, 'n').setValue(20);
-                par(e, 'CC Page Turn-0006', 6, 'n').setValue(1);
-                par(e, 'CC Page Turn-0008', 8, 'n').setValue(100);
-                par(e, 'CC Page Turn-0009', 9, 'c').setValue([1, 0, 0, 1]);
-            } catch (eS) { out.push('set-up ERR ' + eS); }
-            // the corner where it is, pulled in, pulled past the middle, then far outside the frame to the left
-            // and to the top left (followed, held at the frame's edge, or ignored)
-            var FOLDS = [[400, 400], [300, 300], [200, 200], [-600, 400], [-200, -200]];
-            for (k = 0; k < FOLDS.length; k++) {
-                try { set(e, 5, FOLDS[k][0], FOLDS[k][1]); out.push(FOLDS[k].join(',') + ': ' + looks(SPOTS)); } catch (e1) { out.push(FOLDS[k].join(',') + ' ERR ' + e1); }
-            }
-            // the Classic UI control (Controls 1) at the same point
-            try { set(e, 1, 300, 300); out.push('classic 300,300: ' + looks(SPOTS)); } catch (e2) { out.push('classic ERR ' + e2); }
-            // a 100 px square at 150,150, the fold at its middle: folded at 185,185 if the page is the box of the
-            // content, left whole if it is the frame
-            try { box(150, 150, 100); set(e, 5, 150, 150); out.push('100 px square at 150,150, fold 150,150: ' + looks([[185, 185], [120, 120]])); } catch (e3) { out.push('small square ERR ' + e3); }
-            // the same square moved onto the frame's corner by a Transform before the turn: how Page Curl
-            // turns a text or a shape since 2.1.3
-            try {
-                fxGroup(S).addProperty('ADBE Geometry2').moveTo(1);
-                var mv = fxGroup(S).property(1);
-                e = fxGroup(S).property(2);
-                par(mv, 'ADBE Geometry2-0001', 1, 'p').setValue([200, 200]);
-                par(mv, 'ADBE Geometry2-0002', 2, 'p').setValue([400, 400]);
-                set(e, 5, 350, 350);
-                out.push('moved onto the corner, fold 350,350: ' + looks([[385, 385], [330, 330]]));
-            } catch (e4) { out.push('moved ERR ' + e4); }
-            // a solid (a raster layer: the page is the layer), as a control
-            try {
-                S.enabled = false;
-                var D = c.layers.addSolid([1, 1, 1], 'Check Curl Solid', 200, 200, 1, 1);
-                tr(D).property('ADBE Position').setValue([300, 300]);
-                var eD = fxGroup(D).addProperty('CC Page Turn');
-                par(eD, 'CC Page Turn-0004', 4, 'n').setValue(20);
-                par(eD, 'CC Page Turn-0008', 8, 'n').setValue(100);
-                par(eD, 'CC Page Turn-0009', 9, 'c').setValue([1, 0, 0, 1]);
-                set(eD, 5, 100, 100);
-                out.push('solid, fold 100,100 of its 200: ' + looks(SPOTS));
-            } catch (e5) { out.push('solid ERR ' + e5); }
-        } catch (e) { out.push('ERR ' + e); }
-        try { if (V) { V.remove(); } } catch (e6) {}
-        try { if (c) { c.remove(); } } catch (e7) {}
-        return 'page curl (CC Page Turn, bottom right, on a white 200 px square shape in the lower right of a 400 x 400 frame, back red; ink at ' +
-            '370,370 300,300 230,230 150,150 100,300): ' + out.join(' | ');
+    // which corner of the page CC Page Turn lifts for each value of its Controls menu, and whether it follows a
+    // fold point past the page: what Page Curl measures once a session (curlMeasure) and drives the effect by.
+    // Self check 12 found 5 lifting the bottom left corner, not the bottom right the tool had taken it for (a
+    // white square in the lower right of a 400 px frame stayed whole with the fold at 300,300 and at 200,200)
+    function checkCurlDiag() {
+        var m = null, out = [], i, k;
+        try { m = curlMeasure(); } catch (e) { return 'page curl corners: ERR ' + e; }
+        // the tool then uses what this line shows
+        if (m.map) { curlKeep(m); }
+        for (i = 0; i < m.rows.length; i++) {
+            var a = m.rows[i][1], s = [], g = curlPick(a);
+            for (k = 0; k < 4; k++) { s.push(chkR(a[k] * 100)); }
+            out.push(m.rows[i][0] + ': ' + s.join(' ') + (g ? ' (' + g + ')' : ''));
+        }
+        var mp = m.map || CURL_GUESS;
+        out.push('map tl ' + mp.tl + ' tr ' + mp.tr + ' bl ' + mp.bl + ' br ' + mp.br + (m.map ? ' (measured)' : ' (NOT MEASURED, the guess)'));
+        if (m.far !== null) {
+            out.push('past the page (bottom right to -32,-32) at 24,24: ' + chkR(m.far * 100) +
+                (m.beyond === true ? ' followed' : (m.beyond === false ? ' HELD AT THE EDGE (a text or shape layer moves for the turn)' : ' unclear')));
+        }
+        if (m.err) { out.push('ERR ' + m.err); }
+        return 'page curl corners (CC Page Turn on a white 64 px page, each Controls value with the fold at the middle; alpha % at TL TR BL BR): ' + out.join(' | ');
     }
 
     // ---------------- the strip: the case at three moments, with the probes ----------------
@@ -852,6 +791,20 @@
                 a.push(s);
             }
             out.push('glow @' + shots[1] + 's: ' + a.join('; '));
+        }
+        // Page Curl: the corner lifted (Controls) and where to, and how the corners were known
+        if (id === 'pageCurl' && S.target) {
+            var cu = findFx(S.target, TOOLS.pageCurl.prefix + 'Curl FX'), cs = curlCorners();
+            if (cu) {
+                var ctl = fxParam(cu, ['CC Page Turn-0001', 1], 'n'), fp = fxParam(cu, ['CC Page Turn-0002', 2], 'p');
+                for (k = 0; k < shots.length; k++) {
+                    var q = null;
+                    try { q = fp.valueAtTime(shots[k], false); } catch (e5) { q = null; }
+                    a.push(chkSec(shots[k]) + ' controls ' + r(at(ctl, shots[k])) + ' fold ' + (q ? chkR(q[0]) + ',' + chkR(q[1]) : '?'));
+                }
+                out.push('curl ' + a.join(' | ') + ' | corners ' + (cs.measured ? 'measured' : 'guessed') +
+                    (findFx(S.target, TOOLS.pageCurl.prefix + 'Move FX') ? ', moved onto the frame\'s corner' : ', not moved'));
+            } else { out.push('curl: NO CURL FX'); }
         }
         return out;
     }
@@ -1197,12 +1150,12 @@
         var top = projBin('SaaSFlow Check'), bin = top ? chkSubBin(top, 'Run ' + stamp) : null;
         var run = { v: 1, stamp: stamp, dir: D ? D.fsName : '', bin: bin ? bin.id : 0, W: W, H: H, fps: fps, keep: p.keep !== false, src: src ? src.id : 0, srcSig: src ? chkSig(src) : '', ext: chkExt() };
         var lines = [
-            'SaaSFlow ' + VERSION + ' self check 12 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
+            'SaaSFlow ' + VERSION + ' self check 13 | After Effects ' + app.version + ' | ' + ($.os || '') + ' | comp ' + W + 'x' + H + ' @' + chkR(fps) + note + (p.size === 'half' ? ' (half size)' : ''),
             'scope: ' + String(p.scope || 'core') + ', ' + Math.round(num(p.count, 0)) + ' tools | started ' + stamp + ' | built-in sounds: ' + (chkExt() ? 'found' : 'NOT FOUND (the extension folder is unknown)'),
             'ink = alpha%/brightness% of the rendered case (.3 1 3 = seconds): box = where the text sits, below = under it, ring = just outside it, far = top of the frame, whole = the whole frame',
             checkUnits(fps),
             checkGlowDiag(fps),
-            checkCurlDiag(fps)
+            checkCurlDiag()
         ];
         chkAppend(run, lines);
         return { ok: true, run: run, lines: lines };
