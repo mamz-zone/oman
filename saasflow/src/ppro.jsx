@@ -7,7 +7,9 @@
  *
  * build/build.mjs writes extension/jsx/ppro.jsx from src/ppro.jsx with the version filled in: edit src/ppro.jsx.
  */
-var SaaSFlow = (function () {
+// its own name: Premiere Pro also loads jsx/host.jsx (the manifest's ScriptPath), whose SaaSFlow would replace a
+// SaaSFlow defined here whenever it loads after this file
+var SaaSFlowPP = (function () {
     var VERSION = '@VERSION@';
     var TPS = 254016000000;          // Premiere Pro ticks in a second
     var BIN_NAME = 'SaaSFlow Sounds';

@@ -1,6 +1,24 @@
 // Premiere Pro: the motion tools and the Premiere Pro check, jsx/ppro.jsx on the stand-in Premiere Pro (test/mockppro.mjs)
+import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
 import { createPP, Clip, TPS } from './mockppro.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// the panel's bridge (js/cep.js) in Premiere Pro: what it sends to the host script for one call
+async function bridge() {
+  const codes = [];
+  const reply = (code) => (/\.version\(\)/.test(code) ? JSON.stringify({ ok: true, v: 'x', app: 'PPRO' }) : '{"ok":true}');
+  const win = { location: { search: '' }, __adobe_cep__: {
+    getHostEnvironment: () => JSON.stringify({ appName: 'PPRO' }),
+    evalScript: (code, cb) => { codes.push(code); setTimeout(() => cb(reply(code)), 0); },
+    getSystemPath: () => '/ext' } };
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'extension', 'js', 'cep.js'), 'utf8'), vm.createContext({ window: win, setTimeout, console }));
+  const r = await win.SF.host.call('check', { op: 'start' });
+  return { codes, r, app: win.SF.host.app };
+}
+const BRIDGE = await bridge().catch((e) => ({ err: String((e && e.stack) || e) }));
 
 export const PP_MOTION = ['pulse', 'swing', 'spin', 'blink', 'jelly', 'shake', 'bounce', 'autoInOut', 'float', 'uiSequence', 'camShake', 'handheld',
   'earthquake', 'impactShake', 'smartZoom', 'kenBurns'];
@@ -24,6 +42,14 @@ export function registerPproMotion({ test, check, root }) {
   const nkeys = (c) => NAMES.reduce((s, n) => s + (c.param(n).keys ? c.param(n).keys.size : 0), 0);
   const at = (p, s) => p.at(Math.round(s * TPS));
   const xs = (p, a, b) => p.table().filter(([k]) => k > a * TPS + 1 && k <= b * TPS).map(([, v]) => v[0]);
+
+  test('ppro: in Premiere Pro the panel talks to SaaSFlowPP, which the After Effects script cannot replace', () => {
+    check(!BRIDGE.err && BRIDGE.app === 'PPRO' && BRIDGE.r && BRIDGE.r.ok, () => BRIDGE.err || JSON.stringify(BRIDGE.r));
+    const host = (BRIDGE.codes || []).filter((c) => /SaaSFlow/.test(c));
+    check(host.length === 3 && host.every((c) => /SaaSFlowPP\./.test(c) && !/SaaSFlow\./.test(c)) && /SaaSFlowPP\.check\(/.test(host[2]), () => host.join('\n'));
+    check(/^var SaaSFlowPP = \(function/m.test(fs.readFileSync(path.join(ROOT, 'extension', 'jsx', 'ppro.jsx'), 'utf8')), 'ppro.jsx does not define SaaSFlowPP');
+    check(!/SaaSFlowPP/.test(fs.readFileSync(path.join(ROOT, 'extension', 'jsx', 'host.jsx'), 'utf8')), 'host.jsx names SaaSFlowPP');
+  });
 
   test('ppro: every motion tool writes its keys, the same again, and Remove puts the clip back', () => {
     for (const id of PP_MOTION.concat(PP_KEYS)) {

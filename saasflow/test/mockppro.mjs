@@ -156,7 +156,7 @@ export function createPP(o = {}) {
   } } };
   const ctx = vm.createContext({ app: { project, version: '25.1.0', enableQE() { return true; } }, qe, Time, File, Folder, ProjectItemType: { CLIP: 1, BIN: 2, ROOT: 3, FILE: 4 } });
   vm.runInContext(fs.readFileSync(path.join(root, 'extension', 'jsx', 'ppro.jsx'), 'utf8'), ctx, { filename: 'ppro.jsx' });
-  const raw = (fn, ...a) => ctx.SaaSFlow[fn](...a);
+  const raw = (fn, ...a) => ctx.SaaSFlowPP[fn](...a);
   const call = (fn, ...a) => JSON.parse(raw(fn, ...a));
   return { ctx, raw, call, seq, project, root: rootItem, imports, files, video, audio, sequences };
 }

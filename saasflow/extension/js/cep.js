@@ -12,6 +12,9 @@
   else if (/[?&]app=ppro\b/i.test(String((window.location && window.location.search) || ''))) { APP = 'PPRO'; }
   if (APP !== 'PPRO') { APP = 'AEFT'; }
   var SCRIPT = APP === 'PPRO' ? '/jsx/ppro.jsx' : '/jsx/host.jsx';
+  // the host script's object: Premiere Pro's has its own name, so that jsx/host.jsx (which Premiere Pro also loads,
+  // through the manifest's ScriptPath) cannot take its place
+  var HOST = APP === 'PPRO' ? 'SaaSFlowPP' : 'SaaSFlow';
 
   function asciiLiteral(s) {
     return JSON.stringify(String(s)).replace(/[\u007f-￿]/g, function (c) {
@@ -36,7 +39,7 @@
   // script of another version still loaded after an update while After Effects was open)
   function ensureHost() {
     if (loading) { return loading; }
-    loading = evalScript('typeof SaaSFlow === "object" ? SaaSFlow.version() : "none"').then(function (r) {
+    loading = evalScript('typeof ' + HOST + ' === "object" ? ' + HOST + '.version() : "none"').then(function (r) {
       var ok = false;
       try { var v = JSON.parse(r); ok = v.ok === true && (v.app || 'AEFT') === APP && (!window.SF_HOST_VERSION || v.v === window.SF_HOST_VERSION); } catch (e) { ok = false; }
       var path = extensionPath();
@@ -53,7 +56,7 @@
   // file, and the built-in sounds and the self check need the folder
   function tellExt(path) {
     if (!path) { return true; }
-    return evalScript('(typeof SaaSFlow === "object" && SaaSFlow.ext) ? SaaSFlow.ext(' + asciiLiteral(path) + ') : ""').then(function () { return true; });
+    return evalScript('(typeof ' + HOST + ' === "object" && ' + HOST + '.ext) ? ' + HOST + '.ext(' + asciiLiteral(path) + ') : ""').then(function () { return true; });
   }
   var queue = Promise.resolve();
   // calls SaaSFlow.<fn>(args...) in After Effects; resolves with the parsed JSON reply
@@ -61,7 +64,7 @@
     var args = Array.prototype.slice.call(arguments, 1).map(function (a) {
       return asciiLiteral(typeof a === 'string' ? a : JSON.stringify(a));
     });
-    var code = '(typeof SaaSFlow === "object") ? SaaSFlow.' + fn + '(' + args.join(', ') + ') : "{\\"ok\\":false,\\"code\\":\\"noHost\\"}"';
+    var code = '(typeof ' + HOST + ' === "object") ? ' + HOST + '.' + fn + '(' + args.join(', ') + ') : "{\\"ok\\":false,\\"code\\":\\"noHost\\"}"';
     var job = queue.then(function () {
       return ensureHost().then(function () { return evalScript(code); }).then(function (res) {
         try { return JSON.parse(res); } catch (e) { return { ok: false, code: 'error', msg: String(res) }; }
