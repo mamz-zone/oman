@@ -70,12 +70,15 @@ export class Clip {
       : [comp('Volume', 'audiovolume', [new Param('Bypass', false), new Param('Level', Math.pow(10, -0.75))]),
         comp('Panner', 'audiopanner', [new Param('Balance', 0)])]);
   }
+  setSelected(on) { this.selected = !!on; return true; }
   param(name) { for (const c of this.components) { for (const p of c.properties) { if (p.displayName === name) { return p; } } } return null; }
 }
 
 export function createPP(o = {}) {
   const fps = o.fps || 30, imports = [], dirs = new Set(['/mock/Documents']), files = new Map();
-  const bin = (name, type) => ({ name, type, nodeId: 'n' + ++NODE, children: coll([]), createBin(n) { return push(this.children, bin(n, 2)); } });
+  const bin = (name, type) => ({ name, type, nodeId: 'n' + ++NODE, children: coll([]),
+    createBin(n) { const b = bin(n, 2); b.parent = this; return push(this.children, b); },
+    deleteBin() { const a = this.parent.children, i = a.indexOf(this); if (i >= 0) { a.splice(i, 1); a.numItems = a.length; } return true; } });
   const rootItem = bin('Project', 3);
   const project = {
     rootItem, path: o.projectPath || '', activeSequence: null,
@@ -98,18 +101,36 @@ export function createPP(o = {}) {
       return true;
     }
   });
-  const video = coll([track('Video'), track('Video')]), audio = coll([track('Audio'), track('Audio'), track('Audio')]);
-  video.numTracks = video.length; audio.numTracks = audio.length;
-  let ph = o.playhead || 0;
-  const marks = (o.markers || []).map((s) => ({ start: T(s) }));
-  const seq = {
-    name: 'Sequence 01', sequenceID: 'seq-1', frameSizeHorizontal: 1920, frameSizeVertical: 1080,
-    timebase: String(TPS / fps), end: String(20 * TPS), videoTracks: video, audioTracks: audio,
-    markers: { numMarkers: marks.length, getFirstMarker: () => marks[0] || null, getNextMarker: (m) => marks[marks.indexOf(m) + 1] || null },
-    getPlayerPosition: () => T(ph),
-    setPlayhead(s) { ph = s; },
-    getSelection() { const out = []; for (const tr of [...video, ...audio]) { for (const c of tr.clips) { if (c.selected) { out.push(c); } } } return out; }
+  const sequences = coll([]);
+  sequences.numSequences = 0;
+  function newSeq(name, marks) {
+    const video = coll([track('Video'), track('Video')]), audio = coll([track('Audio'), track('Audio'), track('Audio')]);
+    video.numTracks = video.length; audio.numTracks = audio.length;
+    let ph = 0;
+    const s = {
+      name, sequenceID: 'seq-' + (sequences.length + 1), frameSizeHorizontal: 1920, frameSizeVertical: 1080,
+      timebase: String(TPS / fps), end: String(20 * TPS), videoTracks: video, audioTracks: audio,
+      markers: { numMarkers: marks.length, getFirstMarker: () => marks[0] || null, getNextMarker: (m) => marks[marks.indexOf(m) + 1] || null },
+      getPlayerPosition: () => T(ph),
+      setPlayhead(x) { ph = x; },
+      setPlayerPosition(ticks) { ph = Number(ticks) / TPS; return true; },
+      getSelection() { const out = []; for (const tr of [...video, ...audio]) { for (const c of tr.clips) { if (c.selected) { out.push(c); } } } return out; }
+    };
+    push(sequences, s); sequences.numSequences = sequences.length;
+    return s;
+  }
+  const seq = newSeq('Sequence 01', (o.markers || []).map((x) => ({ start: T(x) })));
+  seq.setPlayhead(o.playhead || 0);
+  const video = seq.videoTracks, audio = seq.audioTracks;
+  project.sequences = sequences;
+  // the check's sequences: one clip of the item each
+  project.createNewSequenceFromClips = (name, items) => {
+    const s = newSeq(name, []);
+    let t = 0;
+    for (const it of items) { const d = (tickOf(it.getOutPoint()) - tickOf(it.getInPoint())) / TPS; s.videoTracks[0].add(new Clip({ name: it.name, start: t, dur: d, projectItem: it })); t += d; }
+    return s;
   };
+  project.deleteSequence = (s) => { const i = sequences.indexOf(s); if (i < 0) { return false; } sequences.splice(i, 1); sequences.numItems = sequences.numSequences = sequences.length; return true; };
   project.activeSequence = o.noSequence ? null : seq;
   class Folder {
     constructor(p) { this.fsName = String(p).replace(/\\/g, '/'); this.name = this.fsName.split('/').pop(); }
@@ -123,13 +144,19 @@ export function createPP(o = {}) {
     get exists() { return files.has(this.fsName) || (fs.existsSync(this.fsName) && fs.statSync(this.fsName).isFile()); }
     get parent() { return new Folder(this.fsName.replace(/\/[^/]*$/, '') || '/'); }
     get displayName() { return this.name; }
-    open() { this.buf = ''; return true; }
+    open(m) { this.buf = m === 'a' && files.has(this.fsName) ? files.get(this.fsName) : ''; return true; }
     write(s) { this.buf += s; return true; }
+    writeln(s) { this.buf += s + '\n'; return true; }
     close() { if (this.buf !== null) { files.set(this.fsName, this.buf); } return true; }
   }
-  const ctx = vm.createContext({ app: { project }, Time, File, Folder, ProjectItemType: { CLIP: 1, BIN: 2, ROOT: 3, FILE: 4 } });
+  // Premiere Pro's QE: the frame at the playhead saved as a picture (here a line of text)
+  const qe = { project: { getActiveSequence() {
+    const s = project.activeSequence;
+    return { CTI: { timecode: String(s.getPlayerPosition().seconds) }, exportFramePNG(tc, p) { files.set(String(p).replace(/\\/g, '/'), 'PNG ' + tc); return true; } };
+  } } };
+  const ctx = vm.createContext({ app: { project, version: '25.1.0', enableQE() { return true; } }, qe, Time, File, Folder, ProjectItemType: { CLIP: 1, BIN: 2, ROOT: 3, FILE: 4 } });
   vm.runInContext(fs.readFileSync(path.join(root, 'extension', 'jsx', 'ppro.jsx'), 'utf8'), ctx, { filename: 'ppro.jsx' });
   const raw = (fn, ...a) => ctx.SaaSFlow[fn](...a);
   const call = (fn, ...a) => JSON.parse(raw(fn, ...a));
-  return { ctx, raw, call, seq, project, root: rootItem, imports, files, video, audio };
+  return { ctx, raw, call, seq, project, root: rootItem, imports, files, video, audio, sequences };
 }

@@ -176,6 +176,7 @@
     'pp.soundSkipped': ['Added “{name}” ({n}); {skip} found no free audio track.', 'تمت إضافة «{name}» ({n})، و{skip} لم تجد مسار صوت فارغًا.'],
     'pp.baked': ['Settle written as keyframes on {n} clip(s): {keys} keys.', 'كُتب الاستقرار كمفاتيح على {n} من المقاطع: {keys} مفتاحًا.'],
     'pp.cleared': ['Elastic End taken off {n} clip(s).', 'أُزيلت النهاية المرنة من {n} من المقاطع.'],
+    'err.noChange': ['Nothing to change with these settings.', 'لا يوجد ما يتغير بهذه الإعدادات.'],
     'err.noFreeTrack': ['No audio track is free there: add an empty audio track and try again.', 'لا يوجد مسار صوت فارغ في هذا الوقت: أضف مسار صوت فارغًا وحاول مرة أخرى.'],
     'export.mogrt': ['Saved “{name}” with {n} editable controls.', 'تم حفظ «{name}» (عناصر قابلة للتعديل: {n}).'],
     'export.mogrtPr': ['Saved “{name}” ({n} controls). In Premiere Pro: Essential Graphics › Browse › Local Templates Folder.', 'تم حفظ «{name}» (عناصر التحكم: {n}). في بريمير افتح: Essential Graphics › Browse › Local Templates Folder.'],
@@ -223,7 +224,9 @@
     'err.unknownTool': ['This tool needs After Effects.', 'هذه الأداة تحتاج أفتر إفكتس.'],
     'err.noHost': ['The panel lost its link to Premiere Pro: close it and open it again.', 'انقطع اتصال اللوحة ببريمير برو: أغلقها وافتحها من جديد.'],
     'need.keys': ['Select clips with keyframes', 'حدّد مقاطع فيها مفاتيح'],
-    'need.comp': ['Works on the open sequence', 'تعمل على التسلسل المفتوح']
+    'need.comp': ['Works on the open sequence', 'تعمل على التسلسل المفتوح'],
+    'need.layers': ['Works on the selected clips', 'يعمل على المقاطع المحددة'],
+    'err.noRig': ['The selected clips have nothing from this tool to take off.', 'المقاطع المحددة ليس فيها شيء من هذه الأداة لإزالته.']
   };
   var lang = 'en';
   function t(key, vars) {

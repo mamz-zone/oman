@@ -1153,8 +1153,8 @@
     ap.disabled = !ok;
     var rm = $('#btnRemove');
     rm.innerHTML = icon('trash') + '<span>' + esc(t('remove')) + '</span>';
-    rm.classList.toggle('hidden', !!m.action);
-    rm.disabled = !S.linked;
+    rm.classList.toggle('hidden', !!m.action && !m.ppUndo);
+    rm.disabled = m.ppUndo ? !ok : !S.linked;
   }
   function applyTool() {
     var m = meta(), btn = $('#btnApply'), tool = S.tool;

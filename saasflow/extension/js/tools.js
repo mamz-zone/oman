@@ -669,7 +669,18 @@
   var ORDER_LIST = [];
   // the tools that work in Premiere Pro: it has no expressions, layers, cameras or After Effects effects, so the
   // panel there keeps only what its own host script does (jsx/ppro.jsx, from src/ppro.jsx)
-  var PPRO = ['elasticEnd', 'soundLibrary', 'soundDesigner'];
+  var PPRO = ['elasticEnd', 'soundLibrary', 'soundDesigner', 'pulse', 'swing', 'spin', 'blink', 'jelly', 'shake', 'bounce', 'autoInOut', 'float',
+    'uiSequence', 'camShake', 'handheld', 'earthquake', 'impactShake', 'smartZoom', 'kenBurns', 'overshoot', 'bounceKeys', 'springKeys', 'reverseKeys',
+    'stopMotion', 'loop', 'selfCheck'];
+  // settings Premiere Pro has nothing for (motion blur of the shakes, the earthquake's dust)
+  var PP_HIDE = { camShake: ['blur'], handheld: ['blur'], earthquake: ['blur', 'dust'], impactShake: ['blur'] };
+  function ppWords(v) {
+    if (!Array.isArray(v)) { return v; }
+    return [String(v[0] || '').replace(/\bcompositions?\b/g, 'sequence').replace(/\bcomps?\b/g, 'sequence').replace(/\blayers\b/g, 'clips').replace(/\blayer\b/g, 'clip')
+      .replace(/\bLayers\b/g, 'Clips').replace(/\bLayer\b/g, 'Clip'),
+      String(v[1] || '').replace(/التركيبة/g, 'التسلسل').replace(/تركيبة/g, 'تسلسل').replace(/الطبقات/g, 'المقاطع').replace(/الطبقة/g, 'المقطع')
+      .replace(/طبقات/g, 'مقاطع').replace(/طبقة/g, 'مقطع')];
+  }
   function ppro() { return !!(window.SF && window.SF.host && window.SF.host.app === 'PPRO'); }
   var ppDone = false;
   // Premiere Pro words where After Effects ones would be wrong; Elastic End writes its keys in one go there
@@ -691,6 +702,22 @@
     if (G) {
       G.desc = ['Make your own sound effect: choose a kind, shape its length, pitch, brightness, punch and tail, and hear it as you go. It is saved as a WAV next to your project and added to the sequence on the first free audio track.',
         'اصنع مؤثرك الصوتي الخاص: اختر النوع وشكّل مدته وحدته وسطوعه وقوته وصداه واستمع له مباشرة. يُحفظ كملف WAV بجانب مشروعك ويُضاف إلى التسلسل على أول مسار صوت فارغ.'];
+    }
+    PPRO.forEach(function (id) {
+      var m = META[id];
+      if (!m || id === 'soundLibrary' || id === 'soundDesigner' || id === 'selfCheck') { return; }
+      m.action = true;
+      m.ppUndo = true;
+      if (id !== 'elasticEnd') { m.desc = ppWords(m.desc); }
+      if (m.need === 'none') {
+        m.need = 'layers';
+        m.desc = [m.desc[0] + ' In Premiere Pro it works on the selected clips.', m.desc[1] + ' في بريمير برو يعمل على المقاطع المحددة.'];
+      }
+      Object.keys(m.c || {}).forEach(function (k) { var x = m.c[k]; if (x && typeof x === 'object' && !Array.isArray(x) && x.hint) { x.hint = ppWords(x.hint); } });
+    });
+    if (META.selfCheck) {
+      META.selfCheck.desc = ['Runs every Premiere Pro tool of the panel on a test card, each in its own sequence, and saves three pictures of each and a report in Documents/SaaSFlow Premiere Check. Send that folder to check the tools on your machine. Clean takes the test sequences away.',
+        'يشغّل كل أداة من أدوات بريمير في اللوحة على بطاقة اختبار، كل أداة في تسلسل خاص بها، ويحفظ ثلاث صور لكل أداة وتقريرًا في مجلد Documents/SaaSFlow Premiere Check. أرسل هذا المجلد لنفحص الأدوات على جهازك. زر التنظيف يحذف تسلسلات الاختبار.'];
     }
     [L, G].forEach(function (m) { if (m && m.c && m.c.at) { m.c.at = Object.assign({}, m.c.at, { items: ['عند مؤشر الوقت', 'بداية المقاطع المحددة', 'عند كل علامة في التسلسل'] }); } });
     ['soundLibrary', 'soundDesigner'].forEach(function (id) {
@@ -739,6 +766,7 @@
     for (var i = 0; i < def.controls.length; i++) {
       var c = def.controls[i], m = normMeta(meta.c[c[0]], c);
       if (c[1] === 'ly' && !(c[3] && c[3].pick)) { continue; }
+      if (ppro() && PP_HIDE[id] && PP_HIDE[id].indexOf(c[0]) >= 0) { continue; }
       var o = { id: c[0], type: c[1], en: c[2], ar: m.ar || c[2], def: c[4], host: true, m: m };
       if (c[1] === 'dd') {
         o.values = c[3].values;

@@ -18,6 +18,19 @@
 
 <div dir="rtl">
 
+## الجديد في 2.4.0
+
+- **لوحة بريمير برو كبرت من 3 أدوات إلى 25 أداة، ومعها فحص خاص ببريمير.** هذي الدفعة الأولى من نقل الأدوات:
+  - **الحركات السريعة:** النبض، التأرجح، الدوران، الوميض، الجيلي، الاهتزاز، الارتداد، الدخول والخروج التلقائي، الطفو، تتابع عناصر الواجهة، التكبير الذكي، كين بيرنز.
+  - **اهتزازات الكاميرا:** اهتزاز الكاميرا، الكاميرا المحمولة، الزلزال، اهتزاز الضربة.
+  - **أدوات المفاتيح:** النهاية المرنة، التجاوز، ارتداد المفاتيح، النابض، عكس المفاتيح، Stop Motion، التكرار (Loop).
+  - **الصوت:** مكتبة الأصوات ومصمم الأصوات.
+- بريمير ما فيه تعبيرات (Expressions)، لذلك كل أداة تحسب الحركة إطارًا بإطار وتكتبها مفاتيح على Motion وOpacity في المقاطع المحددة. إذا طبّقت الأداة مرة ثانية تبدأ من المقطع كما كان، وزر **«إزالة»** يرجّع المقطع كما كان.
+- أشياء ما لها مقابل في بريمير: ضبابية الحركة في الاهتزازات وغبار الزلزال غير موجودة هناك، وحواف «المرآة» تشتغل مثل «التكبير».
+- **فحص بريمير:** يشغّل كل أداة على بطاقة اختبار، وكل أداة في تسلسل خاص بها. يحفظ 3 صور لكل أداة وتقرير `report.txt` في `Documents/SaaSFlow Premiere Check`، وزر التنظيف يحذف تسلسلات الاختبار.
+- باقي الأدوات تجي في الدفعات القادمة. التتبّع مستثنى.
+- **بصراحة:** اختبرت هذا الإصدار على محاكي لبريمير، لأن بريمير غير متوفر عندي. فحصك على جهازك هو الاختبار الحقيقي.
+
 ## الجديد في 2.3.0
 
 - **SaaSFlow يعمل الآن في بريمير برو** (2022 وأحدث) بنفس ملف التثبيت: افتح بريمير ثم Window ← Extensions ← SaaSFlow. اللوحة في بريمير تعرض فقط الأدوات التي تعمل فيه فعلًا:
@@ -274,7 +287,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.3.0.zip`](dist/SaaSFlow-2.3.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.4.0.zip`](dist/SaaSFlow-2.4.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -429,6 +442,19 @@ SaaSFlow is an After Effects panel with **196 tools in 60 sections** under 15 gr
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+
+### What's new in 2.4.0
+
+- **The Premiere Pro panel grows from 3 tools to 25, with its own self check.** This is the first batch of the port:
+  - **Quick motion:** Pulse, Swing, Spin, Blink, Jelly, Shake, Bounce, Auto In & Out, Float, UI Sequence, Smart Zoom, Ken Burns.
+  - **Camera shakes:** Camera Shake, Handheld, Earthquake, Impact Shake.
+  - **Keyframe tools:** Elastic End, Overshoot, Bounce Keys, Spring, Reverse Keys, Stop Motion, Loop.
+  - **Audio:** Sound Library, Sound Designer.
+- Premiere Pro has no expressions. Each tool works out its motion frame by frame and writes it as keys on the Motion and Opacity of the selected clips. Applying a tool again starts from the clip as it was, and **Remove** puts the clip back.
+- Some things have no Premiere Pro equivalent: the shakes' motion blur and the earthquake's dust are left out, and Mirror edges work like Zoom.
+- **Premiere Pro check:** runs every tool on a test card, each in its own sequence. It saves three pictures of each tool and a `report.txt` in `Documents/SaaSFlow Premiere Check`. Clean removes the test sequences.
+- The other tools come in the next batches. Tracking is not included.
+- **To be honest:** this release was tested on a stand-in for Premiere Pro, because Premiere Pro is not available to me. Running the check on your machine is the real test.
 
 ### What's new in 2.3.0
 
@@ -686,7 +712,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.3.0.zip`](dist/SaaSFlow-2.3.0.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.4.0.zip`](dist/SaaSFlow-2.4.0.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 
