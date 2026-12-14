@@ -1,10 +1,17 @@
-/* SaaSFlow panel - bridge to the After Effects host script (CEP evalScript).
+/* SaaSFlow panel - bridge to the host script (CEP evalScript): jsx/host.jsx in After Effects, jsx/ppro.jsx in Premiere Pro.
  * Every argument is sent as an ASCII-only JS string literal (\uXXXX escapes), so Arabic text and
  * non-Latin user names survive the trip to ExtendScript on every system. */
 (function () {
   'use strict';
   var SF = (window.SF = window.SF || {});
   var cep = window.__adobe_cep__ || null;
+  // the app the panel runs in: After Effects, or Premiere Pro with its own host script and only the tools that
+  // work there (js/tools.js); ?app=ppro shows the Premiere Pro panel in a browser
+  var APP = 'AEFT';
+  if (cep) { try { APP = JSON.parse(cep.getHostEnvironment()).appName; } catch (e) { APP = 'AEFT'; } }
+  else if (/[?&]app=ppro\b/i.test(String((window.location && window.location.search) || ''))) { APP = 'PPRO'; }
+  if (APP !== 'PPRO') { APP = 'AEFT'; }
+  var SCRIPT = APP === 'PPRO' ? '/jsx/ppro.jsx' : '/jsx/host.jsx';
 
   function asciiLiteral(s) {
     return JSON.stringify(String(s)).replace(/[\u007f-￿]/g, function (c) {
@@ -31,11 +38,11 @@
     if (loading) { return loading; }
     loading = evalScript('typeof SaaSFlow === "object" ? SaaSFlow.version() : "none"').then(function (r) {
       var ok = false;
-      try { var v = JSON.parse(r); ok = v.ok === true && (!window.SF_HOST_VERSION || v.v === window.SF_HOST_VERSION); } catch (e) { ok = false; }
+      try { var v = JSON.parse(r); ok = v.ok === true && (v.app || 'AEFT') === APP && (!window.SF_HOST_VERSION || v.v === window.SF_HOST_VERSION); } catch (e) { ok = false; }
       var path = extensionPath();
       if (ok) { return tellExt(path); }
       if (!path) { return false; }
-      return evalScript('try { $.evalFile(File(' + asciiLiteral(path + '/jsx/host.jsx') + ')); "ok"; } catch (e) { "fail: " + e; }').then(function (r2) {
+      return evalScript('try { $.evalFile(File(' + asciiLiteral(path + SCRIPT) + ')); "ok"; } catch (e) { "fail: " + e; }').then(function (r2) {
         return r2 === 'ok' ? tellExt(path) : false;
       });
     });
@@ -131,6 +138,8 @@
 
   SF.host = {
     inAE: !!cep,
+    // 'AEFT' or 'PPRO'
+    app: APP,
     call: cep ? call : demoCall,
     demo: demo,
     demoQ: {},

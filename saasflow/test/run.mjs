@@ -10,6 +10,7 @@ import * as acorn from 'acorn';
 import { createAE, BlendingMode } from './mockae.mjs';
 import { LAYER2, TEXT2, TIMED2, CREATORS2, register } from './specs2.mjs';
 import { TIMED_KEYS, registerKeys } from './specs-keys.mjs';
+import { registerPpro } from './specs-ppro.mjs';
 import { registerTrack } from './specs-track.mjs';
 import { registerAudio, addSound } from './specs-audio.mjs';
 import { registerExport } from './specs-export.mjs';
@@ -1942,16 +1943,17 @@ registerGen({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSO
 registerData({ test, check, toolTest, boot, scene, prop, fxOf, near, r2, asciiJSON, evalAll, syntaxAll });
 
 // the panel's catalogue (its scripts run as index.html loads them): what the full self check goes through
-function panelTools() {
+function panelTools(app) {
   const html = fs.readFileSync(path.join(root, 'extension', 'index.html'), 'utf8');
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).filter((f) => /^js\/(defs|tools)\.js$|^js\/tools\/|^sounds\//.test(f));
-  const win = { SF: { host: { demoQ: {}, demoA: {} } } };
+  const win = { SF: { host: { demoQ: {}, demoA: {}, app: app || 'AEFT' } } };
   win.window = win;
   const ctx = vm.createContext(win);
   for (const f of files) { vm.runInContext(fs.readFileSync(path.join(root, 'extension', f), 'utf8'), ctx, { filename: f }); }
   vm.runInContext('SF.tools.finalize()', ctx);
   return win.SF.tools;
 }
+registerPpro({ test, check, root, panelTools });
 // the extension's own sounds, where the host looks for them
 const CHECK_SOUNDS = [['typing', 1.68], ['riser-dark', 4.72], ['riser', 3.36], ['impact', 2.02], ['pop', 0.28], ['chime', 1.18]];
 // the extension's folder with its sounds; fileName '' is the host loaded through ScriptPath, not knowing its file

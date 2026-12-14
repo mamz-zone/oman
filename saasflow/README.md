@@ -18,6 +18,16 @@
 
 <div dir="rtl">
 
+## الجديد في 2.3.0
+
+- **SaaSFlow يعمل الآن في بريمير برو** (2022 وأحدث) بنفس ملف التثبيت: افتح بريمير ثم Window ← Extensions ← SaaSFlow. اللوحة في بريمير تعرض فقط الأدوات التي تعمل فيه فعلًا:
+  - **النهاية المرنة:** حدّد مقاطع فيها مفاتيح على الموضع أو الحجم أو الدوران أو نقطة الارتكاز (إعدادات Motion) واضغط «اكتب المفاتيح». بريمير لا يدعم التعبيرات (Expressions)، لذلك تُكتب الحركة كمفاتيح، مفتاح لكل إطار، بنفس حساب أفتر إفكتس والمعاينة. إذا طبّقتها مرة ثانية تبدأ من مفاتيحك الأصلية ولا تتراكم، وإذا طبّقتها بقوة 0% تُزال وترجع مفاتيحك كما كانت.
+  - **مكتبة الأصوات** و**مصمم الأصوات:** يضيفان الصوت على أول مسار صوت فارغ، عند مؤشر الوقت أو بداية المقاطع المحددة أو عند كل علامة في التسلسل، بمستوى الصوت الذي تختاره. لا يغطيان أي صوت موجود: إذا لم يوجد مسار فارغ تظهر رسالة.
+- **لماذا لا تظهر بقية الأدوات في بريمير؟** لأنها مبنية على أشياء موجودة في أفتر إفكتس فقط: التعبيرات المربوطة بلوحة Effect Controls، وطبقات النص والأشكال والكاميرا والإضاءة والأبعاد الثلاثية، وتأثيرات أفتر إفكتس، وتتبع الكاميرا وتثبيت الفيديو، ومؤثرات الصوت الخاصة به، وتصدير القوالب (MOGRT)، والفحص الشامل. سكربتات بريمير لا تستطيع صنع هذه الأشياء، فلم نضعها حتى لا تظهر أداة لا تعمل.
+- **للأمانة:** نسخة بريمير مجرّبة على محاكٍ برمجي لبريمير فقط، وليس على بريمير حقيقي. إذا ظهرت مشكلة أرسل صورة لها.
+- **فحص 2.2.0 على جهازك:** الأدوات الـ197 كلها سليمة. طي الصفحة صار ينطوي من الزاوية الصحيحة، والنهاية المرنة أعطت نفس الأرقام المتوقعة.
+- الاختبارات: اختبارات جديدة لنسخة بريمير، منها مقارنة كل إطار تكتبه النهاية المرنة بالمعاينة في 16 حالة، واتجاه التجاوز للموضع، والتطبيق المتكرر والإزالة، ووقت المقطع، وأماكن الأصوات.
+
 ## الجديد في 2.2.0
 
 **أداة جديدة: «النهاية المرنة» (Elastic End)** في قسم فيزياء المفاتيح. تضيف تجاوزًا (Overshoot) في نهاية الحركة: الطبقة تصل لمفتاحها وهي مندفعة، تتجاوزه، ثم ترجع وتستقر بتذبذبات تصغر. وبنوع «ارتداد» ترتد عن المفتاح مثل كرة على الأرض ولا تتجاوزه أبدًا.
@@ -264,7 +274,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.2.0.zip`](dist/SaaSFlow-2.2.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.3.0.zip`](dist/SaaSFlow-2.3.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -419,6 +429,16 @@ SaaSFlow is an After Effects panel with **196 tools in 60 sections** under 15 gr
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+
+### What's new in 2.3.0
+
+- **SaaSFlow now runs in Premiere Pro** (2022 and later) from the same install: in Premiere Pro open Window > Extensions > SaaSFlow. There the panel shows only the tools that truly work in Premiere Pro:
+  - **Elastic End:** select clips with keyframes on Position, Scale, Rotation or Anchor Point (the Motion settings) and click Write Keyframes. Premiere Pro has no expressions, so the settle is written as keyframes, one a frame, with the same math as After Effects and the preview. Applying again starts from your own keys instead of piling up; applying at 0% strength takes it off and gives your keys back.
+  - **Sound Library** and **Sound Designer:** the sound goes on the first free audio track, at the playhead, at the start of the selected clips or at each sequence marker, at the volume you set. They never cover another sound: with no free track you get a message.
+- **Why not the other tools?** They are built on things only After Effects has: expressions tied to Effect Controls, text, shape, camera, light and 3D layers, After Effects effects, camera tracking and stabilizing, its audio effects, MOGRT export and the full check. Premiere Pro scripts cannot make these, so they are left out rather than shown and broken.
+- **To be honest:** the Premiere Pro panel is tested on a stand-in for Premiere Pro's scripting, not on Premiere Pro itself. If something looks wrong, send a picture.
+- **The 2.2.0 check on your machine:** all 197 tools OK. Page Curl now folds from the right corner, and Elastic End gave exactly the expected numbers.
+- Tests: new ones for Premiere Pro, among them every frame Elastic End writes compared with the preview in 16 cases, the direction of a position's overshoot, applying again and taking it off, clip time, and where sounds go.
 
 ### What's new in 2.2.0
 
@@ -666,7 +686,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.2.0.zip`](dist/SaaSFlow-2.2.0.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.3.0.zip`](dist/SaaSFlow-2.3.0.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

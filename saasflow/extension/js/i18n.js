@@ -173,6 +173,10 @@
     'err.writeFailed': ['The sound could not be saved.', 'تعذّر حفظ الصوت.'],
     'err.noCompMarkers': ['This version of After Effects has no comp markers: put them on the layer.', 'هذا الإصدار من أفتر إفكتس لا يدعم علامات التركيبة: ضعها على الطبقة.'],
     'audio.added': ['Added “{name}” ({n})', 'تمت إضافة «{name}» ({n})'],
+    'pp.soundSkipped': ['Added “{name}” ({n}); {skip} found no free audio track.', 'تمت إضافة «{name}» ({n})، و{skip} لم تجد مسار صوت فارغًا.'],
+    'pp.baked': ['Settle written as keyframes on {n} clip(s): {keys} keys.', 'كُتب الاستقرار كمفاتيح على {n} من المقاطع: {keys} مفتاحًا.'],
+    'pp.cleared': ['Elastic End taken off {n} clip(s).', 'أُزيلت النهاية المرنة من {n} من المقاطع.'],
+    'err.noFreeTrack': ['No audio track is free there: add an empty audio track and try again.', 'لا يوجد مسار صوت فارغ في هذا الوقت: أضف مسار صوت فارغًا وحاول مرة أخرى.'],
     'export.mogrt': ['Saved “{name}” with {n} editable controls.', 'تم حفظ «{name}» (عناصر قابلة للتعديل: {n}).'],
     'export.mogrtPr': ['Saved “{name}” ({n} controls). In Premiere Pro: Essential Graphics › Browse › Local Templates Folder.', 'تم حفظ «{name}» (عناصر التحكم: {n}). في بريمير افتح: Essential Graphics › Browse › Local Templates Folder.'],
     'export.master': ['Template “{name}” ready: {count} controls on {n} copies.', 'القالب «{name}» جاهز (عناصر التحكم: {count}، النسخ: {n}).'],
@@ -206,9 +210,24 @@
     'audio.speed': ['Speed changed on {n} layers', 'تم تغيير السرعة على {n} طبقة'],
     'audio.beats': ['Marked {count} beats', 'تم وضع {count} علامة إيقاع']
   };
+  // Premiere Pro words where the After Effects ones would be wrong (js/cep.js says which app the panel is in)
+  var PP = {
+    noComp: ['No active sequence', 'لا يوجد تسلسل مفتوح'],
+    selOne: ['1 clip selected', 'مقطع واحد محدد'],
+    selMany: ['{n} clips selected', 'المقاطع المحددة: {n}'],
+    'err.noComp': ['Open a sequence first.', 'افتح تسلسلًا (Sequence) أولاً.'],
+    'err.noSel': ['Select one or more clips in the timeline first.', 'حدّد مقطعًا واحدًا أو أكثر في الخط الزمني أولاً.'],
+    'err.noKeys': ['Select clips with keyframes on Position, Scale, Rotation or Anchor Point.', 'حدّد مقاطع فيها مفاتيح على الموضع أو الحجم أو الدوران أو نقطة الارتكاز.'],
+    'err.importFailed': ['Premiere Pro could not import that file.', 'تعذّر على بريمير برو استيراد هذا الملف.'],
+    'err.noMarkers': ['The sequence has no markers. Add markers on the timeline first.', 'التسلسل بدون علامات. أضف علامات على الخط الزمني أولاً.'],
+    'err.unknownTool': ['This tool needs After Effects.', 'هذه الأداة تحتاج أفتر إفكتس.'],
+    'err.noHost': ['The panel lost its link to Premiere Pro: close it and open it again.', 'انقطع اتصال اللوحة ببريمير برو: أغلقها وافتحها من جديد.'],
+    'need.keys': ['Select clips with keyframes', 'حدّد مقاطع فيها مفاتيح'],
+    'need.comp': ['Works on the open sequence', 'تعمل على التسلسل المفتوح']
+  };
   var lang = 'en';
   function t(key, vars) {
-    var e = STR[key];
+    var e = (SF.host && SF.host.app === 'PPRO' && PP[key]) || STR[key];
     var s = e ? e[lang === 'ar' ? 1 : 0] : key;
     if (vars) { for (var k in vars) { if (vars.hasOwnProperty(k)) { s = s.split('{' + k + '}').join(vars[k]); } } }
     return s;

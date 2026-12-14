@@ -1,0 +1,135 @@
+// A small stand-in for Premiere Pro's scripting objects, enough for jsx/ppro.jsx: a sequence with video and
+// audio tracks, clips with Opacity, Motion and Volume settings, keys (linear, or smooth with ease), markers,
+// project bins and imports. Files on disk are found; what the script writes stays in memory.
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const TPS = 254016000000;
+
+export class Time {
+  constructor() { this._t = 0; }
+  get ticks() { return String(Math.round(this._t)); }
+  set ticks(v) { this._t = Math.round(Number(v)); }
+  get seconds() { return this._t / TPS; }
+  set seconds(v) { this._t = Math.round(Number(v) * TPS); }
+}
+const T = (sec) => { const t = new Time(); t.seconds = sec; return t; };
+// a Time, or a number of seconds
+const tickOf = (x) => (x instanceof Time ? x._t : Math.round(Number(x) * TPS));
+const copy = (v) => (Array.isArray(v) ? v.slice() : v);
+const coll = (a) => { a.numItems = a.length; return a; };
+const push = (a, x) => { a.push(x); a.numItems = a.length; return x; };
+const smooth = (u) => u * u * (3 - 2 * u);
+
+export class Param {
+  constructor(name, value) { this.displayName = name; this.value = value; this.keys = null; this.ease = false; }
+  isTimeVarying() { return !!this.keys; }
+  setTimeVarying(on) { this.keys = on ? new Map() : null; return true; }
+  ticks() { return [...this.keys.keys()].sort((a, b) => a - b); }
+  getKeys() { return this.keys ? this.ticks().map((k) => { const t = new Time(); t._t = k; return t; }) : null; }
+  addKey(t) { const k = tickOf(t); if (!this.keys.has(k)) { this.keys.set(k, copy(this.at(k))); } return true; }
+  removeKey(t) { return this.keys.delete(tickOf(t)); }
+  getValueAtKey(t) { return copy(this.keys.get(tickOf(t))); }
+  setValueAtKey(t, v) { const k = tickOf(t); if (!this.keys.has(k)) { return false; } this.keys.set(k, copy(v)); return true; }
+  getValue() { return copy(this.keys && this.keys.size ? this.at(0) : this.value); }
+  setValue(v) { this.value = copy(v); return true; }
+  getValueAtTime(t) { return copy(this.at(tickOf(t))); }
+  at(k) {
+    if (!this.keys || !this.keys.size) { return this.value; }
+    const ks = this.ticks();
+    if (k <= ks[0]) { return this.keys.get(ks[0]); }
+    if (k >= ks[ks.length - 1]) { return this.keys.get(ks[ks.length - 1]); }
+    let i = 0;
+    while (ks[i + 1] < k) { i++; }
+    let u = (k - ks[i]) / (ks[i + 1] - ks[i]);
+    if (this.ease) { u = smooth(u); }
+    const a = this.keys.get(ks[i]), b = this.keys.get(ks[i + 1]);
+    return Array.isArray(a) ? a.map((x, j) => x + (b[j] - x) * u) : a + (b - a) * u;
+  }
+  // for the tests
+  key(sec, v) { if (!this.keys) { this.setTimeVarying(true); } this.keys.set(tickOf(sec), copy(v)); return this; }
+  table() { return this.ticks().map((k) => [k, copy(this.keys.get(k))]); }
+  clone() { const c = new Param(this.displayName, this.value); c.ease = this.ease; c.keys = new Map(this.keys); return c; }
+}
+
+let NODE = 0;
+const comp = (displayName, matchName, params) => ({ displayName, matchName, properties: coll(params) });
+export class Clip {
+  constructor(o = {}) {
+    const start = o.start || 0, dur = o.dur || 5, inP = o.inPoint || 0;
+    this.name = o.name || 'Clip'; this.mediaType = o.mediaType || 'Video'; this.nodeId = 'n' + ++NODE;
+    this.start = T(start); this.end = T(start + dur); this.inPoint = T(inP); this.outPoint = T(inP + dur);
+    this.projectItem = o.projectItem || null; this.selected = !!o.selected;
+    this.components = coll(this.mediaType === 'Video'
+      ? [comp('Opacity', 'AE.ADBE Opacity', [new Param('Opacity', 100), new Param('Blend Mode', 0)]),
+        comp('Motion', 'AE.ADBE Motion', [new Param('Position', [0.5, 0.5]), new Param('Scale', 100), new Param('Scale Width', 100),
+          new Param('Uniform Scale', true), new Param('Rotation', 0), new Param('Anchor Point', [0.5, 0.5]), new Param('Anti-flicker Filter', 0)])]
+      : [comp('Volume', 'audiovolume', [new Param('Bypass', false), new Param('Level', Math.pow(10, -0.75))]),
+        comp('Panner', 'audiopanner', [new Param('Balance', 0)])]);
+  }
+  param(name) { for (const c of this.components) { for (const p of c.properties) { if (p.displayName === name) { return p; } } } return null; }
+}
+
+export function createPP(o = {}) {
+  const fps = o.fps || 30, imports = [], dirs = new Set(['/mock/Documents']), files = new Map();
+  const bin = (name, type) => ({ name, type, nodeId: 'n' + ++NODE, children: coll([]), createBin(n) { return push(this.children, bin(n, 2)); } });
+  const rootItem = bin('Project', 3);
+  const project = {
+    rootItem, path: o.projectPath || '', activeSequence: null,
+    importFiles(paths, suppressUI, target) {
+      for (const p of paths) {
+        const nm = String(p).split(/[\\/]/).pop(), dur = (o.durations || {})[nm] || 1;
+        imports.push(p);
+        push((target || rootItem).children, { name: nm, type: 1, nodeId: 'n' + ++NODE, getMediaPath: () => p, getInPoint: () => T(0), getOutPoint: () => T(dur) });
+      }
+      return true;
+    }
+  };
+  const track = (kind) => ({
+    clips: coll([]), locked: false,
+    isLocked() { return this.locked; },
+    add(c) { return push(this.clips, c); },
+    overwriteClip(item, time) {
+      const s = tickOf(time) / TPS, d = (tickOf(item.getOutPoint()) - tickOf(item.getInPoint())) / TPS;
+      push(this.clips, new Clip({ name: item.name, mediaType: kind, start: s, dur: d, projectItem: item }));
+      return true;
+    }
+  });
+  const video = coll([track('Video'), track('Video')]), audio = coll([track('Audio'), track('Audio'), track('Audio')]);
+  video.numTracks = video.length; audio.numTracks = audio.length;
+  let ph = o.playhead || 0;
+  const marks = (o.markers || []).map((s) => ({ start: T(s) }));
+  const seq = {
+    name: 'Sequence 01', sequenceID: 'seq-1', frameSizeHorizontal: 1920, frameSizeVertical: 1080,
+    timebase: String(TPS / fps), end: String(20 * TPS), videoTracks: video, audioTracks: audio,
+    markers: { numMarkers: marks.length, getFirstMarker: () => marks[0] || null, getNextMarker: (m) => marks[marks.indexOf(m) + 1] || null },
+    getPlayerPosition: () => T(ph),
+    setPlayhead(s) { ph = s; },
+    getSelection() { const out = []; for (const tr of [...video, ...audio]) { for (const c of tr.clips) { if (c.selected) { out.push(c); } } } return out; }
+  };
+  project.activeSequence = o.noSequence ? null : seq;
+  class Folder {
+    constructor(p) { this.fsName = String(p).replace(/\\/g, '/'); this.name = this.fsName.split('/').pop(); }
+    get exists() { return dirs.has(this.fsName) || (fs.existsSync(this.fsName) && fs.statSync(this.fsName).isDirectory()); }
+    create() { dirs.add(this.fsName); return true; }
+    getFiles() { return []; }
+  }
+  Folder.myDocuments = new Folder('/mock/Documents');
+  class File {
+    constructor(p) { this.fsName = String(p).replace(/\\/g, '/'); this.name = this.fsName.split('/').pop(); this.encoding = 'UTF-8'; this.buf = null; }
+    get exists() { return files.has(this.fsName) || (fs.existsSync(this.fsName) && fs.statSync(this.fsName).isFile()); }
+    get parent() { return new Folder(this.fsName.replace(/\/[^/]*$/, '') || '/'); }
+    get displayName() { return this.name; }
+    open() { this.buf = ''; return true; }
+    write(s) { this.buf += s; return true; }
+    close() { if (this.buf !== null) { files.set(this.fsName, this.buf); } return true; }
+  }
+  const ctx = vm.createContext({ app: { project }, Time, File, Folder, ProjectItemType: { CLIP: 1, BIN: 2, ROOT: 3, FILE: 4 } });
+  vm.runInContext(fs.readFileSync(path.join(root, 'extension', 'jsx', 'ppro.jsx'), 'utf8'), ctx, { filename: 'ppro.jsx' });
+  const raw = (fn, ...a) => ctx.SaaSFlow[fn](...a);
+  const call = (fn, ...a) => JSON.parse(raw(fn, ...a));
+  return { ctx, raw, call, seq, project, root: rootItem, imports, files, video, audio };
+}

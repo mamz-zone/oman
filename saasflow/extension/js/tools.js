@@ -667,17 +667,51 @@
   }
   // order: section by section, tools in the order they were registered; every tool gets its group as cat
   var ORDER_LIST = [];
+  // the tools that work in Premiere Pro: it has no expressions, layers, cameras or After Effects effects, so the
+  // panel there keeps only what its own host script does (jsx/ppro.jsx, from src/ppro.jsx)
+  var PPRO = ['elasticEnd', 'soundLibrary', 'soundDesigner'];
+  function ppro() { return !!(window.SF && window.SF.host && window.SF.host.app === 'PPRO'); }
+  var ppDone = false;
+  // Premiere Pro words where After Effects ones would be wrong; Elastic End writes its keys in one go there
+  function pproAdjust() {
+    if (ppDone) { return; }
+    ppDone = true;
+    var D = window.SF_DEFS || {}, E = META.elasticEnd, L = META.soundLibrary, G = META.soundDesigner;
+    if (E) {
+      E.action = true;
+      E.runLabel = ['Write Keyframes', 'اكتب المفاتيح'];
+      E.desc = ['At the end of the move the clip runs past its key by the strength you set (a share of the move: 20% is a fifth of the way) and settles back in shrinking swings, or rebounds off the key like a ball. In Premiere Pro it works on the selected clips’ keyed Motion settings (Position, Scale, Rotation, Anchor Point) and writes the settle as keyframes, one a frame. Apply again to change it: it starts from your own keys. Apply at 0% strength to take it off.',
+        'في نهاية الحركة يتجاوز المقطع مفتاحه بالقوة التي تحددها (نسبة من مسافة الحركة: 20% تعني خُمس المسافة) ثم يرجع ويستقر بتذبذبات تصغر، أو يرتد عن المفتاح مثل كرة. في بريمير برو تعمل على إعدادات Motion التي فيها مفاتيح في المقاطع المحددة (الموضع والحجم والدوران ونقطة الارتكاز)، وتكتب الاستقرار كمفاتيح، مفتاح لكل إطار. طبّقها مرة أخرى لتغييرها: تبدأ من مفاتيحك الأصلية. وطبّقها بقوة 0% لإزالتها.'];
+    }
+    if (L) {
+      L.runLabel = ['Add to Sequence', 'أضف إلى التسلسل'];
+      L.desc = ['Original sound effects that come with SaaSFlow, or your own folder: search, listen with real waves, and add the sound at the playhead, at the start of the selected clips or at each sequence marker, on the first free audio track.',
+        'مؤثرات صوتية أصلية تأتي مع SaaSFlow، أو مجلدك الخاص: ابحث واستمع مع موجات حقيقية، وأضف الصوت عند مؤشر الوقت أو بداية المقاطع المحددة أو عند كل علامة في التسلسل، على أول مسار صوت فارغ.'];
+    }
+    if (G) {
+      G.desc = ['Make your own sound effect: choose a kind, shape its length, pitch, brightness, punch and tail, and hear it as you go. It is saved as a WAV next to your project and added to the sequence on the first free audio track.',
+        'اصنع مؤثرك الصوتي الخاص: اختر النوع وشكّل مدته وحدته وسطوعه وقوته وصداه واستمع له مباشرة. يُحفظ كملف WAV بجانب مشروعك ويُضاف إلى التسلسل على أول مسار صوت فارغ.'];
+    }
+    [L, G].forEach(function (m) { if (m && m.c && m.c.at) { m.c.at = Object.assign({}, m.c.at, { items: ['عند مؤشر الوقت', 'بداية المقاطع المحددة', 'عند كل علامة في التسلسل'] }); } });
+    ['soundLibrary', 'soundDesigner'].forEach(function (id) {
+      ((D[id] || {}).controls || []).forEach(function (c) { if (c[0] === 'at' && c[3]) { c[3].items = ['Playhead', 'Start of Selected Clips', 'Each Sequence Marker']; } });
+    });
+  }
   function finalize() {
     ORDER_LIST.length = 0;
-    var bySec = {};
+    var bySec = {}, pp = ppro();
+    if (pp) { pproAdjust(); }
     Object.keys(META).forEach(function (id) {
       var m = META[id];
       if (!m.sec || !SEC_NAME[m.sec]) { if (window.console) { console.warn('[SaaSFlow] tool without a section:', id); } return; }
       if (!(window.SF_DEFS || {})[id]) { if (window.console) { console.warn('[SaaSFlow] tool missing from the host script:', id); } return; }
+      if (pp && PPRO.indexOf(id) < 0) { return; }
       m.cat = groupOfSec(m.sec);
       (bySec[m.sec] = bySec[m.sec] || []).push(id);
     });
     SECTIONS.forEach(function (s) { (bySec[s[0]] || []).forEach(function (id) { ORDER_LIST.push(id); }); });
+    // in Premiere Pro, only the groups that still have a tool
+    if (pp) { for (var g = GROUPS.length - 1; g >= 0; g--) { if (!ORDER_LIST.some(function (id) { return META[id].cat === GROUPS[g]; })) { GROUPS.splice(g, 1); } } }
     return ORDER_LIST;
   }
   function sectionsOf(group) { return SECTIONS.filter(function (s) { return groupOfSec(s[0]) === group; }).map(function (s) { return s[0]; }); }
@@ -715,7 +749,7 @@
       out.push(o);
     }
     var extras = (meta.extras || []).slice();
-    if (def.motion) { extras.push(MB, MB_AMOUNT); }
+    if (def.motion && !ppro()) { extras.push(MB, MB_AMOUNT); }
     extras.forEach(function (x) {
       out.push({ id: x.id, type: x.type, en: x.label[0], ar: x.label[1], def: x.def, host: false, extra: x, m: x,
         items: x.items, values: x.items ? x.items.map(function (it) { return it[0]; }) : null });
@@ -728,5 +762,5 @@
     return o;
   }
   SF.tools = { meta: META, cats: GROUPS, sections: SECTIONS, secName: SEC_NAME, sectionsOf: sectionsOf, groupOfSec: groupOfSec, list: ORDER_LIST, add: add, finalize: finalize,
-    controlsOf: controlsOf, defaults: defaults, S: S, START: START, PLAYHEAD: PLAYHEAD, ORDER: ORDER, MODE_AR: MODE_AR, EASE_AR: EASE_AR, DIR4_AR: DIR4_AR, has: has };
+    controlsOf: controlsOf, defaults: defaults, ppro: PPRO, S: S, START: START, PLAYHEAD: PLAYHEAD, ORDER: ORDER, MODE_AR: MODE_AR, EASE_AR: EASE_AR, DIR4_AR: DIR4_AR, has: has };
 })();

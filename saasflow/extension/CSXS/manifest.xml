@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.saasflow.ae" ExtensionBundleVersion="2.2.0" ExtensionBundleName="SaaSFlow" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.saasflow.ae" ExtensionBundleVersion="2.3.0" ExtensionBundleName="SaaSFlow" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.saasflow.ae.panel" Version="2.2.0" />
+    <Extension Id="com.saasflow.ae.panel" Version="2.3.0" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
       <!-- After Effects 2022 (22.0, CEP 11) and every later version -->
       <Host Name="AEFT" Version="[22.0,99.9]" />
+      <!-- Premiere Pro 2022 and later: the panel loads jsx/ppro.jsx there (js/cep.js) -->
+      <Host Name="PPRO" Version="[22.0,99.9]" />
     </HostList>
     <LocaleList>
       <Locale Code="All" />
