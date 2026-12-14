@@ -10,7 +10,7 @@
 // its own name: Premiere Pro also loads jsx/host.jsx (the manifest's ScriptPath), whose SaaSFlow would replace a
 // SaaSFlow defined here whenever it loads after this file
 var SaaSFlowPP = (function () {
-    var VERSION = '2.4.1';
+    var VERSION = '2.4.2';
     var TPS = 254016000000;          // Premiere Pro ticks in a second
     var BIN_NAME = 'SaaSFlow Sounds';
     var AUDIO_EXT = /\.(wav|aif|aiff|mp3|m4a|aac|ogg|flac|wma)$/i;
@@ -1133,3 +1133,5 @@ var SaaSFlowPP = (function () {
         check: function (s) { return run(function () { return checkOp(dec(s)); }); }
     };
 })();
+// on the global object as well: loaded through eval or $.evalFile, the var above could stay inside that call
+try { $.global.SaaSFlowPP = SaaSFlowPP; } catch (eG) { }

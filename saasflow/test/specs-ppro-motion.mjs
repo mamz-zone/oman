@@ -3,22 +3,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { createPP, Clip, TPS } from './mockppro.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// the panel's bridge (js/cep.js) in Premiere Pro: what it sends to the host script for one call
-async function bridge() {
-  const codes = [];
-  const reply = (code) => (/\.version\(\)/.test(code) ? JSON.stringify({ ok: true, v: 'x', app: 'PPRO' }) : '{"ok":true}');
-  const win = { location: { search: '' }, __adobe_cep__: {
-    getHostEnvironment: () => JSON.stringify({ appName: 'PPRO' }),
-    evalScript: (code, cb) => { codes.push(code); setTimeout(() => cb(reply(code)), 0); },
-    getSystemPath: () => '/ext' } };
+const BY_FILE_CTX = {};
+// the panel's bridge (js/cep.js) in Premiere Pro, on a stand-in ExtendScript engine: a vm where the code the
+// panel sends runs, with $.global and $.evalFile
+async function bridge(o = {}) {
+  const codes = [], es = vm.createContext({});
+  BY_FILE_CTX.es = es;
+  es.$ = { global: es, evalFile: o.evalFile || ((f) => { throw new Error('evalFile ' + f); }) };
+  es.File = (p) => String(p);
+  const src = o.src !== undefined ? o.src : fs.readFileSync(path.join(ROOT, 'extension', 'jsx', 'ppro.jsx'), 'utf8');
+  const win = { location: { search: '' },
+    cep: { fs: { readFile: (p) => (p === '/ext/jsx/ppro.jsx' && !o.noRead ? { err: 0, data: src } : { err: 3 }) } },
+    __adobe_cep__: {
+      getHostEnvironment: () => JSON.stringify({ appName: 'PPRO' }),
+      evalScript: (code, cb) => { codes.push(code); let r; try { r = String(vm.runInContext(code, es)); } catch (e) { r = 'EvalScript error.'; } setTimeout(() => cb(r), 0); },
+      getSystemPath: () => 'file:///ext' } };
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'extension', 'js', 'cep.js'), 'utf8'), vm.createContext({ window: win, setTimeout, console }));
-  const r = await win.SF.host.call('check', { op: 'start' });
-  return { codes, r, app: win.SF.host.app };
+  const r = await win.SF.host.call('version'), r2 = await win.SF.host.call('state');
+  return { codes, r, r2, app: win.SF.host.app, es };
 }
-const BRIDGE = await bridge().catch((e) => ({ err: String((e && e.stack) || e) }));
+const run = (o) => bridge(o).catch((e) => ({ err: String((e && e.stack) || e) }));
+const BRIDGE = await run();
+// $.evalFile running the file inside a function: only $.global gets SaaSFlowPP out
+const BY_FILE = await run({ noRead: true, evalFile: (f) => vm.runInContext('(function () {' + fs.readFileSync(path.join(ROOT, 'extension', 'jsx', 'ppro.jsx'), 'utf8') + '\n})()', BY_FILE_CTX.es) });
+const BROKEN = await run({ src: 'throw new Error("boom")' });
 
 export const PP_MOTION = ['pulse', 'swing', 'spin', 'blink', 'jelly', 'shake', 'bounce', 'autoInOut', 'float', 'uiSequence', 'camShake', 'handheld',
   'earthquake', 'impactShake', 'smartZoom', 'kenBurns'];
@@ -44,11 +56,22 @@ export function registerPproMotion({ test, check, root }) {
   const xs = (p, a, b) => p.table().filter(([k]) => k > a * TPS + 1 && k <= b * TPS).map(([, v]) => v[0]);
 
   test('ppro: in Premiere Pro the panel talks to SaaSFlowPP, which the After Effects script cannot replace', () => {
-    check(!BRIDGE.err && BRIDGE.app === 'PPRO' && BRIDGE.r && BRIDGE.r.ok, () => BRIDGE.err || JSON.stringify(BRIDGE.r));
-    const host = (BRIDGE.codes || []).filter((c) => /SaaSFlow/.test(c));
-    check(host.length === 3 && host.every((c) => /SaaSFlowPP\./.test(c) && !/SaaSFlow\./.test(c)) && /SaaSFlowPP\.check\(/.test(host[2]), () => host.join('\n'));
+    check(!BRIDGE.err && BRIDGE.app === 'PPRO' && BRIDGE.r && BRIDGE.r.ok && BRIDGE.r.app === 'PPRO' && BRIDGE.r2 && BRIDGE.r2.ok, () => BRIDGE.err || JSON.stringify([BRIDGE.r, BRIDGE.r2]));
+    const calls = (BRIDGE.codes || []).filter((c) => /SaaSFlow/.test(c) && !/^try \{ eval\(/.test(c));
+    check(calls.length >= 5 && calls.every((c) => /SaaSFlowPP\b/.test(c) && !/SaaSFlow\./.test(c)), () => calls.join('\n'));
+    // the script goes over as code (once), not through $.evalFile
+    check((BRIDGE.codes || []).filter((c) => /^try \{ eval\(/.test(c)).length === 1 && !(BRIDGE.codes || []).some((c) => /^try \{ \$\.evalFile/.test(c)) && typeof BRIDGE.es.SaaSFlowPP === 'object', 'Premiere Pro script not sent as code');
+    check(!BY_FILE.err && BY_FILE.r && BY_FILE.r.ok && BY_FILE.r.app === 'PPRO', () => 'through $.evalFile: ' + (BY_FILE.err || JSON.stringify(BY_FILE.r)));
+    check(BROKEN.r && BROKEN.r.code === 'noHost' && /boom/.test(BROKEN.r.msg) && /evalFile/.test(BROKEN.r.msg), () => 'why it failed: ' + JSON.stringify(BROKEN.r));
     check(/^var SaaSFlowPP = \(function/m.test(fs.readFileSync(path.join(ROOT, 'extension', 'jsx', 'ppro.jsx'), 'utf8')), 'ppro.jsx does not define SaaSFlowPP');
     check(!/SaaSFlowPP/.test(fs.readFileSync(path.join(ROOT, 'extension', 'jsx', 'host.jsx'), 'utf8')), 'host.jsx names SaaSFlowPP');
+  });
+
+  test('ppro: jsx/ppro.jsx is ES3, as ExtendScript reads it', () => {
+    let acorn = null;
+    try { acorn = createRequire(import.meta.url)('acorn'); } catch (e) { acorn = null; }
+    if (!acorn) { return; }
+    try { acorn.parse(fs.readFileSync(path.join(ROOT, 'extension', 'jsx', 'ppro.jsx'), 'utf8'), { ecmaVersion: 3, allowReserved: false }); } catch (e) { check(false, 'not ES3: ' + e.message); }
   });
 
   test('ppro: every motion tool writes its keys, the same again, and Remove puts the clip back', () => {

@@ -18,6 +18,10 @@
 
 <div dir="rtl">
 
+## الجديد في 2.4.2
+
+- إصلاح ثاني لتحميل سكربت بريمير: اتضح أن سكربت بريمير ما كان يتحمّل أصلًا (عن طريق `$.evalFile`)، فكانت اللوحة ترجع لسكربت أفتر إفكت. الحين اللوحة تقرأ السكربت بنفسها وترسله لبريمير مباشرة، والسكربت يسجّل نفسه على الكائن العام. ولو فشل التحميل، رسالة الخطأ تبيّن السبب ورقم السطر.
+
 ## الجديد في 2.4.1
 
 - إصلاح: في بريمير برو كان الفحص (والأدوات) يروح أحيانًا لسكربت أفتر إفكت ويطلع الخطأ `app.beginUndoGroup is not a function`. السبب أن بريمير يحمّل سكربت أفتر إفكت أيضًا، وكان ياخذ مكان سكربت بريمير. صار لسكربت بريمير اسم خاص به ما يقدر سكربت أفتر إفكت يغيّره.
@@ -291,7 +295,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.4.1.zip`](dist/SaaSFlow-2.4.1.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.4.2.zip`](dist/SaaSFlow-2.4.2.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -446,6 +450,10 @@ SaaSFlow is an After Effects panel with **196 tools in 60 sections** under 15 gr
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+
+### What's new in 2.4.2
+
+- A second fix for loading the Premiere Pro script: it was not loading at all (through `$.evalFile`), so the panel fell back on the After Effects script. The panel now reads the script itself and sends it to Premiere Pro as code, and the script puts itself on the global object. If loading still fails, the error message gives the reason and the line.
 
 ### What's new in 2.4.1
 
@@ -720,7 +728,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.4.1.zip`](dist/SaaSFlow-2.4.1.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.4.2.zip`](dist/SaaSFlow-2.4.2.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

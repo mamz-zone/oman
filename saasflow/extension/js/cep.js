@@ -34,7 +34,27 @@
       return p;
     } catch (e) { return ''; }
   }
-  var loading = null;
+  var loading = null, loadErr = '';
+  function tryCode(body) { return 'try { ' + body + '; "ok"; } catch (e) { "fail: " + e + (e && e.line ? " (line " + e.line + ")" : ""); }'; }
+  // the text of one of the extension's files
+  function readText(rel) {
+    try { if (window.cep && window.cep.fs) { var f = window.cep.fs.readFile(extensionPath() + rel); if (f && f.err === 0 && f.data) { return String(f.data); } } } catch (e) { }
+    try { var x = new XMLHttpRequest(); x.open('GET', '.' + rel, false); x.send(null); if (x.responseText) { return x.responseText; } } catch (e2) { }
+    return '';
+  }
+  // loads the host script. Premiere Pro gets its code as it is (as the manifest's ScriptPath would give it), and
+  // $.evalFile only when that fails; the answer is "ok" or why not
+  function load(path) {
+    var byFile = function (before) {
+      return evalScript(tryCode('$.evalFile(File(' + asciiLiteral(path + SCRIPT) + '))')).then(function (r) {
+        return r === 'ok' ? r : (before ? before + '; ' : '') + r;
+      });
+    };
+    if (APP !== 'PPRO') { return byFile(''); }
+    var src = readText(SCRIPT);
+    if (!src) { return byFile('could not read ' + SCRIPT); }
+    return evalScript(tryCode('eval(' + asciiLiteral(src) + ')')).then(function (r) { return r === 'ok' ? r : byFile(r); });
+  }
   // makes sure the host script is loaded (ScriptPath normally does it; this covers a failed load, and a host
   // script of another version still loaded after an update while After Effects was open)
   function ensureHost() {
@@ -44,9 +64,14 @@
       try { var v = JSON.parse(r); ok = v.ok === true && (v.app || 'AEFT') === APP && (!window.SF_HOST_VERSION || v.v === window.SF_HOST_VERSION); } catch (e) { ok = false; }
       var path = extensionPath();
       if (ok) { return tellExt(path); }
-      if (!path) { return false; }
-      return evalScript('try { $.evalFile(File(' + asciiLiteral(path + SCRIPT) + ')); "ok"; } catch (e) { "fail: " + e; }').then(function (r2) {
-        return r2 === 'ok' ? tellExt(path) : false;
+      if (!path) { loadErr = 'no extension folder'; return false; }
+      return load(path).then(function (r2) {
+        if (r2 !== 'ok') { loadErr = String(r2 || 'no answer'); return false; }
+        return evalScript('typeof ' + HOST + ' === "object" ? "yes" : "no"').then(function (r3) {
+          if (r3 !== 'yes') { loadErr = 'loaded, but ' + HOST + ' is missing'; return false; }
+          loadErr = '';
+          return tellExt(path);
+        });
       });
     });
     loading.then(function (ok) { if (!ok) { loading = null; } });
@@ -67,7 +92,11 @@
     var code = '(typeof ' + HOST + ' === "object") ? ' + HOST + '.' + fn + '(' + args.join(', ') + ') : "{\\"ok\\":false,\\"code\\":\\"noHost\\"}"';
     var job = queue.then(function () {
       return ensureHost().then(function () { return evalScript(code); }).then(function (res) {
-        try { return JSON.parse(res); } catch (e) { return { ok: false, code: 'error', msg: String(res) }; }
+        var o;
+        try { o = JSON.parse(res); } catch (e) { o = { ok: false, code: 'error', msg: String(res) }; }
+        // the host script did not load: why goes with the message
+        if (o && o.code === 'noHost' && !o.msg) { o.msg = loadErr || '?'; }
+        return o;
       });
     });
     queue = job.catch(function () {});

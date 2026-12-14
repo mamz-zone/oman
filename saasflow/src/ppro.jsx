@@ -1133,3 +1133,5 @@ var SaaSFlowPP = (function () {
         check: function (s) { return run(function () { return checkOp(dec(s)); }); }
     };
 })();
+// on the global object as well: loaded through eval or $.evalFile, the var above could stay inside that call
+try { $.global.SaaSFlowPP = SaaSFlowPP; } catch (eG) { }

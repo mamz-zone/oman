@@ -222,7 +222,7 @@
     'err.importFailed': ['Premiere Pro could not import that file.', 'تعذّر على بريمير برو استيراد هذا الملف.'],
     'err.noMarkers': ['The sequence has no markers. Add markers on the timeline first.', 'التسلسل بدون علامات. أضف علامات على الخط الزمني أولاً.'],
     'err.unknownTool': ['This tool needs After Effects.', 'هذه الأداة تحتاج أفتر إفكتس.'],
-    'err.noHost': ['The panel lost its link to Premiere Pro: close it and open it again.', 'انقطع اتصال اللوحة ببريمير برو: أغلقها وافتحها من جديد.'],
+    'err.noHost': ['SaaSFlow could not load its Premiere Pro script ({msg}). Close Premiere Pro, open it again and try once more.', 'تعذّر تحميل سكربت SaaSFlow في بريمير برو ({msg}). أغلق بريمير وافتحه من جديد ثم جرّب مرة ثانية.'],
     'need.keys': ['Select clips with keyframes', 'حدّد مقاطع فيها مفاتيح'],
     'need.comp': ['Works on the open sequence', 'تعمل على التسلسل المفتوح'],
     'need.layers': ['Works on the selected clips', 'يعمل على المقاطع المحددة'],
