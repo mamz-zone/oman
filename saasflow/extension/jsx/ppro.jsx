@@ -10,7 +10,7 @@
 // its own name: Premiere Pro also loads jsx/host.jsx (the manifest's ScriptPath), whose SaaSFlow would replace a
 // SaaSFlow defined here whenever it loads after this file
 var SaaSFlowPP = (function () {
-    var VERSION = '2.4.3';
+    var VERSION = '2.5.0';
     var TPS = 254016000000;          // Premiere Pro ticks in a second
     var BIN_NAME = 'SaaSFlow Sounds';
     var AUDIO_EXT = /\.(wav|aif|aiff|mp3|m4a|aac|ogg|flac|wma)$/i;
