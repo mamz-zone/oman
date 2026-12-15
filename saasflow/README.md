@@ -18,6 +18,15 @@
 
 <div dir="rtl">
 
+## الجديد في 2.4.3
+
+- إصلاح: سكربت بريمير كان يرفض يتحمّل لأن فيه كلمة `float` (اسم أداة الطفو)، وهي كلمة محجوزة في جافاسكربت القديمة اللي يستخدمها بريمير.
+- فحوصات جديدة تمنع تكرار هذا النوع من الأخطاء:
+  - كل سكربت يُقرأ بقواعد جافاسكربت القديمة (ES3) مع منع الكلمات المحجوزة. هذا الفحص يطلع نفس الخطأ اللي طلّعه بريمير بالضبط.
+  - كل اختبارات بريمير تشتغل في بيئة فيها خصائص جافاسكربت القديمة فقط.
+  - كل أمر بريمير في السكربت موجود في تعريفات Adobe الرسمية.
+- الفحص في بريمير يشتغل على تسلسله الخاص فقط، وما يلمس مقاطعك حتى لو بقي تسلسلك مفتوح.
+
 ## الجديد في 2.4.2
 
 - إصلاح ثاني لتحميل سكربت بريمير: اتضح أن سكربت بريمير ما كان يتحمّل أصلًا (عن طريق `$.evalFile`)، فكانت اللوحة ترجع لسكربت أفتر إفكت. الحين اللوحة تقرأ السكربت بنفسها وترسله لبريمير مباشرة، والسكربت يسجّل نفسه على الكائن العام. ولو فشل التحميل، رسالة الخطأ تبيّن السبب ورقم السطر.
@@ -295,7 +304,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.4.2.zip`](dist/SaaSFlow-2.4.2.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.4.3.zip`](dist/SaaSFlow-2.4.3.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -450,6 +459,15 @@ SaaSFlow is an After Effects panel with **196 tools in 60 sections** under 15 gr
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+
+### What's new in 2.4.3
+
+- Fix: the Premiere Pro script would not load because it used `float` (the Float tool's name), a reserved word in the old JavaScript that Premiere Pro runs.
+- New checks against this kind of error:
+  - Each host script is parsed by the old JavaScript rules (ES3), reserved words included. This check gives exactly the error Premiere Pro gave.
+  - Every Premiere Pro test runs in a runtime that has only old JavaScript features.
+  - Every Premiere Pro call in the script exists in Adobe's official definitions.
+- The Premiere Pro check works only on its own sequence and never touches your clips, even when your sequence stays open.
 
 ### What's new in 2.4.2
 
@@ -728,7 +746,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.4.2.zip`](dist/SaaSFlow-2.4.2.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.4.3.zip`](dist/SaaSFlow-2.4.3.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

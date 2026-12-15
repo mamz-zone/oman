@@ -10,7 +10,7 @@
 // its own name: Premiere Pro also loads jsx/host.jsx (the manifest's ScriptPath), whose SaaSFlow would replace a
 // SaaSFlow defined here whenever it loads after this file
 var SaaSFlowPP = (function () {
-    var VERSION = '2.4.2';
+    var VERSION = '2.4.3';
     var TPS = 254016000000;          // Premiere Pro ticks in a second
     var BIN_NAME = 'SaaSFlow Sounds';
     var AUDIO_EXT = /\.(wav|aif|aiff|mp3|m4a|aac|ogg|flac|wma)$/i;
@@ -66,11 +66,15 @@ var SaaSFlowPP = (function () {
     // ------------------------------------------------------------------ time: Premiere Pro counts in ticks
     function tk(t) { return Math.round(Number(t.ticks)); }
     function at(ticks) { var x = new Time(); x.ticks = String(Math.round(ticks)); return x; }
-    function seqOf() { try { return app.project.activeSequence || null; } catch (e) { return null; } }
+    // the self check's sequence and clip while it runs a tool there: the tool works on them and on nothing else,
+    // whatever sequence Premiere Pro has open
+    var FORCE = null;
+    function seqOf() { if (FORCE) { return FORCE.seq; } try { return app.project.activeSequence || null; } catch (e) { return null; } }
     function frameTicks(seq) { var f = Number(seq.timebase); return f > 0 ? f : TPS / 30; }
     function playhead(seq) { try { return tk(seq.getPlayerPosition()) / TPS; } catch (e) { return 0; } }
     function selClips(seq) {
         var all = null, out = [], i;
+        if (FORCE) { return FORCE.clips.slice(0); }
         try { all = seq.getSelection(); } catch (e) { all = null; }
         if (all) { for (i = 0; i < all.length; i++) { if (all[i]) { out.push(all[i]); } } }
         return out;
@@ -453,7 +457,7 @@ var SaaSFlowPP = (function () {
             if (so !== 'none' && c.dur - c.t < b) { o = mix(o, enter(so, ease(E, (c.dur - c.t) / b), d, true)); }
             return o;
         },
-        float: function (c, p) {
+        'float': function (c, p) {
             var per = Math.max(num(p.period, 3), 0.1), A = num(p.amplitude, 14), R = num(p.rotation, 2), S = num(p.scale, 0) / 100,
                 w = PI2 * (c.t + (onOff(p.randomize, true) ? hash1(c.seed) * per : 0)) / per, o = { r: R * Math.sin(w + 1.3), s: 1 + S * Math.sin(w / 2) };
             if (p.style === 'horizontal') { o.x = A * Math.sin(w); }
@@ -594,10 +598,12 @@ var SaaSFlowPP = (function () {
     }
     // Motion keeps Position, Scale, Scale Width, Uniform Scale, Rotation and Anchor Point in this order
     function chans(clip) {
-        var m = motionOf(clip), o = compOf(clip, 'AE.ADBE Opacity', 'Opacity'), P;
+        var m = motionOf(clip), o = compOf(clip, 'AE.ADBE Opacity', 'Opacity'), P, by = {}, i, nm;
         if (!m) { return null; }
         P = m.properties;
-        return { pos: P[0], scale: P[1], sw: P[2], uni: P[3], rot: P[4], op: o ? o.properties[0] : null };
+        for (i = 0; i < P.numItems; i++) { try { nm = String(P[i].displayName); } catch (e) { nm = ''; } if (nm && !by.hasOwnProperty(nm)) { by[nm] = P[i]; } }
+        return { pos: by['Position'] || P[0], scale: by['Scale'] || P[1], sw: by['Scale Width'] || P[2], uni: by['Uniform Scale'] || P[3],
+            rot: by['Rotation'] || P[4], op: o ? o.properties[0] : null };
     }
     function keyedAll(clip) {
         var ps = keyedParams(clip), C = chans(clip), i, ks = null;
@@ -858,7 +864,7 @@ var SaaSFlowPP = (function () {
     function ckCase(p) { var r = ckCase0(p); ckLog(p.run, r.lines || []); return r; }
     function ckCase0(p) {
         var t0 = new Date().getTime(), id = String(p.id || ''), run = p.run || {}, n = num(p.n, 0), nn = ('00' + n).slice(-3), tag = '[' + nn + ' ' + id + '] ' + (p.name || id);
-        var bin, card, seq = null, clip = null, C, r, st, line, pics = [], times = [0.3, 1.0, 1.8], k, qs, f, auds = 0, i, ro, q;
+        var bin, card, seq = null, clip = null, C, r, st, line, pics = [], times = [0.3, 1.0, 1.8], k, qs, f, auds = 0, i, ro, q, other = false;
         if (id === 'selfCheck') { return { status: 'ok', lines: [tag + ' | SKIPPED (the check itself)'], ms: 0 }; }
         bin = findBin(CK_BIN, true); card = findIn(bin, cardPath());
         if (!card) { return { status: 'error', lines: [tag + ' | CHECK ERROR no test card (start the check again)'], ms: 0 }; }
@@ -879,7 +885,9 @@ var SaaSFlowPP = (function () {
         // the tool's settings as the panel has them (or its defaults); a sound goes at the playhead
         q = (p.p && typeof p.p === 'object' && !isArr(p.p)) ? p.p : {};
         if (isSound(id)) { q.at = 'playhead'; q.offset = 0; if (!q.file && !q.rel) { q.rel = 'sounds/pop.wav'; } }
-        r = applyTool(id, q);
+        FORCE = { seq: seq, clips: [clip] };
+        try { r = applyTool(id, q); } catch (eA) { r = fail('error', String((eA && eA.message) || eA)); }
+        FORCE = null;
         line = tag + ' | ' + (r.ok ? 'OK' : 'FAIL ' + r.code + (r.msg && r.msg !== r.code ? ' ' + r.msg : ''));
         if (isSound(id)) {
             for (i = 0; i < seq.audioTracks.numTracks; i++) { auds += seq.audioTracks[i].clips.numItems; }
@@ -895,12 +903,13 @@ var SaaSFlowPP = (function () {
             try {
                 seq.setPlayerPosition(String(tk(clip.start) + Math.round(times[k] * TPS)));
                 qs = qe.project.getActiveSequence();
+                if (qs && qs.name && String(qs.name) !== String(seq.name)) { other = true; break; }
                 f = run.dir + '/' + nn + '-' + id + '-' + (k + 1) + '.png';
                 qs.exportFramePNG(qs.CTI.timecode, f);
                 pics.push(f);
             } catch (e7) { }
         }
-        line += ' | pictures ' + pics.length + ' at ' + times.join('s, ') + 's';
+        line += ' | pictures ' + pics.length + (other ? ' (another sequence is open in Premiere Pro)' : ' at ' + times.join('s, ') + 's');
         return { status: st, lines: [line], strip: pics[1] || pics[0] || '', ms: new Date().getTime() - t0 };
     }
     function ckFinish(p) {
@@ -1115,6 +1124,7 @@ var SaaSFlowPP = (function () {
                 fps: Math.round(TPS / FT * 1000) / 1000, t: playhead(seq), d: end > 0 ? end : 0, n: 0, sa: 180, mb: false } };
     }
     function run(fn) {
+        FORCE = null;
         try { return enc(fn()); } catch (e) { return enc(fail('error', String((e && e.message) || e))); }
     }
     function isSound(id) { return id === 'soundLibrary' || id === 'soundDesigner'; }

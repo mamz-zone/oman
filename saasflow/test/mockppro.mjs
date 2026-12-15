@@ -9,6 +9,25 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const TPS = 254016000000;
 
+// Premiere Pro's ExtendScript is ES3: what JavaScript gained later is taken out of the stand-in before
+// ppro.jsx loads, so that a test fails where Premiere Pro would
+export const ES3_ONLY = `(function (g) {
+  var i, drop = function (o, names) { for (i = 0; i < names.length; i++) { try { delete o[names[i]]; } catch (e) { } } };
+  drop(Array.prototype, ['indexOf', 'lastIndexOf', 'forEach', 'map', 'filter', 'some', 'every', 'reduce', 'reduceRight', 'find', 'findIndex',
+    'findLast', 'findLastIndex', 'includes', 'fill', 'flat', 'flatMap', 'keys', 'entries', 'values', 'copyWithin', 'at']);
+  drop(Array, ['isArray', 'from', 'of']);
+  drop(String.prototype, ['trim', 'trimStart', 'trimEnd', 'trimLeft', 'trimRight', 'startsWith', 'endsWith', 'includes', 'repeat', 'padStart',
+    'padEnd', 'codePointAt', 'normalize', 'at', 'replaceAll', 'matchAll']);
+  drop(Object, ['keys', 'create', 'defineProperty', 'defineProperties', 'getOwnPropertyNames', 'getOwnPropertyDescriptor', 'getPrototypeOf',
+    'setPrototypeOf', 'assign', 'entries', 'values', 'fromEntries', 'freeze', 'isFrozen', 'seal', 'isSealed', 'preventExtensions', 'isExtensible', 'is']);
+  drop(Function.prototype, ['bind']);
+  drop(Date, ['now']);
+  drop(Date.prototype, ['toISOString', 'toJSON']);
+  drop(Number, ['isFinite', 'isNaN', 'isInteger', 'isSafeInteger', 'parseFloat', 'parseInt', 'EPSILON', 'MAX_SAFE_INTEGER', 'MIN_SAFE_INTEGER']);
+  drop(Math, ['hypot', 'sign', 'trunc', 'log10', 'log2', 'log1p', 'expm1', 'cbrt', 'fround', 'clz32', 'imul', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh']);
+  drop(g, ['JSON', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Symbol', 'Promise', 'Proxy', 'Reflect', 'globalThis']);
+})(this);`;
+
 export class Time {
   constructor() { this._t = 0; }
   get ticks() { return String(Math.round(this._t)); }
@@ -19,7 +38,10 @@ export class Time {
 const T = (sec) => { const t = new Time(); t.seconds = sec; return t; };
 // a Time, or a number of seconds
 const tickOf = (x) => (x instanceof Time ? x._t : Math.round(Number(x) * TPS));
-const copy = (v) => (Array.isArray(v) ? v.slice() : v);
+const copy = (v) => (Array.isArray(v) ? Array.from(v) : v);
+// arrays handed to the script are made in the script's own (ES3) realm, as ExtendScript's are: a method it lacks fails
+let OUT = null;
+const give = (v) => (Array.isArray(v) && OUT ? OUT(v) : copy(v));
 const coll = (a) => { a.numItems = a.length; return a; };
 const push = (a, x) => { a.push(x); a.numItems = a.length; return x; };
 const smooth = (u) => u * u * (3 - 2 * u);
@@ -29,14 +51,14 @@ export class Param {
   isTimeVarying() { return !!this.keys; }
   setTimeVarying(on) { this.keys = on ? new Map() : null; return true; }
   ticks() { return [...this.keys.keys()].sort((a, b) => a - b); }
-  getKeys() { return this.keys ? this.ticks().map((k) => { const t = new Time(); t._t = k; return t; }) : null; }
+  getKeys() { return this.keys ? give(this.ticks().map((k) => { const t = new Time(); t._t = k; return t; })) : null; }
   addKey(t) { const k = tickOf(t); if (!this.keys.has(k)) { this.keys.set(k, copy(this.at(k))); } return true; }
   removeKey(t) { return this.keys.delete(tickOf(t)); }
-  getValueAtKey(t) { return copy(this.keys.get(tickOf(t))); }
+  getValueAtKey(t) { return give(this.keys.get(tickOf(t))); }
   setValueAtKey(t, v) { const k = tickOf(t); if (!this.keys.has(k)) { return false; } this.keys.set(k, copy(v)); return true; }
-  getValue() { return copy(this.keys && this.keys.size ? this.at(0) : this.value); }
+  getValue() { return give(this.keys && this.keys.size ? this.at(0) : this.value); }
   setValue(v) { this.value = copy(v); return true; }
-  getValueAtTime(t) { return copy(this.at(tickOf(t))); }
+  getValueAtTime(t) { return give(this.at(tickOf(t))); }
   at(k) {
     if (!this.keys || !this.keys.size) { return this.value; }
     const ks = this.ticks();
@@ -114,7 +136,7 @@ export function createPP(o = {}) {
       getPlayerPosition: () => T(ph),
       setPlayhead(x) { ph = x; },
       setPlayerPosition(ticks) { ph = Number(ticks) / TPS; return true; },
-      getSelection() { const out = []; for (const tr of [...video, ...audio]) { for (const c of tr.clips) { if (c.selected) { out.push(c); } } } return out; }
+      getSelection() { const out = []; for (const tr of [...video, ...audio]) { for (const c of tr.clips) { if (c.selected) { out.push(c); } } } return give(out); }
     };
     push(sequences, s); sequences.numSequences = sequences.length;
     return s;
@@ -132,6 +154,8 @@ export function createPP(o = {}) {
   };
   project.deleteSequence = (s) => { const i = sequences.indexOf(s); if (i < 0) { return false; } sequences.splice(i, 1); sequences.numItems = sequences.numSequences = sequences.length; return true; };
   project.activeSequence = o.noSequence ? null : seq;
+  // Premiere Pro keeping the sequence it has open, whatever the script asks
+  if (o.stickyActive) { const cur = project.activeSequence; Object.defineProperty(project, 'activeSequence', { get: () => cur, set: () => {} }); }
   class Folder {
     constructor(p) { this.fsName = String(p).replace(/\\/g, '/'); this.name = this.fsName.split('/').pop(); }
     get exists() { return dirs.has(this.fsName) || (fs.existsSync(this.fsName) && fs.statSync(this.fsName).isDirectory()); }
@@ -152,9 +176,11 @@ export function createPP(o = {}) {
   // Premiere Pro's QE: the frame at the playhead saved as a picture (here a line of text)
   const qe = { project: { getActiveSequence() {
     const s = project.activeSequence;
-    return { CTI: { timecode: String(s.getPlayerPosition().seconds) }, exportFramePNG(tc, p) { files.set(String(p).replace(/\\/g, '/'), 'PNG ' + tc); return true; } };
+    return { name: s.name, CTI: { timecode: String(s.getPlayerPosition().seconds) }, exportFramePNG(tc, p) { files.set(String(p).replace(/\\/g, '/'), 'PNG ' + tc); return true; } };
   } } };
   const ctx = vm.createContext({ app: { project, version: '25.1.0', enableQE() { return true; } }, qe, Time, File, Folder, ProjectItemType: { CLIP: 1, BIN: 2, ROOT: 3, FILE: 4 } });
+  vm.runInContext(ES3_ONLY, ctx);
+  OUT = vm.runInContext('(function (a) { var o = [], i; for (i = 0; i < a.length; i++) { o.push(a[i]); } return o; })', ctx);
   vm.runInContext(fs.readFileSync(path.join(root, 'extension', 'jsx', 'ppro.jsx'), 'utf8'), ctx, { filename: 'ppro.jsx' });
   const raw = (fn, ...a) => ctx.SaaSFlowPP[fn](...a);
   const call = (fn, ...a) => JSON.parse(raw(fn, ...a));

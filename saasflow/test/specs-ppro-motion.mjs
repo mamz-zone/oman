@@ -4,7 +4,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { createPP, Clip, TPS } from './mockppro.mjs';
+import { createPP, Clip, TPS, ES3_ONLY } from './mockppro.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BY_FILE_CTX = {};
@@ -12,6 +12,7 @@ const BY_FILE_CTX = {};
 // panel sends runs, with $.global and $.evalFile
 async function bridge(o = {}) {
   const codes = [], es = vm.createContext({});
+  vm.runInContext(ES3_ONLY, es);
   BY_FILE_CTX.es = es;
   es.$ = { global: es, evalFile: o.evalFile || ((f) => { throw new Error('evalFile ' + f); }) };
   es.File = (p) => String(p);
@@ -67,11 +68,14 @@ export function registerPproMotion({ test, check, root }) {
     check(!/SaaSFlowPP/.test(fs.readFileSync(path.join(ROOT, 'extension', 'jsx', 'host.jsx'), 'utf8')), 'host.jsx names SaaSFlowPP');
   });
 
-  test('ppro: jsx/ppro.jsx is ES3, as ExtendScript reads it', () => {
+  // ExtendScript reads ES3, where float, int, class and the like are reserved even as names of keys
+  test('ppro: the host scripts are ES3, reserved words included, as ExtendScript reads them', () => {
     let acorn = null;
     try { acorn = createRequire(import.meta.url)('acorn'); } catch (e) { acorn = null; }
-    if (!acorn) { return; }
-    try { acorn.parse(fs.readFileSync(path.join(ROOT, 'extension', 'jsx', 'ppro.jsx'), 'utf8'), { ecmaVersion: 3, allowReserved: false }); } catch (e) { check(false, 'not ES3: ' + e.message); }
+    if (!check(acorn, 'acorn is missing (npm install)')) { return; }
+    for (const f of ['ppro.jsx', 'host.jsx']) {
+      try { acorn.parse(fs.readFileSync(path.join(ROOT, 'extension', 'jsx', f), 'utf8'), { ecmaVersion: 3, allowReserved: 'never' }); } catch (e) { check(false, f + ' is not ES3: ' + e.message); }
+    }
   });
 
   test('ppro: every motion tool writes its keys, the same again, and Remove puts the clip back', () => {
@@ -150,6 +154,17 @@ export function registerPproMotion({ test, check, root }) {
     check(P.call('apply', 'overshoot', '{}').code === 'noKeys', 'no keys');
     c.selected = false;
     check(P.call('apply', 'pulse', '{}').code === 'noSel' && P.call('remove', 'pulse').code === 'noRig', 'nothing selected');
+  });
+
+  test('ppro: the check works only on its own sequence, even when Premiere Pro keeps another one open', () => {
+    const P = createPP({ fps: 30, durations: { 'check-card.png': 5 }, stickyActive: true });
+    const mine = P.video[0].add(new Clip({ name: 'Mine', start: 0, dur: 4, selected: true }));
+    let r = P.call('check', JSON.stringify({ op: 'start', ext: path.join(root, 'extension') }));
+    const x = P.call('check', JSON.stringify({ op: 'case', run: r.run, id: 'pulse', n: 0, need: 'layer', name: 'Pulse' }));
+    check(x.status === 'ok' && /scale \d+ keys/.test(x.lines[0]) && /pictures 0 \(another sequence/.test(x.lines[0]), () => JSON.stringify(x));
+    check(!mine.param('Scale').isTimeVarying() && !mine.param('Position').isTimeVarying(), 'the check changed a clip of the open sequence');
+    r = P.call('apply', 'pulse', '{}');
+    check(r.ok && mine.param('Scale').isTimeVarying(), () => 'the tools after the check: ' + JSON.stringify(r));
   });
 
   test('ppro: the Premiere Pro check runs each tool in its own sequence and writes its report', () => {
