@@ -12,10 +12,15 @@
   var TAU = Math.PI * 2;
 
   // ------------------------------------------------------------------ shared
+  // a clip drawn for Premiere Pro (V.ro().cut) has no lead in or tail, and its length (V.ro().len) sets the hold:
+  // cutT(lead or tail), holdT(the preview's hold, the time the moves take)
+  function cutT(v) { return V.ro().cut ? 0 : v; }
+  function holdT(v, used) { var R = V.ro(); return R.cut && R.len > 0 ? Math.max(R.len - used, 0) : v; }
   // virtual layer timeline for In / Out / In-and-Out rigs; span = time one pass takes
   function timeline(mode, span, o) {
     o = o || {};
-    var lead = o.lead === undefined ? 0.35 : o.lead, hold = o.hold === undefined ? 1.3 : o.hold, tail = o.tail === undefined ? 0.45 : o.tail;
+    var lead = cutT(o.lead === undefined ? 0.35 : o.lead), tail = cutT(o.tail === undefined ? 0.45 : o.tail);
+    var hold = holdT(o.hold === undefined ? 1.3 : o.hold, (mode === 'inout' ? 2 : 1) * span);
     if (mode === 'out') { var out1 = lead + hold + span; return { t0: lead, out: out1, dur: out1 + tail }; }
     if (mode === 'inout') { var out2 = lead + span + hold + span; return { t0: lead, out: out2, dur: out2 + tail }; }
     return { t0: lead, out: lead + span + hold, dur: lead + span + hold };
@@ -29,7 +34,7 @@
   function ktOf(b, env) { return b.size / (0.047 * env.compW); }
   function drawLines(g, b, color) {
     g.save();
-    g.font = b.font; g.fillStyle = color || '#fff'; g.textBaseline = 'alphabetic'; g.textAlign = 'center'; g.direction = b.rtl ? 'rtl' : 'ltr';
+    g.font = b.font; g.fillStyle = color || V.ink(); g.textBaseline = 'alphabetic'; g.textAlign = 'center'; g.direction = b.rtl ? 'rtl' : 'ltr';
     b.lines.forEach(function (ln) { g.fillText(ln.s, ln.x + ln.w / 2, ln.cy + b.size * 0.36); });
     g.restore();
   }
@@ -137,10 +142,10 @@
     return { cuts: cuts, durs: durs, tot: tot };
   }
   function typingTimes(p, src) {
-    var S = typingSched(p, src), lead = 0.35, del = S.tot * 0.45, r = { S: S, t0: lead };
-    if (p.mode === 'out') { r.tOut = 1.0; r.dur = r.tOut + del + 0.7; }
-    else if (p.mode === 'inout') { r.tOut = lead + S.tot + 1.4; r.dur = r.tOut + del + 0.7; }
-    else { r.tOut = Infinity; r.dur = lead + S.tot + 1.7; }
+    var S = typingSched(p, src), lead = cutT(0.35), del = S.tot * 0.45, tail = cutT(0.7), r = { S: S, t0: lead };
+    if (p.mode === 'out') { r.tOut = holdT(1.0, del); r.dur = r.tOut + del + tail; }
+    else if (p.mode === 'inout') { r.tOut = lead + S.tot + holdT(1.4, S.tot + del); r.dur = r.tOut + del + tail; }
+    else { r.tOut = Infinity; r.dur = lead + S.tot + holdT(1.7, S.tot); }
     return r;
   }
   P.typing = {
@@ -162,7 +167,7 @@
       if (!busy && bl > 0) { show = Math.floor(t * bl * 2) % 2 === 0; }
       var lines = (src.substr(0, cut) + (show ? cur : '')).split('\n');
       g.save();
-      g.font = b.font; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.direction = b.rtl ? 'rtl' : 'ltr'; g.textAlign = 'start';
+      g.font = b.font; g.fillStyle = V.ink(); g.textBaseline = 'alphabetic'; g.direction = b.rtl ? 'rtl' : 'ltr'; g.textAlign = 'start';
       lines.forEach(function (ln, li) { if (b.lines[li]) { g.fillText(ln, b.rtl ? b.x + b.w : b.x, b.lines[li].cy + b.size * 0.36); } });
       g.restore();
     }
@@ -170,7 +175,9 @@
 
   function explodeTimes(p, N) {
     var du = Math.max(num(p.duration, 1.1), 0.001), st = Math.max(num(p.stagger, 0.02), 0), span = du + ((N - 1) / 2) * st;
-    return p.mode === 'in' ? { t0: 0.35, dur: 0.35 + span + 1.4, du: du, st: st } : { t0: 0.7, dur: 0.7 + span + 0.6, du: du, st: st };
+    if (p.mode === 'in') { return { t0: cutT(0.35), dur: cutT(0.35) + span + holdT(1.4, span), du: du, st: st }; }
+    var h = holdT(0.7, span);
+    return { t0: h, dur: h + span + cutT(0.6), du: du, st: st };
   }
   P.exploder = {
     dur: function (p, env) { return explodeTimes(p, TB(env.g, env, p.split === 'words' ? 'words' : 'letters').units.length).dur; },
@@ -210,17 +217,24 @@
     return (p.prefix || '') + r + (p.suffix || '');
   }
   P.counter = {
-    dur: function (p) { return 0.35 + Math.max(num(p.duration, 2), 0.001) + 1.5; },
+    dur: function (p) { var D = Math.max(num(p.duration, 2), 0.001); return cutT(0.35) + D + holdT(1.5, D); },
     draw: function (g, env) {
-      var p = env.p, D = Math.max(num(p.duration, 2), 0.001), P01 = E01(env.t - 0.35, D, p.easing);
+      var p = env.p, D = Math.max(num(p.duration, 2), 0.001), P01 = E01(env.t - cutT(0.35), D, p.easing);
       var str = counterText(p, P01), widest = counterText(p, 1).length >= counterText(p, 0).length ? counterText(p, 1) : counterText(p, 0);
       var rtl = V.isRTL((p.prefix || '') + (p.suffix || ''));
       g.save();
-      var size = 74;
+      // on a clear frame (Premiere Pro) only the number, at the size, place and colour asked for
+      var R = V.ro(), size = V.fs(74), lim = R.maxW || 470, X = W / 2 + R.dx, Y = H / 2 + R.dy;
       g.font = V.font(size, 700, widest);
       var w = g.measureText(widest).width;
-      if (w > 470) { size = size * 470 / w; }
+      if (w > lim) { size = size * lim / w; }
       var cw = Math.min(560, Math.max(260, Math.min(w, 470) + 90)), ch = size * 1.6 + 46;
+      if (env.clean) {
+        g.font = V.font(size, 700, str); g.fillStyle = V.ink(); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = rtl ? 'rtl' : 'ltr';
+        g.fillText(str, X, Y + size * 0.36);
+        g.restore();
+        return;
+      }
       V.card(g, W / 2 - cw / 2, H / 2 - ch / 2, cw, ch, { kind: 'plain', px: env.px, r: 16 });
       g.font = V.font(size, 700, str);
       g.fillStyle = V.vgrad(g, 0, H / 2 - size * 0.5, 0, H / 2 + size * 0.5, '#ffffff', '#ddd6fe');
@@ -1413,6 +1427,6 @@
   SF.previews = P;
   SF.previewUtil = { counterText: counterText, loopVal: loopVal, typingSched: typingSched };
   // shared pieces for the previews in preview/pv-*.js
-  SF.pvk = { timeline: timeline, TB: TB, ktOf: ktOf, drawLines: drawLines, target: target, drawTarget: drawTarget, asLayer: asLayer,
+  SF.pvk = { timeline: timeline, cutT: cutT, holdT: holdT, TB: TB, ktOf: ktOf, drawLines: drawLines, target: target, drawTarget: drawTarget, asLayer: asLayer,
     E01: E01, dirOf: dirOf, layerBar: layerBar, CARD: CARD };
 })();

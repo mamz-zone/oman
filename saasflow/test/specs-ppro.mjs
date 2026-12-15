@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createPP, Clip, TPS } from './mockppro.mjs';
-import { registerPproMotion, PP_MOTION, PP_KEYS, PP_MOVE } from './specs-ppro-motion.mjs';
+import { registerPproMotion, PP_MOTION, PP_KEYS, PP_MOVE, PP_TEXT } from './specs-ppro-motion.mjs';
+import { registerPproText } from './specs-ppro-text.mjs';
 
 export function registerPpro({ test, check, root, panelTools }) {
   registerPproMotion({ test, check, root });
+  registerPproText({ test, check });
   const EE = { style: 'elastic', strength: 20, swings: 2, duration: 0.8, decay: 50, timing: 'after', keys: 'last' };
   const pv = fs.readFileSync(path.join(root, 'extension', 'js', 'preview', 'pv-keys.js'), 'utf8');
   const PV = pv.slice(pv.indexOf('  function eeEnd('), pv.indexOf('  P.elasticEnd = {'));
@@ -22,9 +24,18 @@ export function registerPpro({ test, check, root, panelTools }) {
 
   test('ppro: the Premiere Pro panel keeps only the tools that work there', () => {
     const pp = panelTools('PPRO'), ae = panelTools();
-    const want = ['elasticEnd', 'soundLibrary', 'soundDesigner', 'selfCheck'].concat(PP_MOTION, PP_KEYS, PP_MOVE);
+    const want = ['elasticEnd', 'soundLibrary', 'soundDesigner', 'selfCheck'].concat(PP_MOTION, PP_KEYS, PP_MOVE, PP_TEXT);
     check(pp.list.length === want.length && want.every((id) => pp.list.includes(id)), () => 'Premiere Pro tools: ' + pp.list.join(', '));
     check(PP_MOTION.concat(PP_KEYS, PP_MOVE).every((id) => pp.meta[id].action && pp.meta[id].ppUndo && !ae.meta[id].ppUndo), 'Premiere Pro tools write keys in one go and can be removed');
+    // the text tools: drawn by the panel (prepare), added at the playhead; your text, size, colour, font, place and length
+    const own = ['counter', 'timer', 'wordRotator'];
+    PP_TEXT.forEach((id) => {
+      const m = pp.meta[id], cs = pp.controlsOf(id).map((c) => c.id), csA = ae.controlsOf(id).map((c) => c.id);
+      check(m.action === true && !m.ppUndo && m.need === 'comp' && typeof m.prepare === 'function' && /Add to Sequence/.test(m.runLabel[0]), () => id + ': ' + JSON.stringify(m));
+      check(['ppSize', 'ppColor', 'ppWeight', 'ppFont', 'ppX', 'ppY', 'ppLen'].every((k) => cs.includes(k)) && cs.includes('ppText') === !own.includes(id), () => id + ' controls: ' + cs.join(','));
+      check(!cs.includes('start') && !cs.includes('atPlayhead') && !cs.includes('blend') && !csA.some((k) => /^pp[A-Z]/.test(k)), () => id + ' hidden: ' + cs.join(',') + ' / ' + csA.join(','));
+      check(/PNG/.test(m.desc[0]) && /PNG/.test(m.desc[1]) && !/new text (layer|clip)/.test(m.desc[0]), () => id + ' desc: ' + m.desc.join(' / '));
+    });
     const words = want.filter((id) => /\b(layers?|comps?|compositions?|expressions?)\b/i.test(pp.meta[id].desc[0]) || /طبق|تركيب|تعبير/.test(pp.meta[id].desc[1]));
     check(!words.length, () => 'After Effects words in: ' + words.map((id) => id + ': ' + pp.meta[id].desc.join(' / ')).join('\n'));
     check(!pp.controlsOf('camShake').some((c) => c.id === 'blur') && ae.controlsOf('camShake').some((c) => c.id === 'blur'), 'motion blur of the shakes in Premiere Pro');

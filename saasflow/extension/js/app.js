@@ -735,7 +735,10 @@
   }
 
   // ------------------------------------------------------------------ preview
+  // the text tools in Premiere Pro preview what they will draw: your text at its size and place in the sequence's frame
+  function ppTextTool() { return !!(SF.host.app === 'PPRO' && SF.ppText && SF.ppText.on(S.tool)); }
   function previewEnv() {
+    if (ppTextTool()) { return SF.ppText.envOf(S.tool, S.p, comp(), S.lang, t); }
     var m = meta(), sel = S.host.sel || [], textSel = null, i;
     for (i = 0; i < sel.length; i++) { if (sel[i].t === 'text' && sel[i].text) { textSel = sel[i]; break; } }
     var kind = m.preview || 'ui', tgt;
@@ -788,7 +791,7 @@
     if (S.linked && (!c || !(c.extra && c.extra.applyOnly)) && !(c && c.extra && !c.extra.live)) { queueUpdate(id, v); }
     if (!o.noSave) { saveParams(); }
     if (o.rerender) { renderControls(); }
-    if (id === 'style' || id === 'pin1' || id === 'pin2' || id === 'pin3') { refreshEnv(); }
+    if (id === 'style' || id === 'pin1' || id === 'pin2' || id === 'pin3' || (/^pp[A-Z]/.test(id) && ppTextTool())) { refreshEnv(); }
   }
   // ------------------------------------------------------------------ keyframes on a setting
   // a diamond beside every slider, angle, colour and switch of the tool: a key at the playhead (again: off),
@@ -925,7 +928,9 @@
     return el('div', { class: 'row' }, [el('div', { class: 'lbl' }, [el('span', { text: label(c) })]), box]);
   }
   function textInput(c) {
-    var inp = el('input', { class: 'text-in', type: 'text', value: S.p[c.id] || '', dir: 'auto', spellcheck: 'false' });
+    var multi = !!(c.m && c.m.multi);
+    var inp = multi ? el('textarea', { class: 'text-in multi', rows: '2', dir: 'auto', spellcheck: 'false' }) : el('input', { class: 'text-in', type: 'text', value: S.p[c.id] || '', dir: 'auto', spellcheck: 'false' });
+    if (multi) { inp.value = S.p[c.id] || ''; }
     inp.addEventListener('input', function () { setParam(c.id, inp.value, { noSave: true }); });
     inp.addEventListener('change', function () { saveParams(); });
     return el('div', {}, [el('div', { class: 'lbl' }, [el('span', { text: label(c) })]), inp]);
@@ -951,7 +956,7 @@
     return el('div', { class: 'row inline' }, [el('div', { class: 'lbl' }, [el('span', { text: label(c) })]), sel]);
   }
   function updatePointRow(id) { var s = document.querySelector('[data-pt="' + id + '"]'); if (s) { s.textContent = pointText(S.p[id]); } }
-  var GROUPS = [['sound', 'soundGroup'], ['settings', 'settings'], ['look', 'look'], ['anim', 'animation'], ['timing', 'timing'], ['motion', 'motionBlur'], ['points', 'points']];
+  var GROUPS = [['ppText', 'ppTextGroup'], ['sound', 'soundGroup'], ['settings', 'settings'], ['look', 'look'], ['anim', 'animation'], ['timing', 'timing'], ['motion', 'motionBlur'], ['points', 'points']];
   function renderControls() {
     S.deferRender = false;
     var box = $('#controls'), body = $('#toolBody'), scroll = body.scrollTop;
@@ -1268,7 +1273,7 @@
       if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && !paletteOpen()) { e.preventDefault(); openPalette(); return; }
       if (paletteOpen()) { if (e.key === 'Escape') { closePalette(); } return; }
       if (e.key === 'Escape' && S.view !== 'home') { setView(S.view === 'about' && S.tool ? 'tool' : 'home'); }
-      if (e.key === ' ' && S.view === 'tool' && tag !== 'INPUT' && tag !== 'BUTTON') { e.preventDefault(); stage.toggle(); renderPlay(); }
+      if (e.key === ' ' && S.view === 'tool' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && tag !== 'BUTTON') { e.preventDefault(); stage.toggle(); renderPlay(); }
     });
   }
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { init(); }

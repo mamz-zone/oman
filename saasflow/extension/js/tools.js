@@ -672,7 +672,12 @@
   var PPRO = ['elasticEnd', 'soundLibrary', 'soundDesigner', 'pulse', 'swing', 'spin', 'blink', 'jelly', 'shake', 'bounce', 'autoInOut', 'float',
     'uiSequence', 'camShake', 'handheld', 'earthquake', 'impactShake', 'smartZoom', 'kenBurns', 'overshoot', 'bounceKeys', 'springKeys', 'reverseKeys',
     'stopMotion', 'loop', 'smartEase', 'mathEase', 'squashStretch', 'retime', 'mirrorKeys', 'staggerKeys', 'alignKeys', 'randomKeys', 'reduceKeys', 'keyType',
+    'textAnim', 'textPro', 'textWave', 'cinematicTitle', 'typing', 'scrambleText', 'wordRotator', 'counter', 'timer', 'textMaskSlide', 'textSoftWipe',
+    'textHighlight', 'textUnderline', 'textBox', 'wordColor', 'kashida', 'harakat', 'arabicDigits', 'exploder',
     'selfCheck'];
+  // the text tools there: the panel draws them into pictures (js/tools/pptext.js)
+  var PP_TEXT = ['In Premiere Pro the panel draws it with your text, size, place, color and font as a clip of pictures (PNG, clear background) and puts it at the playhead on a free video track above your clips. To change it, change the settings and add it again.',
+    'في بريمير برو ترسم اللوحة الحركة بنصك وحجمه ومكانه ولونه وخطه كمقطع من الصور (PNG بخلفية شفافة) وتضعه عند مؤشر الوقت على مسار فيديو فارغ فوق مقاطعك. لتغييره عدّل الإعدادات وأضفه مرة ثانية.'];
   // settings Premiere Pro has nothing for (motion blur of the shakes, the earthquake's dust)
   // and the key tools' settings for selected keys (Premiere Pro does not tell a script which keys are selected: they all are)
   var PP_HIDE = { camShake: ['blur'], handheld: ['blur'], earthquake: ['blur', 'dust'], impactShake: ['blur'], retime: ['ripple'], mirrorKeys: ['push'],
@@ -739,6 +744,17 @@
     PPRO.forEach(function (id) {
       var m = META[id];
       if (!m || id === 'soundLibrary' || id === 'soundDesigner' || id === 'selfCheck') { return; }
+      if (SF.ppText && SF.ppText.on(id)) {
+        var d0 = ppWords(m.desc);
+        m.action = true; m.ppUndo = false; m.need = 'comp'; m.prepare = SF.ppText.prepare;
+        m.runLabel = ['Add to Sequence', 'أضف إلى التسلسل'];
+        m.desc = [String(d0[0]).replace(/\s*With nothing selected it makes a new text clip\./, '') + ' ' + PP_TEXT[0],
+          String(d0[1]).replace(/\s*بدون تحديد ينشئ مقطع نص جديدة\./, '').replace(/\s*بدون تحديد ينشئ طبقة نص جديدة\./, '') + ' ' + PP_TEXT[1]];
+        // the playhead is where the clip goes; Premiere Pro blends the pictures itself
+        m.extras = (m.extras || []).filter(function (x) { return x.id !== 'atPlayhead' && x.id !== 'blend'; }).concat(SF.ppText.extras(id));
+        PP_HIDE[id] = (PP_HIDE[id] || []).concat(['start']);
+        return;
+      }
       m.action = m.action || true;
       m.ppUndo = true;
       if (PP_DESC[id]) { m.desc = PP_DESC[id]; }

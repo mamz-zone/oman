@@ -18,6 +18,16 @@
 
 <div dir="rtl">
 
+## الجديد في 2.5.0
+
+- بريمير برو: أدوات النصوص الـ19 صارت في لوحة بريمير: تحريك النص، محرّك النص الاحترافي، موجة النص، عنوان سينمائي، الكتابة الآلية، نص مشفّر، تبديل الكلمات، العدّاد، المؤقّت، كشف بالانزلاق من خلف حافة، كشف بمسح ناعم، تظليل النص، خط تحت النص، إطار النص، إبراز الكلمات، الكشيدة، الحركات (التشكيل)، الأرقام العربية، وتفجير النص.
+  - تكتب نصك في اللوحة (سطر أو سطرين)، وتختار الحجم واللون والسماكة والخط ومكان النص وطول المقطع. المعاينة تبيّن النص داخل إطار التسلسل، حتى لو كان التسلسل عموديًا.
+  - زر «أضف إلى التسلسل» يرسم الحركة إطارًا إطارًا كصور PNG بخلفية شفافة. الصور تنحفظ في مجلد «SaaSFlow Text» جنب المشروع (أو في المستندات)، وبريمير يضيفها كمقطع واحد عند مؤشر الوقت، على أول مسار فيديو فاضي فوق مقاطعك.
+  - نوع الحركة «دخول» تبدأ مع أول إطار في المقطع، و«خروج» تنتهي مع آخر إطار فيه.
+- بريمير برو: أدوات المفاتيح العشر: استوديو المنحنيات، منحنيات رياضية، المط والانضغاط، تمديد الوقت، ذهاب وعودة، تتابع المفاتيح، محاذاة المفاتيح، عشوائية المفاتيح، تقليل المفاتيح، ونوع المفاتيح. زر الإزالة يرجّع مفاتيحك مثل ما كانت.
+- فحص بريمير: صار يصوّر كل أداة بعد ما يعرض بريمير تسلسلها (في الفحص الماضي طلعت الصور صفر)، ويكتب في التقرير سبب أي صورة ما انحفظت. وصار يفحص أدوات النص على بطاقة الاختبار.
+- معاينة «الأرقام العربية»: الجملة الإنجليزية تبقى من اليسار لليمين حتى لو صارت أرقامها عربية.
+
 ## الجديد في 2.4.3
 
 - إصلاح: سكربت بريمير كان يرفض يتحمّل لأن فيه كلمة `float` (اسم أداة الطفو)، وهي كلمة محجوزة في جافاسكربت القديمة اللي يستخدمها بريمير.
@@ -304,7 +314,7 @@
 
 ## التثبيت
 
-**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.4.3.zip`](dist/SaaSFlow-2.4.3.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
+**ملف واحد للويندوز والماك:** [`dist/SaaSFlow-2.5.0.zip`](dist/SaaSFlow-2.5.0.zip). فيه نفس اللوحة، ومعها ملف تثبيت لكل نظام.
 
 **ويندوز**
 
@@ -459,6 +469,16 @@ SaaSFlow is an After Effects panel with **196 tools in 60 sections** under 15 gr
 - Arabic and English interface (the «ع / EN» button), dark and light themes.
 - Built for Arabic text: letters stay joined in the preview, and motion follows the text direction (right to left) automatically.
 - Every tool builds expressions and Effect Controls, so your project renders anywhere, even without SaaSFlow installed.
+
+### What's new in 2.5.0
+
+- Premiere Pro: the 19 text tools are in the Premiere Pro panel: Text Animation, Text Animator Pro, Text Wave, Cinematic Title, Typing, Scramble Text, Word Rotator, Counter, Timer, Mask Slide Reveal, Soft Wipe Reveal, Text Highlight, Text Underline, Text Box, Word Emphasis, Kashida, Harakat, Arabic Digits and Exploder.
+  - Type your text in the panel (one line or more) and set its size, color, weight, font, place and the clip's length. The preview shows the text inside the sequence's frame, vertical sequences included.
+  - «Add to Sequence» draws the animation frame by frame as PNG pictures with a clear background. They are saved in a «SaaSFlow Text» folder next to the project (or in Documents), and Premiere Pro adds them as one clip at the playhead, on the first free video track above your clips.
+  - An «In» animation starts on the clip's first frame and an «Out» animation ends on its last.
+- Premiere Pro: the ten keyframe tools: Curve Studio, Math Curves, Squash & Stretch, Time Stretch, Go And Back, Stagger Keys, Align Keys, Randomize Keys, Simplify Keys and Key Type. Remove puts your keys back as they were.
+- Premiere Pro check: it now takes each tool's pictures once Premiere Pro shows the tool's sequence (the last check saved none), and the report says why when a picture is not saved. It also checks the text tools on the test card.
+- The Arabic Digits preview: an English sentence stays left to right when its digits become Arabic.
 
 ### What's new in 2.4.3
 
@@ -746,7 +766,7 @@ From 35 tools to **195**. The categories are now groups with sections (60 of the
 
 ### Install
 
-**One file for Windows and macOS:** [`dist/SaaSFlow-2.4.3.zip`](dist/SaaSFlow-2.4.3.zip) holds the same panel and an installer for each system.
+**One file for Windows and macOS:** [`dist/SaaSFlow-2.5.0.zip`](dist/SaaSFlow-2.5.0.zip) holds the same panel and an installer for each system.
 
 **Windows:** extract the ZIP, close After Effects and run `Install-Windows.bat`. Then open **Window › Extensions › SaaSFlow**.
 

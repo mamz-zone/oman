@@ -71,7 +71,25 @@
   var FONT_AR = '"SF Plex Arabic", "SF Inter", Tahoma, sans-serif';
   var FONT_EN = '"SF Inter", "SF Plex Arabic", "Segoe UI", sans-serif';
   function isRTL(s) { return SF.arabic ? SF.arabic.isRTL(s) : false; }
-  function font(size, weight, text) { return (weight || 600) + ' ' + size + 'px ' + (isRTL(text) ? FONT_AR : FONT_EN); }
+  // the text tools in Premiere Pro draw the text you type, at your size, place, colour and font, on a clear frame:
+  // RO = { k: size against the preview's own, px: the text size itself (stage units, before k), dx, dy: from the middle (stage
+  // units), maxW, maxH, color, family, weight, frame: [x, y, w, h] the sequence's frame on the stage (drawn as a guide),
+  // clean: no stage decoration (plates, cards, progress bars), cut: a clip's timing (no lead in or tail: the move in
+  // starts on its first frame and the move out ends on its last), len: the clip's length in seconds (0: the move's own) };
+  // RO0 draws the previews as they are
+  var RO0 = { k: 1, px: 0, dx: 0, dy: 0, maxW: 0, maxH: 0, color: '', family: '', weight: 0, clean: false, cut: false, len: 0, frame: null, sig: '' }, RO = RO0;
+  function setRO(o) {
+    if (!o) { RO = RO0; return; }
+    RO = { k: num(o.k, 1) || 1, px: Math.max(num(o.px, 0), 0), dx: num(o.dx, 0), dy: num(o.dy, 0), maxW: num(o.maxW, 0), maxH: num(o.maxH, 0), color: String(o.color || ''),
+      family: String(o.family || '').replace(/["\\;{}]/g, '').trim(), weight: num(o.weight, 0), clean: !!o.clean, cut: !!o.cut, len: Math.max(num(o.len, 0), 0),
+      frame: o.frame && o.frame.length === 4 ? o.frame : null };
+    RO.sig = [RO.k, RO.px, RO.dx, RO.dy, RO.maxW, RO.maxH, RO.color, RO.family, RO.weight, RO.clean].join(',');
+  }
+  function ro() { return RO; }
+  // a preview's text size b (stage units), or the size asked for
+  function fsz(b) { return RO.px > 0 ? RO.px : b * RO.k; }
+  function ink(c) { return RO.color || c || '#ffffff'; }
+  function font(size, weight, text) { return (RO.weight || weight || 600) + ' ' + size + 'px ' + (RO.family ? '"' + RO.family + '", ' : '') + (isRTL(text) ? FONT_AR : FONT_EN); }
 
   function rr(g, x, y, w, h, r) {
     if (w < 0) { x += w; w = -w; }
@@ -295,10 +313,11 @@
     text = String(text || '').replace(/\u0003/g, '\n');
     var lines = text.split(/\r\n|\r|\n/).slice(0, 4);
     text = lines.join('\n');
-    var key = [SF.arabic.ver, text, o.split, o.size, o.maxW, o.maxH, o.weight, o.cx, o.cy].join('|');
+    var key = [SF.arabic.ver, text, o.split, o.size, o.maxW, o.maxH, o.weight, o.cx, o.cy, RO.sig].join('|');
     var hit = blockCache.get(key);
     if (hit) { return hit; }
-    var weight = o.weight || 700, base = o.size || 56;
+    var weight = o.weight || 700, base = fsz(o.size || 56);
+    if (RO.maxW) { o = Object.assign({}, o, { maxW: RO.maxW, maxH: RO.maxH || H * 0.9 }); }
     g.save();
     g.font = font(base, weight, text);
     g.direction = isRTL(text) ? 'rtl' : 'ltr';
@@ -315,7 +334,7 @@
     var m0 = g.measureText(lines[0] || ' '), m1 = g.measureText(lines[lines.length - 1] || ' ');
     g.restore();
     var asc = Math.max(num(m0.actualBoundingBoxAscent, 0), size * 0.6), desc = Math.max(num(m1.actualBoundingBoxDescent, 0), size * 0.02);
-    var cx = o.cx === undefined ? W / 2 : o.cx, cy = o.cy === undefined ? H / 2 : o.cy;
+    var cx = (o.cx === undefined ? W / 2 : o.cx) + RO.dx, cy = (o.cy === undefined ? H / 2 : o.cy) + RO.dy;
     var bx = cx - L.width / 2, by = cy - L.height / 2;
     var units = L.units.map(function (u) {
       var lcy = by + u.line * lh + lh / 2;
@@ -349,7 +368,7 @@
     if (tf.rot) { g.rotate(tf.rot * Math.PI / 180); }
     if (sx !== 1 || sy !== 1) { g.scale(sx, sy); }
     g.font = blk.font; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.direction = blk.rtl ? 'rtl' : 'ltr';
-    g.fillStyle = tf.color || '#ffffff';
+    g.fillStyle = tf.color || ink();
     g.fillText(u.s, -u.w / 2, u.base - u.cy);
     g.restore();
   }
@@ -499,7 +518,7 @@
         text: e.text || 'SaaSFlow', rtl: isRTL(e.text), target: e.target || 'card', lang: e.lang || 'en', n: e.n || 0,
         compW: cw, compH: e.compH || 1080, light: false,
         ptr: { inside: ptr.inside, x: ptr.x, y: ptr.y, at: pointerAt }, now: now(), dragging: st.drag,
-        layer: layer, blit: blit, backdrop: backdrop
+        layer: layer, blit: blit, backdrop: backdrop, clean: !!(e.ro && e.ro.clean)
       };
     }
     function drawHandles(env) {
@@ -551,7 +570,9 @@
         st.dur = Math.max(0.2, num(clk.dur, 1));
         st.t = clamp(num(clk.t, 0), 0, st.dur);
       } else {
-        st.dur = Math.max(0.5, P && P.dur ? num(P.dur(st.p, env0), 4) : 4);
+        setRO(st.env.ro || null);
+        try { st.dur = Math.max(0.5, P && P.dur ? num(P.dur(st.p, env0), 4) : 4); } catch (errD) { st.dur = 4; }
+        setRO(null);
         if (st.playing && !st.drag) {
           st.t += dt;
           if (st.t >= st.dur) { st.t = st.t % st.dur; }
@@ -569,11 +590,17 @@
       if (!(P && P.light)) { backdrop(g, false); } else { backdrop(g, true); }
       if (P && P.draw) {
         var mb = st.p && st.p.mb ? clamp(num(st.p.mbAmount, 100), 0, 400) / 100 : 0;
+        setRO(st.env.ro || null);
         if (mb > 0.01) { drawBlurred(P, tt, mb, !!P.light); }
         else {
           g.save();
           try { P.draw(g, env); } catch (err) { if (window.console) { console.error('[SaaSFlow preview]', st.id, err); } }
           g.restore();
+        }
+        var fr = st.env.ro && st.env.ro.frame;
+        setRO(null);
+        if (fr && fr.length === 4) {
+          g.save(); g.strokeStyle = 'rgba(196,181,253,.35)'; g.lineWidth = 1; g.setLineDash([5, 4]); g.strokeRect(fr[0], fr[1], fr[2], fr[3]); g.restore();
         }
         drawHandles(env);
       }
@@ -612,6 +639,60 @@
     return api;
   }
 
+  // a preview drawn frame by frame at cw x ch on a clear background (the text tools in Premiere Pro): the frame is the
+  // part of the stage the live preview shows inside its frame guide (the frame fitted in the stage's middle), so the
+  // stage covers the canvas; base = { text, lang, compW, compH, ro }
+  function renderer(cw, ch) {
+    var canvas = document.createElement('canvas');
+    canvas.width = cw; canvas.height = ch;
+    var g = canvas.getContext('2d'), sc = Math.max(cw / W, ch / H), ox = (cw - W * sc) / 2, oy = (ch - H * sc) / 2, pool = [], pi = 0;
+    function prep(x) {
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.globalAlpha = 1; x.filter = 'none'; x.globalCompositeOperation = 'source-over'; x.shadowColor = 'transparent';
+      x.clearRect(0, 0, cw, ch);
+      x.setTransform(sc, 0, 0, sc, ox, oy);
+      return x;
+    }
+    function layer() {
+      var c = pool[pi];
+      if (!c) { c = document.createElement('canvas'); c.width = cw; c.height = ch; pool[pi] = c; }
+      pi++;
+      return prep(c.getContext('2d'));
+    }
+    function blit(dst, x, o) {
+      o = o || {};
+      dst.save();
+      dst.setTransform(1, 0, 0, 1, 0, 0);
+      dst.globalAlpha = o.a === undefined ? 1 : clamp(o.a, 0, 1);
+      if (o.blur > 0.2) { dst.filter = 'blur(' + (o.blur * sc).toFixed(2) + 'px)'; }
+      if (o.op) { dst.globalCompositeOperation = o.op; }
+      dst.drawImage(x.canvas, 0, 0);
+      dst.restore();
+    }
+    function envOf(p, base, t, dur) {
+      var text = base.text || 'SaaSFlow';
+      return { t: t, dur: dur, p: p, W: W, H: H, k: 1 / sc, px: sc, g: g, text: text, rtl: isRTL(text), target: 'text', lang: base.lang || 'en', n: 1,
+        compW: base.compW || cw, compH: base.compH || ch, light: false, ptr: { inside: false, x: W / 2, y: H / 2, at: function () { return null; } }, now: t,
+        dragging: null, layer: layer, blit: blit, backdrop: function () {}, clean: true };
+    }
+    function run(fn) { setRO(Object.assign({}, base0 || {}, { clean: true })); try { return fn(); } finally { setRO(null); } }
+    var base0 = null;
+    return {
+      canvas: canvas, scale: sc, ox: ox, oy: oy,
+      dur: function (id, p, base) {
+        var P = (SF.previews || {})[id];
+        base0 = base.ro; pi = 0; prep(g);
+        return run(function () { return Math.max(0.2, P && P.dur ? num(P.dur(p, envOf(p, base, 0, 4)), 4) : 4); });
+      },
+      draw: function (id, p, base, t, dur) {
+        var P = (SF.previews || {})[id];
+        base0 = base.ro; pi = 0; prep(g);
+        if (P && P.draw) { run(function () { g.save(); try { P.draw(g, envOf(p, base, t, dur)); } finally { g.restore(); } }); }
+        return canvas;
+      }
+    };
+  }
+
   // fonts used on the canvas: load them up front, then re-measure
   function loadFonts() {
     if (!document.fonts || !document.fonts.load) { return; }
@@ -627,7 +708,8 @@
   SF.pv = {
     W: W, H: H, C: C, E: E, Ei: Ei, EASE_IDX: EASE_IDX, clamp: clamp, mix: mix, smooth: smooth, num: num, rnd: rnd, noise: noise, bezier: bezier,
     hex2rgb: hex2rgb, rgba: rgba, mixRGB: mixRGB, css: css, rr: rr, line: line, vgrad: vgrad, card: card, dash: dash, dashLayout: dashLayout,
-    pointer: pointer, font: font, isRTL: isRTL, textBlock: textBlock, drawUnit: drawUnit, wipeAxis: wipeAxis, FONT_AR: FONT_AR, FONT_EN: FONT_EN
+    pointer: pointer, font: font, isRTL: isRTL, textBlock: textBlock, drawUnit: drawUnit, wipeAxis: wipeAxis, FONT_AR: FONT_AR, FONT_EN: FONT_EN,
+    setRO: setRO, ro: ro, ink: ink, fs: fsz, renderer: renderer
   };
   SF.createStage = createStage;
 })();

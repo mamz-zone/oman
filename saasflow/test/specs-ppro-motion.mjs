@@ -38,6 +38,16 @@ export const PP_MOTION = ['pulse', 'swing', 'spin', 'blink', 'jelly', 'shake', '
 export const PP_KEYS = ['overshoot', 'bounceKeys', 'springKeys', 'reverseKeys', 'stopMotion', 'loop', 'mathEase', 'smartEase', 'keyType', 'squashStretch'];
 // the key tools that move keys (they work like an action: each apply on what is there)
 export const PP_MOVE = ['retime', 'mirrorKeys', 'staggerKeys', 'alignKeys', 'randomKeys', 'reduceKeys'];
+// the text tools: the panel draws them into numbered pictures, the host puts those on the sequence
+export const PP_TEXT = ['textAnim', 'textPro', 'textWave', 'cinematicTitle', 'typing', 'scrambleText', 'wordRotator', 'counter', 'timer', 'textMaskSlide',
+  'textSoftWipe', 'textHighlight', 'textUnderline', 'textBox', 'wordColor', 'kashida', 'harakat', 'arabicDigits', 'exploder'];
+// the pictures the panel would have written: n numbered PNGs in a folder the host made
+function pictures(P, id, n, o = {}) {
+  const d = P.call('query', id, JSON.stringify(Object.assign({ op: 'textDir', name: 'SaaSFlow ' + id }, o)));
+  if (!d.ok) { return { d }; }
+  for (let i = 0; i < n; i++) { P.files.set(d.dir + '/' + id + '_' + String(i).padStart(5, '0') + '.png', 'PNG'); }
+  return { d, first: d.dir + '/' + id + '_00000.png' };
+}
 
 export function registerPproMotion({ test, check, root }) {
   const NAMES = ['Opacity', 'Position', 'Scale', 'Scale Width', 'Uniform Scale', 'Rotation'];
@@ -275,6 +285,53 @@ export function registerPproMotion({ test, check, root }) {
     check(f.ok && /\[000 pulse\] Pulse \| pictures 0 \(another sequence is open in Premiere Pro: /.test(f.guard), () => JSON.stringify(f));
     r = P.call('apply', 'pulse', '{}');
     check(r.ok && mine.param('Scale').isTimeVarying(), () => 'the tools after the check: ' + JSON.stringify(r));
+  });
+
+  test('ppro: the text tools put the panel\'s pictures on the sequence, a picture a frame, above the clips', () => {
+    const P = createPP({ fps: 30, playhead: 1 });
+    P.video[0].add(new Clip({ name: 'footage', start: 0, dur: 6 }));
+    const { d, first } = pictures(P, 'textAnim', 60);
+    check(d.ok && /^\/mock\/Documents\/SaaSFlow Text\/SaaSFlow textAnim \d{8}-\d{6}$/.test(d.dir), () => 'folder ' + JSON.stringify(d));
+    let r = P.call('apply', 'textAnim', JSON.stringify({ first, count: 60, fps: 30, name: 'SaaSFlow Text Animation', ppText: 'Hi' }));
+    check(r.ok && r.msgKey === 'pp.textAdded' && r.track === 2 && r.frames === 60, () => JSON.stringify(r));
+    const c = P.video[1].clips[0], bin = P.root.children.find((b) => b.name === 'SaaSFlow Text');
+    check(c && Math.abs(c.start.seconds - 1) < 1e-6 && Math.abs(c.end.seconds - 3) < 1e-6, () => 'on V2 from the playhead for 2s: ' + (c ? c.start.seconds + '..' + c.end.seconds : 'none'));
+    const it = bin && bin.children[0];
+    check(it && it.numbered && it.rate === 30 && it.name === 'SaaSFlow Text Animation' && P.imports[0] === first, () => 'imported as numbered stills at 30 fps: ' + JSON.stringify(it));
+    // V2 is taken there now, and the mock sequence has two video tracks
+    r = P.call('apply', 'textAnim', JSON.stringify({ first, count: 60, fps: 30, name: 'again' }));
+    check(!r.ok && r.code === 'noFreeVideo', () => 'no track above: ' + JSON.stringify(r));
+    // past the clips: the lowest track (V1 is free from 6s on, and nothing is above it there)
+    P.seq.setPlayhead(7);
+    r = P.call('apply', 'counter', JSON.stringify({ first, count: 30, fps: 29.97, name: 'n' }));
+    check(r.ok && r.track === 1 && Math.abs(P.video[0].clips[1].start.seconds - 7) < 1e-6, () => 'V1 after the footage: ' + JSON.stringify(r));
+    r = P.call('apply', 'typing', JSON.stringify({ first: d.dir + '/gone_00000.png', count: 10, fps: 30 }));
+    check(!r.ok && r.code === 'textMissing', () => JSON.stringify(r));
+    // the pictures written by Premiere Pro when the panel cannot: only PNG names, in a folder that is there
+    r = P.call('query', 'typing', JSON.stringify({ op: 'writePng', dir: d.dir, name: 'typing_00000.png', b64: 'iVBORw0KGgo=' }));
+    check(r.ok && P.files.has(d.dir + '/typing_00000.png'), () => JSON.stringify(r));
+    for (const bad of [{ dir: d.dir, name: '../x.png' }, { dir: d.dir, name: 'x.jsx' }, { dir: '/mock/nowhere', name: 'x.png' }]) {
+      r = P.call('query', 'typing', JSON.stringify(Object.assign({ op: 'writePng', b64: 'AA==' }, bad)));
+      check(!r.ok && r.code === 'textWriteFailed', () => JSON.stringify(bad) + ' ' + JSON.stringify(r));
+    }
+    const P2 = createPP({ noSequence: true });
+    r = P2.call('apply', 'timer', JSON.stringify({ first, count: 1, fps: 30 }));
+    check(!r.ok && r.code === 'noComp', () => JSON.stringify(r));
+  });
+
+  test('ppro: the check puts a text tool\'s pictures over the test card', () => {
+    const P = createPP({ fps: 30, durations: { 'check-card.png': 5 } });
+    let r = P.call('check', JSON.stringify({ op: 'start', scope: 'all', count: 2, ext: path.join(root, 'extension') }));
+    if (!check(r.ok, () => JSON.stringify(r))) { return; }
+    const run = r.run, under = run.dir.replace(/\/[^/]*$/, '') + '/text frames';
+    const { d, first } = pictures(P, 'textAnim', 45, { under, name: 'Check textAnim' });
+    check(d.ok && d.dir.indexOf(under + '/Check textAnim ') === 0, () => 'beside the check folders: ' + JSON.stringify(d));
+    let x = P.call('check', JSON.stringify({ op: 'case', run, id: 'textAnim', n: 0, need: 'text', sec: 'x', name: 'Text', p: { first, count: 45, fps: 30, name: 'Check textAnim', ms: 1200 } }));
+    check(x.status === 'ok' && / OK \| text clip V2 0\.\.1\.5s, 45 pictures at 30 fps drawn in 1\.2s$/.test(x.lines[0]), () => JSON.stringify(x));
+    x = P.call('check', JSON.stringify({ op: 'case', run, id: 'counter', n: 1, need: 'textOrNone', sec: 'x', name: 'Counter', p: { renderErr: 'boom' } }));
+    const own = x.lines[x.lines.length - 1];
+    check(x.status === 'fail' && /FAIL textMissing .*no text clip, the panel drew no pictures \(boom\)$/.test(own), () => JSON.stringify(x));
+    check(/^\[000 textAnim\] .* \| pictures 3 at 0\.3s, 1s, 1\.8s, 3 on disk$/.test(x.lines[0]), () => 'the pictures of the text case: ' + x.lines[0]);
   });
 
   test('ppro: the Premiere Pro check runs each tool in its own sequence and writes its report', () => {

@@ -155,7 +155,14 @@
       CK.cur = it; paint();
       var body = { op: 'case', run: CK.run, id: it.id, n: i, need: it.need, sec: it.sec, name: it.name };
       if (it.id !== 'plain') { try { body.p = api.payloadOf(it.id); } catch (eP) { body.p = null; } }
-      return call(body).then(function (r) {
+      // a text tool in Premiere Pro: the panel draws its pictures first (beside the check's folders, not in them)
+      var pre = Promise.resolve();
+      if (SF.host.app === 'PPRO' && SF.ppText && SF.ppText.on(it.id) && body.p) {
+        pre = SF.ppText.render(api, it.id, body.p, { size: { w: 1920, h: 1080, fps: 30 }, under: String(CK.dir).replace(/[\\/]+[^\\/]*$/, '') + '/text frames',
+          name: 'Check ' + it.id, quiet: true }).then(function (x) { Object.keys(x).forEach(function (k) { body.p[k] = x[k]; }); },
+          function (e) { body.p.renderErr = String((e && (e.msg || e.code || e.message)) || e); });
+      }
+      return pre.then(function () { return call(body); }).then(function (r) {
         // a case the check could not finish: its line goes into report.txt at the end
         if (r.ok === false) { r = { status: 'error', lines: ['[' + ('00' + i).slice(-3) + ' ' + it.id + '] ' + it.name + ' | CHECK ERROR ' + (r.code || '') + ' ' + (r.msg || '')], strip: '' }; CK.pend = CK.pend.concat(r.lines); }
         if (r.base && CK.run) { CK.run.base = r.base; }

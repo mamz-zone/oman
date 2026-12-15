@@ -42,9 +42,9 @@
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
   function tint(hex, a) {
-    var c = hexRgb(hex);
+    var c = hexRgb(hex), w = hexRgb(V.ink());
     a = clamp(a, 0, 1);
-    return 'rgb(' + Math.round(mix(255, c[0], a)) + ',' + Math.round(mix(255, c[1], a)) + ',' + Math.round(mix(255, c[2], a)) + ')';
+    return 'rgb(' + Math.round(mix(w[0], c[0], a)) + ',' + Math.round(mix(w[1], c[1], a)) + ',' + Math.round(mix(w[2], c[2], a)) + ')';
   }
   // one unit with skew and a 3D flip squeeze: {dx, dy, s, sx, sy, rot, skew, a, blur, color}
   function drawU(g, u, b, tf) {
@@ -60,30 +60,37 @@
     if (tf.skew) { g.transform(1, 0, -Math.tan(clamp(tf.skew, -80, 80) * Math.PI / 180), 1, 0, 0); }
     g.scale(sx, sy);
     g.font = b.font; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.direction = b.rtl ? 'rtl' : 'ltr';
-    g.fillStyle = tf.color || '#ffffff';
+    g.fillStyle = tf.color || V.ink();
     g.fillText(u.s, -u.w / 2, u.base - u.cy);
     g.restore();
   }
   // a whole string centred at (cx, cy), fitted to maxW
   function drawStr(g, s, o) {
     o = o || {};
-    var size = o.size || 60, maxW = o.maxW || 560;
+    var R = V.ro(), size = V.fs(o.size || 60), maxW = R.maxW || o.maxW || 560, lines = String(s).split(/\r\n|\r|\n/), w = 0, k;
     g.save();
     g.font = V.font(size, o.weight || 700, s);
-    var w = g.measureText(s).width;
-    if (w > maxW) { size = size * maxW / w; g.font = V.font(size, o.weight || 700, s); }
-    g.fillStyle = o.color || '#ffffff';
+    for (k = 0; k < lines.length; k++) { w = Math.max(w, g.measureText(lines[k]).width); }
+    if (w > maxW) { size = size * maxW / w; }
+    // lines one under the other, all inside the frame
+    if (R.maxH && lines.length > 1 && lines.length * size * 1.25 > R.maxH) { size = R.maxH / (lines.length * 1.25); }
+    g.font = V.font(size, o.weight || 700, s);
+    g.fillStyle = o.color || V.ink();
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    g.direction = V.isRTL(s) ? 'rtl' : 'ltr';
     if (o.blur > 0.25) { g.filter = 'blur(' + o.blur.toFixed(2) + 'px)'; }
     if (o.a !== undefined) { g.globalAlpha *= clamp(o.a, 0, 1); }
-    g.fillText(s, o.x === undefined ? W / 2 : o.x, (o.y === undefined ? H / 2 : o.y) + size * 0.36);
+    var x = (o.x === undefined ? W / 2 : o.x) + R.dx, y = (o.y === undefined ? H / 2 : o.y) + R.dy;
+    for (k = 0; k < lines.length; k++) {
+      g.direction = V.isRTL(lines[k]) ? 'rtl' : 'ltr';
+      g.fillText(lines[k], x, y + (k - (lines.length - 1) / 2) * size * 1.25 + size * 0.36);
+    }
     g.restore();
     return size;
   }
   function hasArabic(s) { return /[؀-ۿ]/.test(s || ''); }
   // a plain glass plate behind a big readout
   function plate(g, x, y, w, h) {
+    if (V.ro().clean) { return; }
     g.save();
     V.rr(g, x, y, w, h, 18);
     g.fillStyle = 'rgba(20,15,31,.72)'; g.fill();
@@ -116,7 +123,7 @@
   // ------------------------------------------------------------------ Text Wave
   function waveVal(p, i, N, t, phase, positive) {
     var I = p.direction === 'backward' ? N - 1 - i : i;
-    var tt = t - 0.2, rp = Math.max(num(p.ramp, 0.4), 0), env = tt < 0 ? 0 : (rp > 0 ? clamp(tt / rp, 0, 1) : 1);
+    var tt = t - K.cutT(0.2), rp = Math.max(num(p.ramp, 0.4), 0), env = tt < 0 ? 0 : (rp > 0 ? clamp(tt / rp, 0, 1) : 1);
     env = env * env * (3 - 2 * env);
     var w = Math.sin(TAU * num(p.frequency, 1) * tt - I * num(p.spread, 30) * Math.PI / 180 + phase);
     if (p.shape === 'bounce') { w = Math.abs(w); } else if (p.shape === 'snappy') { w = (w < 0 ? -1 : 1) * Math.pow(Math.abs(w), 0.3); }
@@ -138,10 +145,10 @@
 
   // ------------------------------------------------------------------ Cinematic Title
   P.cinematicTitle = {
-    dur: function (p, env) { var N = TB(env.g, env, p.split).units.length, T = unitTimes(p, N, { dur: 1, stagger: 0.05 }); return Math.max(T.dur, 4.2); },
+    dur: function (p, env) { var N = TB(env.g, env, p.split).units.length, T = unitTimes(p, N, { dur: 1, stagger: 0.05 }); return V.ro().cut ? T.dur : Math.max(T.dur, 4.2); },
     draw: function (g, env) {
       var p = env.p, b = TB(g, env, p.split), N = b.units.length, T = unitTimes(p, N, { dur: 1, stagger: 0.05 }), kt = K.ktOf(b, env);
-      var dur = Math.max(T.dur, 4.2), u01 = clamp((env.t - T.t0) / Math.max(dur - T.t0, 0.001), 0, 1);
+      var dur = V.ro().cut ? T.dur : Math.max(T.dur, 4.2), u01 = clamp((env.t - T.t0) / Math.max(dur - T.t0, 0.001), 0, 1);
       var trk = num(p.trackFrom, 0) + (num(p.trackTo, 40) - num(p.trackFrom, 0)) * u01;
       var zoom = (num(p.zoomFrom, 100) + (num(p.zoomTo, 106) - num(p.zoomFrom, 100)) * u01) / 100;
       g.save();
@@ -172,7 +179,8 @@
         drawU(g, u, b, { dx: vx * m, dy: vy * m, rot: num(p.rotation, 0) * m, a: p.fade ? 1 - q.a : 1, blur: Math.max(num(p.blur, 0), 0) * kt * 0.5 * q.a });
       });
       g.restore();
-      // the edge the units come from
+      // the edge the units come from (not on a clear frame)
+      if (env.clean) { return; }
       g.save();
       g.strokeStyle = 'rgba(196,181,253,.22)'; g.setLineDash([4, 4]); g.lineWidth = 1;
       if (dir === 'up' || dir === 'down') { g.beginPath(); g.moveTo(R.x - 30, dir === 'up' ? R.y + R.h + pad : R.y - pad); g.lineTo(R.x + R.w + 30, dir === 'up' ? R.y + R.h + pad : R.y - pad); g.stroke(); }
@@ -181,8 +189,14 @@
   };
 
   // ------------------------------------------------------------------ Soft Wipe Reveal
-  function softAmts(p, N, t, T0, D, dur) {
-    var F = Math.max(num(p.feather, 6), 0.01), M = Math.max(N - 1, 0), t1 = dur - 0.45 - D, out = [];
+  function softTimes(p) {
+    var D = Math.max(num(p.duration, 1.2), 0.05), m = p.mode || 'in';
+    var T = K.timeline(m, D, { hold: m === 'out' ? 0.55 : (m === 'inout' ? 1.3 : 1.4) });
+    T.D = D; T.t1 = T.out - D;
+    return T;
+  }
+  function softAmts(p, N, t, T0, D, t1) {
+    var F = Math.max(num(p.feather, 6), 0.01), M = Math.max(N - 1, 0), out = [];
     function front(u) { return -1 + (M + 1 + F) * u; }
     var fi = front(E(clamp((t - T0) / D, 0, 1), p.easing)), fo = front(Ei(clamp((t - t1) / D, 0, 1), p.easing));
     for (var i = 0; i < N; i++) {
@@ -193,12 +207,10 @@
     return out;
   }
   P.textSoftWipe = {
-    dur: function (p) { var D = Math.max(num(p.duration, 1.2), 0.05); return p.mode === 'in' || !p.mode ? 0.35 + D + 1.4 : 0.35 + D + 1.3 + D + 0.45; },
+    dur: function (p) { return softTimes(p).dur; },
     draw: function (g, env) {
-      var p = env.p, b = TB(g, env, p.split), N = b.units.length, kt = K.ktOf(b, env), D = Math.max(num(p.duration, 1.2), 0.05);
-      var dur = this.dur(p), T0 = p.mode === 'out' ? 0.9 : 0.35;
-      var A = softAmts(p, N, env.t, T0, D, p.mode === 'out' ? T0 + D + 0.45 + 0.6 : dur);
-      if (p.mode === 'out') { A = softAmts(p, N, env.t + (dur - 0.45 - D) - T0, T0, D, dur); }
+      var p = env.p, b = TB(g, env, p.split), N = b.units.length, kt = K.ktOf(b, env), T = softTimes(p);
+      var A = softAmts(p, N, env.t, T.t0, T.D, T.t1);
       b.units.forEach(function (u, i) {
         var a = A[i], edge = p.edgeGlow ? clamp(4 * a * (1 - a), 0, 1) : 0;
         drawU(g, u, b, { dy: num(p.rise, 0) * kt * a, a: 1 - a, blur: Math.max(num(p.blur, 12), 0) * kt * 0.5 * a, color: edge > 0.02 ? tint(p.edgeColor || '#f0abfc', edge) : null });
@@ -237,17 +249,22 @@
     }
     return out;
   }
+  function scrTimes(p) {
+    var D = Math.max(num(p.duration, 1.5), 0.1), m = p.mode || 'in';
+    var T = K.timeline(m, D, { hold: m === 'inout' ? 1.2 : (m === 'out' ? 0.45 : 1.5), tail: m === 'inout' ? 0.5 : 1.05 });
+    T.D = D;
+    return T;
+  }
   P.scrambleText = {
-    dur: function (p) { var D = Math.max(num(p.duration, 1.5), 0.1); return p.mode === 'inout' ? 0.35 + D + 1.2 + D + 0.5 : 0.35 + D + 1.5; },
+    dur: function (p) { return scrTimes(p).dur; },
     draw: function (g, env) {
-      var p = env.p, D = Math.max(num(p.duration, 1.5), 0.1), dur = this.dur(p), b = TB(g, env, 'lines');
-      var T0 = 0.35, T1 = p.mode === 'out' ? 0.8 : dur - 0.5 - D;
+      var p = env.p, b = TB(g, env, 'lines'), T = scrTimes(p), T0 = T.t0, T1 = T.out - T.D;
       var lines = b.text.split('\n');
       lines.forEach(function (ln, li) {
         var s = scrambled(p, ln, env.t, T0, T1);
         var bl = b.lines[li];
         g.save();
-        g.font = b.font; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = V.isRTL(ln) ? 'rtl' : 'ltr';
+        g.font = b.font; g.fillStyle = V.ink(); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = V.isRTL(ln) ? 'rtl' : 'ltr';
         g.fillText(s, bl ? bl.x + bl.w / 2 : W / 2, (bl ? bl.cy : H / 2) + b.size * 0.36);
         g.restore();
       });
@@ -261,7 +278,7 @@
     return parts.map(function (w) { return w.trim(); }).filter(function (w) { return w !== ''; });
   }
   function rotState(p, words, t) {
-    var hd = Math.max(num(p.hold, 1.2), 0), tr = Math.max(num(p.transition, 0.6), 0.001), cy = hd + tr, el = Math.max(t - 0.35, 0);
+    var hd = Math.max(num(p.hold, 1.2), 0), tr = Math.max(num(p.transition, 0.6), 0.001), cy = hd + tr, el = Math.max(t - K.cutT(0.35), 0);
     var k = Math.floor(el / cy), u = el - k * cy, tp = u > hd ? clamp((u - hd) / tr, 0, 1) : 0, n = words.length;
     if (p.loop === false && k >= n - 1) { k = n - 1; tp = 0; }
     return { a: k % n, b: (k + 1) % n, tp: tp, tr: tr };
@@ -270,7 +287,7 @@
     dur: function (p, env) {
       var w = splitWords(p.words);
       if (w.length < 2) { w = env && env.text ? splitWords(env.text) : []; }
-      return 0.35 + Math.max(w.length, 2) * (Math.max(num(p.hold, 1.2), 0) + Math.max(num(p.transition, 0.6), 0.05)) + 0.05;
+      return K.cutT(0.35) + Math.max(w.length, 2) * (Math.max(num(p.hold, 1.2), 0) + Math.max(num(p.transition, 0.6), 0.05)) + K.cutT(0.05);
     },
     hint: function (p) { return splitWords(p.words).length < 2 ? ['Type two or more words separated by |', 'اكتب كلمتين أو أكثر وافصل بينها بـ |'] : null; },
     draw: function (g, env) {
@@ -289,27 +306,27 @@
       }
       if (sty === 'type' && p.cursor !== false && (S.tp > 0 || Math.floor(env.t * 2) % 2 === 0)) { shown += '|'; }
       var pre = p.prefix || '', suf = p.suffix || '', all = pre + words.reduce(function (a, w) { return a.length > w.length ? a : w; }, '') + suf;
-      var rtl = V.isRTL(all), size = 58;
+      var R = V.ro(), rtl = V.isRTL(all), size = V.fs(58), lim = R.maxW || 540, CX = W / 2 + R.dx, CY = H / 2 + R.dy;
       g.save();
       g.font = V.font(size, 700, all);
       var wAll = g.measureText(all).width;
-      if (wAll > 540) { size = size * 540 / wAll; }
+      if (wAll > lim) { size = size * lim / wAll; }
       var f = V.font(size, 700, all);
       g.font = f;
       g.direction = rtl ? 'rtl' : 'ltr';
       var wp = g.measureText(pre).width, ws = g.measureText(suf).width, ww = g.measureText(shown).width;
-      var total = wp + ww + ws, x0 = W / 2 - total / 2, y = H / 2 + size * 0.36;
+      var total = wp + ww + ws, x0 = CX - total / 2, y = CY + size * 0.36;
       // slot box
       var slotX = rtl ? x0 + ws : x0 + wp, slotW = Math.max(ww, size * 0.5);
-      V.rr(g, slotX - 8, H / 2 - size * 0.62, slotW + 16, size * 1.24, 10); g.fillStyle = 'rgba(124,58,237,.16)'; g.fill();
-      g.fillStyle = '#ddd6fe'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+      if (!env.clean) { V.rr(g, slotX - 8, CY - size * 0.62, slotW + 16, size * 1.24, 10); g.fillStyle = 'rgba(124,58,237,.16)'; g.fill(); }
+      g.fillStyle = env.clean ? V.ink() : '#ddd6fe'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
       if (pre) { g.fillText(pre, rtl ? x0 + ws + ww : x0, y); }
       if (suf) { g.fillText(suf, rtl ? x0 : x0 + wp + ww, y); }
-      g.beginPath(); g.rect(slotX - 8, H / 2 - size * 0.62, slotW + 16, size * 1.24); g.clip();
+      g.beginPath(); g.rect(slotX - 8, CY - size * 0.62, slotW + 16, size * 1.24); g.clip();
       var dist = size * 0.9 * num(p.distance, 100) / 100, am = Math.abs(m);
       g.globalAlpha = 1 - am;
       if (am > 0.02 && num(p.blur, 6) > 0) { g.filter = 'blur(' + (num(p.blur, 6) * 0.4 * am).toFixed(2) + 'px)'; }
-      g.fillStyle = '#ffffff';
+      g.fillStyle = V.ink();
       g.fillText(shown, slotX, y - (sty === 'slide' ? dist * m : 0));
       g.restore();
     }
@@ -325,7 +342,7 @@
   }
   function decoTimes(p) { return K.timeline(p.mode || 'in', Math.max(num(p.duration, 0.6), 0.05)); }
   function decoDir(p, b) { var d = p.direction || 'auto'; return d === 'auto' ? (b.rtl ? 'rtl' : 'ltr') : d; }
-  function drawText(g, b) { K.drawLines(g, b, '#ffffff'); }
+  function drawText(g, b) { K.drawLines(g, b); }
 
   P.textHighlight = {
     dur: function (p) { return decoTimes(p).dur; },
@@ -416,13 +433,21 @@
   };
 
   // ------------------------------------------------------------------ Word Emphasis
+  // the emphasis' times: words from..to, one after another
+  function wcTimes(p) {
+    var f = Math.max(Math.round(num(p.from, 1)), 1), to = Math.max(Math.round(num(p.to, 0)), f);
+    var span = Math.max(num(p.duration, 0.45), 0.001) + (to - f) * Math.max(num(p.stagger, 0.06), 0), R = V.ro();
+    var dur = p.mode === 'pulse' ? 4 : (p.mode === 'inout' ? 3.6 : 2.6);
+    if (R.cut) { dur = R.len > 0 ? R.len : (p.mode === 'pulse' ? 4 : (p.mode === 'inout' ? 2 * span + 1.3 : span + 1.3)); }
+    return { t0: K.cutT(0.5), dur: dur, t1: dur - K.cutT(0.4) - span };
+  }
   P.wordColor = {
-    dur: function (p) { return p.mode === 'pulse' ? 4 : (p.mode === 'inout' ? 3.6 : 2.6); },
+    dur: function (p) { return wcTimes(p).dur; },
     draw: function (g, env) {
       var p = env.p, b = TB(g, env, p.split === 'letters' ? 'letters' : 'words'), N = b.units.length, kt = K.ktOf(b, env);
       var f = Math.max(Math.round(num(p.from, 1)), 1), to = Math.round(num(p.to, 0));
       if (to < f) { to = f; }
-      var D = Math.max(num(p.duration, 0.45), 0.001), G = Math.max(num(p.stagger, 0.06), 0), t0 = 0.5, dur = this.dur(p), t1 = dur - 0.4 - D - (to - f) * G;
+      var D = Math.max(num(p.duration, 0.45), 0.001), G = Math.max(num(p.stagger, 0.06), 0), T = wcTimes(p), t0 = T.t0, t1 = T.t1;
       function amt(j) {
         var a = E(clamp((env.t - t0 - j * G) / D, 0, 1), p.easing);
         if (p.mode === 'inout' && env.t >= t1) { a = 1 - Ei(clamp((env.t - t1 - j * G) / D, 0, 1), p.easing); }
@@ -469,9 +494,9 @@
     return out;
   }
   P.kashida = {
-    dur: function (p) { var D = Math.max(num(p.duration, 1.2), 0.1); return p.motion === 'breathe' ? D * 2 + 0.4 : (p.motion === 'static' ? 2 : 0.4 + D + 1.3); },
+    dur: function (p) { var D = Math.max(num(p.duration, 1.2), 0.1); return p.motion === 'breathe' ? D * 2 + K.cutT(0.4) : (p.motion === 'static' ? 2 : K.cutT(0.4) + D + K.holdT(1.3, D)); },
     draw: function (g, env) {
-      var p = env.p, D = Math.max(num(p.duration, 1.2), 0.1), t0 = 0.4, P01 = 1, src = hasArabic(env.text) ? env.text : AR_SAMPLE;
+      var p = env.p, D = Math.max(num(p.duration, 1.2), 0.1), t0 = K.cutT(0.4), P01 = 1, src = (env.clean || hasArabic(env.text)) ? env.text : AR_SAMPLE;
       if (p.motion === 'grow') { P01 = E(clamp((env.t - t0) / D, 0, 1), p.easing); }
       else if (p.motion === 'shrink') { P01 = 1 - E(clamp((env.t - t0) / D, 0, 1), p.easing); }
       else if (p.motion === 'breathe') { P01 = 0.5 - 0.5 * Math.cos(TAU * Math.max(env.t - t0, 0) / D); }
@@ -500,12 +525,19 @@
     }
     return out;
   }
+  function hkTimes(p) {
+    var D = Math.max(num(p.duration, 1.5), 0.1), m = p.mode || 'in', T;
+    if (p.style && p.style !== 'reveal') { T = { t0: K.cutT(0.4), out: Infinity, dur: K.cutT(3) || (V.ro().len > 0 ? V.ro().len : 3) }; }
+    else { T = K.timeline(m, D, { lead: m === 'out' ? 0 : 0.4, hold: m === 'inout' ? 1 : (m === 'out' ? 0.8 : 1.4), tail: m === 'out' ? 1 : 0.4 }); }
+    if (m === 'out' && T.out !== Infinity) { T.t0 = T.out - D; }
+    T.D = D;
+    return T;
+  }
   P.harakat = {
-    dur: function (p) { var D = Math.max(num(p.duration, 1.5), 0.1); return p.style === 'reveal' || !p.style ? (p.mode === 'inout' ? 0.4 + D + 1 + D + 0.4 : 0.4 + D + 1.4) : 3; },
+    dur: function (p) { return hkTimes(p).dur; },
     draw: function (g, env) {
-      var p = env.p, D = Math.max(num(p.duration, 1.5), 0.1), dur = this.dur(p), T0 = p.mode === 'out' ? 0.8 : 0.4, T1 = dur - 0.4 - D;
-      if (p.mode === 'out') { T1 = 0.8; }
-      var src = /[ً-ْ]/.test(env.text || '') ? env.text : AR_VOWELED;
+      var p = env.p, T = hkTimes(p), D = T.D, T0 = T.t0, T1 = T.out - D;
+      var src = (env.clean || /[ً-ْ]/.test(env.text || '')) ? env.text : AR_VOWELED;
       drawStr(g, vowelled(p, src, env.t, T0, T1, D), { size: 60, maxW: 580 });
     }
   };
@@ -533,8 +565,10 @@
   P.arabicDigits = {
     dur: function () { return 2.4; },
     draw: function (g, env) {
-      var p = env.p, src = /[0-9٠-٩۰-۹]/.test(env.text || '') ? env.text : (env.lang === 'ar' ? 'خصم 25% على 1,250.50 ريال؟' : 'Save 25% on 1,250.50 today?');
+      var p = env.p, src = (env.clean || /[0-9٠-٩۰-۹]/.test(env.text || '')) ? env.text : (env.lang === 'ar' ? 'خصم 25% على 1,250.50 ريال؟' : 'Save 25% on 1,250.50 today?');
       var done = digitsOf(p, src), u = clamp((env.t - 0.5) / 0.5, 0, 1);
+      // on a clear frame (Premiere Pro): the text with its digits changed
+      if (env.clean) { drawStr(g, done, { size: 56, maxW: 580 }); return; }
       plate(g, W / 2 - 280, H / 2 - 110, 560, 220);
       drawStr(g, src, { size: 26, maxW: 500, y: H / 2 - 52, color: 'rgba(221,214,254,.55)', weight: 600 });
       g.save(); g.strokeStyle = 'rgba(196,181,253,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2, H / 2 - 30); g.lineTo(W / 2, H / 2 - 12); g.moveTo(W / 2 - 6, H / 2 - 18); g.lineTo(W / 2, H / 2 - 11); g.lineTo(W / 2 + 6, H / 2 - 18); g.stroke(); g.restore();
@@ -572,12 +606,13 @@
   P.timer = {
     dur: function () { return 6; },
     draw: function (g, env) {
-      var p = env.p, el = env.t - 0.3, str = timerText(p, el);
+      var p = env.p, el = env.t - K.cutT(0.3), str = timerText(p, el);
       var cw = 440, ch = 170;
       plate(g, W / 2 - cw / 2, H / 2 - ch / 2, cw, ch);
       g.save();
-      var size = drawStr(g, str, { size: 72, maxW: cw - 60, y: H / 2 - 6, color: '#ffffff' });
+      var size = drawStr(g, str, { size: 72, maxW: cw - 60, y: env.clean ? H / 2 : H / 2 - 6, color: env.clean ? '' : '#ffffff' });
       g.restore();
+      if (env.clean) { return size; }
       // a ring that runs with the seconds
       var sec = ((el * Math.max(num(p.speed, 1), 0)) % 1 + 1) % 1;
       g.save();

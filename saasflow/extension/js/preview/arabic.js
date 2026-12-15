@@ -152,6 +152,8 @@
   SF.arabic = {
     clusters: clusters, layout: layout, jtype: jtype, clear: clear,
     get ver() { return ver; },
-    isRTL: function (s) { return RTL_RE.test(String(s || '')); }
+    // right to left when there are Arabic letters: Arabic digits and signs alone keep the line's own way (an English
+    // sentence with Arabic digits still reads left to right)
+    isRTL: function (s) { return RTL_RE.test(String(s || '').replace(/[٠-٩۰-۹٪٫٬،؛؟]/g, '')); }
   };
 })();

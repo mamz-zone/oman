@@ -104,11 +104,20 @@ export function createPP(o = {}) {
   const rootItem = bin('Project', 3);
   const project = {
     rootItem, path: o.projectPath || '', activeSequence: null,
-    importFiles(paths, suppressUI, target) {
+    importFiles(paths, suppressUI, target, numbered) {
       for (const p of paths) {
         const nm = String(p).split(/[\\/]/).pop(), dur = (o.durations || {})[nm] || 1;
         imports.push(p);
-        push((target || rootItem).children, { name: nm, type: 1, nodeId: 'n' + ++NODE, getMediaPath: () => p, getInPoint: () => T(0), getOutPoint: () => T(dur) });
+        const it = { name: nm, type: 1, nodeId: 'n' + ++NODE, numbered: !!numbered, getMediaPath: () => p, getInPoint: () => T(0),
+          getOutPoint: () => T(it.frames ? it.frames / it.rate : dur) };
+        // numbered stills: the pictures that follow the first, at the default rate for stills until the script sets one
+        const m = numbered ? String(p).replace(/\\/g, '/').match(/^(.*?)(\d+)(\.png)$/i) : null;
+        if (m) {
+          let k = Number(m[2]), n = 0;
+          while (files.has(m[1] + String(k).padStart(m[2].length, '0') + m[3])) { n++; k++; }
+          it.frames = n; it.rate = 25; it.setOverrideFrameRate = (r) => { it.rate = Number(r); return true; };
+        }
+        push((target || rootItem).children, it);
       }
       return true;
     }
@@ -160,6 +169,7 @@ export function createPP(o = {}) {
   class Folder {
     constructor(p) { this.fsName = String(p).replace(/\\/g, '/'); this.name = this.fsName.split('/').pop(); }
     get exists() { return dirs.has(this.fsName) || (fs.existsSync(this.fsName) && fs.statSync(this.fsName).isDirectory()); }
+    get parent() { return new Folder(this.fsName.replace(/\/[^/]*$/, '') || '/'); }
     create() { dirs.add(this.fsName); return true; }
     getFiles(mask) {
       const ext = mask ? String(mask).replace(/^\*/, '').toLowerCase() : '';

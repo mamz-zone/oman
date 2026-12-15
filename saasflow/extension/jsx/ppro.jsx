@@ -1235,10 +1235,105 @@ var SaaSFlowPP = (function () {
     }
     function applyTool(id, p) {
         if (id === 'elasticEnd') { return eeApply(p); }
+        if (isText(id)) { return textApply(id, p); }
         if (isSound(id)) { return sndApply(p); }
         if (MOVE[id]) { return moveApply(id, p); }
         if (CLIP[id] || KEYED[id] || id === 'reverseKeys') { return animApply(id, p); }
         return fail('unknownTool');
+    }
+
+    // ------------------------------------------------------------------ the text tools
+    // Premiere Pro gives a script no text it can animate letter by letter, so the panel draws a text tool's animation
+    // itself (its preview: the After Effects rig's own math) on a clear frame the size of the sequence and saves it as
+    // numbered PNG pictures; here they become one clip at the playhead, a picture a frame, on the lowest video track that
+    // is free there with nothing above it (the text goes on top)
+    var TEXT_BIN = 'SaaSFlow Text';
+    var TEXT_IDS = { textAnim: 1, textPro: 1, textWave: 1, cinematicTitle: 1, typing: 1, scrambleText: 1, wordRotator: 1, counter: 1, timer: 1,
+        textMaskSlide: 1, textSoftWipe: 1, textHighlight: 1, textUnderline: 1, textBox: 1, wordColor: 1, kashida: 1, harakat: 1, arabicDigits: 1, exploder: 1 };
+    function isText(id) { return TEXT_IDS.hasOwnProperty(id); }
+    // a new folder for one clip's pictures: <project folder or Documents>/SaaSFlow Text/<tool> <date time>
+    // (p.under: inside that folder instead, the self check's)
+    function textDir(p) {
+        var base = null, d, s, nm, k = 2, now = new Date();
+        if (p.under) {
+            d = new Folder(String(p.under));
+            if (!d.exists && d.parent && d.parent.exists) { d.create(); }
+            if (!d.exists) { return fail('textWriteFailed'); }
+        }
+        else {
+            try { if (app.project.path) { base = new File(app.project.path).parent; } } catch (e) { base = null; }
+            if (!base || !base.exists) { base = Folder.myDocuments; }
+            d = new Folder(base.fsName + '/' + TEXT_BIN);
+            if (!d.exists) { d.create(); }
+            if (!d.exists) { return fail('textWriteFailed'); }
+        }
+        nm = sndClean(p.name || 'Text') + ' ' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
+        s = new Folder(d.fsName + '/' + nm);
+        while (s.exists && k < 999) { s = new Folder(d.fsName + '/' + nm + ' ' + k); k++; }
+        s.create();
+        return s.exists ? { ok: true, dir: s.fsName } : fail('textWriteFailed');
+    }
+    // one picture the panel could not write itself (no CEP file access): base64 into a folder textDir made
+    function pngWrite(p) {
+        var d = new Folder(String(p.dir || '')), nm = String(p.name || ''), f;
+        if (!p.dir || !d.exists) { return fail('textWriteFailed'); }
+        if (!/^[A-Za-z0-9_ .\-]+\.png$/.test(nm)) { return fail('textWriteFailed'); }
+        f = new File(d.fsName + '/' + nm);
+        f.encoding = 'BINARY';
+        if (!f.open('w')) { return fail('textWriteFailed'); }
+        f.write(b64bin(String(p.b64 || '')));
+        f.close();
+        return { ok: true, file: f.fsName };
+    }
+    // the track for a clip over [t, t + D]: above the highest clip there, the first that is not locked
+    function textTrack(seq, t, D) {
+        var tr = null, n = 0, i, j, cl, top = -1;
+        try { tr = seq.videoTracks; n = tr.numTracks; } catch (e) { return null; }
+        for (i = 0; i < n; i++) {
+            cl = tr[i].clips;
+            for (j = 0; j < cl.numItems; j++) {
+                if (tk(cl[j].start) / TPS < t + D - 1e-4 && tk(cl[j].end) / TPS > t + 1e-4) { top = i; break; }
+            }
+        }
+        for (i = top + 1; i < n; i++) {
+            try { if (tr[i].isLocked()) { continue; } } catch (e2) { }
+            return { tr: tr[i], i: i };
+        }
+        return null;
+    }
+    function textApply(id, p) {
+        var seq = seqOf(), f, n, fps, D, t, slot, bin, before = {}, ks, i, it = null, nm, B = binType();
+        if (!seq) { return fail('noComp'); }
+        f = new File(String(p.first || ''));
+        if (!p.first || !f.exists) { return fail('textMissing'); }
+        fps = num(p.fps, 0) > 0 ? num(p.fps, 0) : TPS / frameTicks(seq);
+        n = Math.max(Math.round(num(p.count, 1)), 1); D = n / fps;
+        t = num(p.at, -1) >= 0 ? num(p.at, 0) : playhead(seq);
+        slot = textTrack(seq, t, D);
+        if (!slot) { return fail('noFreeVideo'); }
+        bin = findBin(TEXT_BIN, true);
+        ks = kids(bin);
+        for (i = 0; i < ks.length; i++) { before[String(ks[i].nodeId)] = true; }
+        try { app.project.importFiles([f.fsName], true, bin, n > 1); } catch (e) { return fail('importFailed', msgOf(e)); }
+        ks = kids(bin);
+        for (i = 0; i < ks.length; i++) { if (ks[i].type !== B && !before[String(ks[i].nodeId)]) { it = ks[i]; } }
+        if (!it) { it = findIn(bin, f.fsName) || findIn(app.project.rootItem, f.fsName); }
+        if (!it) { return fail('importFailed'); }
+        // a picture a frame, whatever Premiere Pro's default for stills is
+        try { it.setOverrideFrameRate(fps); } catch (e2) { }
+        nm = sndClean(p.name || id);
+        try { it.name = nm; } catch (e3) { }
+        try { slot.tr.overwriteClip(it, at(t * TPS)); } catch (e4) { return fail('error', msgOf(e4)); }
+        return ok(1, { msgKey: 'pp.textAdded', name: nm, track: slot.i + 1, frames: n });
+    }
+    // what the check sees: the clips above the card
+    function textReadout(seq) {
+        var out = [], i, j, cl;
+        for (i = 1; i < seq.videoTracks.numTracks; i++) {
+            cl = seq.videoTracks[i].clips;
+            for (j = 0; j < cl.numItems; j++) { out.push('V' + (i + 1) + ' ' + Math.round(tk(cl[j].start) / TPS * 100) / 100 + '..' + Math.round(tk(cl[j].end) / TPS * 100) / 100 + 's'); }
+        }
+        return out.length ? 'text clip ' + out.join(', ') : 'no text clip';
     }
 
     // ------------------------------------------------------------------ the Premiere Pro self check
@@ -1335,6 +1430,8 @@ var SaaSFlowPP = (function () {
         // the tool's settings as the panel has them (or its defaults); a sound goes at the playhead
         q = (p.p && typeof p.p === 'object' && !isArr(p.p)) ? p.p : {};
         if (isSound(id)) { q.at = 'playhead'; q.offset = 0; if (!q.file && !q.rel) { q.rel = 'sounds/pop.wav'; } }
+        // a text tool's pictures (the panel drew them into the check's folder) go at the start of the card
+        if (isText(id)) { q.at = tk(clip.start) / TPS; }
         if (id === 'plain') { r = { ok: true }; } else {
             FORCE = { seq: seq, clips: [clip] };
             try { r = applyTool(id, q); } catch (eA) { r = fail('error', msgOf(eA)); }
@@ -1345,6 +1442,11 @@ var SaaSFlowPP = (function () {
             for (i = 0; i < seq.audioTracks.numTracks; i++) { auds += seq.audioTracks[i].clips.numItems; }
             line += ' | audio clips ' + auds;
             st = (r.ok && auds > 0) ? 'ok' : 'fail';
+        } else if (isText(id)) {
+            ro = textReadout(seq);
+            line += ' | ' + ro + (q.count ? ', ' + q.count + ' pictures at ' + q.fps + ' fps' + (q.ms ? ' drawn in ' + Math.round(q.ms / 100) / 10 + 's' : '') :
+                ', the panel drew no pictures' + (q.renderErr ? ' (' + q.renderErr + ')' : ''));
+            st = (r.ok && ro !== 'no text clip') ? 'ok' : 'fail';
         } else {
             ro = readout(seq, clip);
             line += ' | ' + ro;
@@ -1608,7 +1710,14 @@ var SaaSFlowPP = (function () {
         ext: function (path) { EXT_ROOT = String(path || '').replace(/[\\\/]+$/, ''); return enc({ ok: true }); },
         state: function () { return run(state); },
         apply: function (id, s) { return run(function () { return applyTool(String(id), dec(s)); }); },
-        query: function (id, s) { return run(function () { return isSound(id) ? sndQuery(dec(s)) : (id === 'smartEase' ? curveQuery(dec(s)) : fail('unknownTool')); }); },
+        query: function (id, s) {
+            return run(function () {
+                var p = dec(s) || {};
+                if (p.op === 'textDir') { return textDir(p); }
+                if (p.op === 'writePng') { return pngWrite(p); }
+                return isSound(id) ? sndQuery(p) : (id === 'smartEase' ? curveQuery(p) : fail('unknownTool'));
+            });
+        },
         // every Premiere Pro tool works in one go: nothing to read or change live; Remove takes a tool off
         read: function () { return enc({ ok: true, found: false }); },
         update: notHere,

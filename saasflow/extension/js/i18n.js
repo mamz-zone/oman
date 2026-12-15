@@ -232,7 +232,13 @@
     'err.needTwoKeys': ['Select clips with at least two keyframes on a setting.', 'حدّد مقاطع فيها مفتاحان على الأقل في نفس الإعداد.'],
     'err.needThreeKeys': ['Select clips with at least three keyframes on a setting.', 'حدّد مقاطع فيها ٣ مفاتيح على الأقل في نفس الإعداد.'],
     'err.keyTypeSkipped': ['Path types (roving, straight, curved) work on Position keyframes, and roving needs three keys or more.', 'أنواع المسار (التنقل والمستقيم والمنحني) تعمل على مفاتيح الموضع فقط، والتنقل يحتاج ٣ مفاتيح أو أكثر.'],
-    'pp.aligned': ['The keys are already there.', 'المفاتيح في مكانها أصلًا.']
+    'pp.aligned': ['The keys are already there.', 'المفاتيح في مكانها أصلًا.'],
+    ppTextGroup: ['Your text', 'نصّك'],
+    'pp.rendering': ['Drawing the text: frame {i} of {n}…', 'جاري رسم النص: الإطار {i} من {n}…'],
+    'pp.textAdded': ['Added “{name}” ({frames} frames) at the playhead on video track {track}.', 'تمت إضافة «{name}» ({frames} إطار) عند مؤشر الوقت على مسار الفيديو {track}.'],
+    'err.noFreeVideo': ['No free video track above your clips at the playhead: add a video track (Sequence > Add Tracks) and add the text again.', 'لا يوجد مسار فيديو فارغ فوق مقاطعك عند مؤشر الوقت: أضف مسار فيديو (Sequence > Add Tracks) ثم أضف النص مرة ثانية.'],
+    'err.textWriteFailed': ['The text’s pictures could not be saved next to the project (or in Documents).', 'تعذّر حفظ صور النص بجانب المشروع (أو في المستندات).'],
+    'err.textMissing': ['The text’s pictures are missing: add the text again.', 'صور النص غير موجودة: أضف النص مرة ثانية.']
   };
   var lang = 'en';
   function t(key, vars) {
