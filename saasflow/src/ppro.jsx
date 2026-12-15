@@ -856,15 +856,16 @@ var SaaSFlowPP = (function () {
         bin = findBin(CK_BIN, true);
         if (!findIn(bin, card.fsName)) { try { app.project.importFiles([card.fsName], true, bin, false); } catch (e) { } }
         if (!findIn(bin, card.fsName)) { return fail('importFailed'); }
+        SHOT = null;
         L = ['SaaSFlow ' + VERSION + ' | Premiere Pro self check 1 | Premiere Pro ' + appVer() + ' | ' + stamp,
             'every tool on the test card, each in its own sequence (bin ' + CK_BIN + '); the key tools get a move from the left (0.5s to 1.5s) and a 45 degree turn'];
         ckLog({ dir: dir.fsName }, L, 'w');
         return { ok: true, run: { dir: dir.fsName }, lines: L };
     }
-    function ckCase(p) { var r = ckCase0(p); ckLog(p.run, r.lines || []); return r; }
+    function ckCase(p) { var pre = shotLine(), r = ckCase0(p); r.lines = (pre ? [pre] : []).concat(r.lines || []); ckLog(p.run, r.lines); return r; }
     function ckCase0(p) {
         var t0 = new Date().getTime(), id = String(p.id || ''), run = p.run || {}, n = num(p.n, 0), nn = ('00' + n).slice(-3), tag = '[' + nn + ' ' + id + '] ' + (p.name || id);
-        var bin, card, seq = null, clip = null, C, r, st, line, pics = [], times = [0.3, 1.0, 1.8], k, qs, f, auds = 0, i, ro, q, other = false;
+        var bin, card, seq = null, clip = null, C, r, st, line, times = [0.3, 1.0, 1.8], auds = 0, i, ro, q;
         if (id === 'selfCheck') { return { status: 'ok', lines: [tag + ' | SKIPPED (the check itself)'], ms: 0 }; }
         bin = findBin(CK_BIN, true); card = findIn(bin, cardPath());
         if (!card) { return { status: 'error', lines: [tag + ' | CHECK ERROR no test card (start the check again)'], ms: 0 }; }
@@ -885,10 +886,12 @@ var SaaSFlowPP = (function () {
         // the tool's settings as the panel has them (or its defaults); a sound goes at the playhead
         q = (p.p && typeof p.p === 'object' && !isArr(p.p)) ? p.p : {};
         if (isSound(id)) { q.at = 'playhead'; q.offset = 0; if (!q.file && !q.rel) { q.rel = 'sounds/pop.wav'; } }
-        FORCE = { seq: seq, clips: [clip] };
-        try { r = applyTool(id, q); } catch (eA) { r = fail('error', String((eA && eA.message) || eA)); }
-        FORCE = null;
-        line = tag + ' | ' + (r.ok ? 'OK' : 'FAIL ' + r.code + (r.msg && r.msg !== r.code ? ' ' + r.msg : ''));
+        if (id === 'plain') { r = { ok: true }; } else {
+            FORCE = { seq: seq, clips: [clip] };
+            try { r = applyTool(id, q); } catch (eA) { r = fail('error', msgOf(eA)); }
+            FORCE = null;
+        }
+        line = tag + ' | ' + (r.ok ? (id === 'plain' ? 'OK (the card, no tool)' : 'OK') : 'FAIL ' + r.code + (r.msg && r.msg !== r.code ? ' ' + r.msg : ''));
         if (isSound(id)) {
             for (i = 0; i < seq.audioTracks.numTracks; i++) { auds += seq.audioTracks[i].clips.numItems; }
             line += ' | audio clips ' + auds;
@@ -896,30 +899,52 @@ var SaaSFlowPP = (function () {
         } else {
             ro = readout(seq, clip);
             line += ' | ' + ro;
-            st = !r.ok ? 'fail' : (ro === 'no keys' ? 'warn' : 'ok');
+            st = !r.ok ? 'fail' : ((ro === 'no keys' && id !== 'plain') ? 'warn' : 'ok');
         }
-        try { app.enableQE(); } catch (e6) { }
-        for (k = 0; k < times.length; k++) {
-            try {
-                seq.setPlayerPosition(String(tk(clip.start) + Math.round(times[k] * TPS)));
-                qs = qe.project.getActiveSequence();
-                if (qs && qs.name && String(qs.name) !== String(seq.name)) { other = true; break; }
-                f = run.dir + '/' + nn + '-' + id + '-' + (k + 1) + '.png';
-                qs.exportFramePNG(qs.CTI.timecode, f);
-                pics.push(f);
-            } catch (e7) { }
-        }
-        line += ' | pictures ' + pics.length + (other ? ' (another sequence is open in Premiere Pro)' : ' at ' + times.join('s, ') + 's');
-        return { status: st, lines: [line], strip: pics[1] || pics[0] || '', ms: new Date().getTime() - t0 };
+        // the pictures are taken at the next step: Premiere Pro shows the sequence only once the script has handed back
+        if (!isSound(id)) { SHOT = { sid: String(seq.sequenceID), name: String(seq.name), dir: String(run.dir), nn: nn, id: id, times: times, start: tk(clip.start), tag: tag }; }
+        return { status: st, lines: [line], strip: '', ms: new Date().getTime() - t0 };
     }
+    // three frames of a case's sequence through Premiere Pro's QE export, and why not when it fails
+    var SHOT = null;
+    function msgOf(e) { return String((e && e.message) || e); }
+    function shoot(S) {
+        var made = 0, seen = 0, err = '', k, i, qs = null, seq = null, list, f, tc, done;
+        try { list = app.project.sequences; for (i = 0; i < list.numSequences; i++) { if (String(list[i].sequenceID) === S.sid) { seq = list[i]; } } } catch (e) { seq = null; }
+        if (!seq) { return S.tag + ' | pictures 0 (its sequence is gone)'; }
+        try { app.enableQE(); } catch (e1) { err = 'QE: ' + msgOf(e1); }
+        for (i = 0; i < 2 && !(qs && String(qs.name) === S.name); i++) {
+            if (i) { try { app.project.openSequence(seq.sequenceID); } catch (e2) { } try { app.project.activeSequence = seq; } catch (e3) { } }
+            try { qs = qe.project.getActiveSequence(); } catch (e4) { qs = null; err = 'QE: ' + msgOf(e4); }
+        }
+        if (!qs) { return S.tag + ' | pictures 0 (' + (err || 'QE shows no sequence') + ')'; }
+        if (String(qs.name) !== S.name) { return S.tag + ' | pictures 0 (another sequence is open in Premiere Pro: ' + qs.name + ')'; }
+        for (k = 0; k < S.times.length; k++) {
+            f = S.dir + '/' + S.nn + '-' + S.id + '-' + (k + 1);
+            try {
+                seq.setPlayerPosition(String(S.start + Math.round(S.times[k] * TPS)));
+                tc = String(qs.CTI.timecode); done = false;
+                try { qs.exportFramePNG(tc, f); done = true; } catch (e5) { err = 'export ' + tc + ': ' + msgOf(e5); }
+                if (!done) { try { qs.exportFramePNG(tc.replace(/[:;]/g, '_'), f); done = true; err = ''; } catch (e6) { } }
+                if (done) { made++; if (new File(f + '.png').exists || new File(f).exists) { seen++; } }
+            } catch (e7) { err = msgOf(e7); }
+        }
+        return S.tag + ' | pictures ' + made + ' at ' + S.times.join('s, ') + 's, ' + seen + ' on disk' + (err ? ' (' + err + ')' : '');
+    }
+    function shotLine() { var s = ''; if (SHOT) { try { s = shoot(SHOT); } catch (e) { s = SHOT.tag + ' | pictures 0 (' + msgOf(e) + ')'; } } SHOT = null; return s; }
     function ckFinish(p) {
-        var run = p.run || {}, f = ckLog(run, p.lines || []);
+        var run = p.run || {}, pre = [], s = shotLine(), n = '?', f;
+        if (s) { pre.push(s); }
+        try { n = String(new Folder(String(run.dir)).getFiles('*.png').length); } catch (e) { }
+        pre.push('pictures on disk: ' + n);
+        f = ckLog(run, pre.concat(p.lines || []));
         if (!f) { return fail('writeFailed'); }
-        return { ok: true, dir: run.dir, file: f.fsName };
+        return { ok: true, dir: run.dir, file: f.fsName, guard: pre.join('\n') };
     }
     // Clean: the check's sequences and its bin go
     function ckClean() {
         var n = 0, i, s, list = [], bin;
+        SHOT = null;
         try { for (i = 0; i < app.project.sequences.numSequences; i++) { s = app.project.sequences[i]; if (s && String(s.name).indexOf('SaaSFlow Check ') === 0) { list.push(s); } } } catch (e) { }
         for (i = 0; i < list.length; i++) { try { app.project.deleteSequence(list[i]); n++; } catch (e2) { } }
         bin = findBin(CK_BIN, false);

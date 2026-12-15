@@ -154,13 +154,17 @@ export function createPP(o = {}) {
   };
   project.deleteSequence = (s) => { const i = sequences.indexOf(s); if (i < 0) { return false; } sequences.splice(i, 1); sequences.numItems = sequences.numSequences = sequences.length; return true; };
   project.activeSequence = o.noSequence ? null : seq;
+  project.openSequence = (id) => { const s = sequences.find((x) => x.sequenceID === id); if (s) { project.activeSequence = s; } return !!s; };
   // Premiere Pro keeping the sequence it has open, whatever the script asks
   if (o.stickyActive) { const cur = project.activeSequence; Object.defineProperty(project, 'activeSequence', { get: () => cur, set: () => {} }); }
   class Folder {
     constructor(p) { this.fsName = String(p).replace(/\\/g, '/'); this.name = this.fsName.split('/').pop(); }
     get exists() { return dirs.has(this.fsName) || (fs.existsSync(this.fsName) && fs.statSync(this.fsName).isDirectory()); }
     create() { dirs.add(this.fsName); return true; }
-    getFiles() { return []; }
+    getFiles(mask) {
+      const ext = mask ? String(mask).replace(/^\*/, '').toLowerCase() : '';
+      return [...files.keys()].filter((k) => k.replace(/\/[^/]*$/, '') === this.fsName && k.toLowerCase().endsWith(ext)).map((k) => new File(k));
+    }
   }
   Folder.myDocuments = new Folder('/mock/Documents');
   class File {
@@ -176,7 +180,7 @@ export function createPP(o = {}) {
   // Premiere Pro's QE: the frame at the playhead saved as a picture (here a line of text)
   const qe = { project: { getActiveSequence() {
     const s = project.activeSequence;
-    return { name: s.name, CTI: { timecode: String(s.getPlayerPosition().seconds) }, exportFramePNG(tc, p) { files.set(String(p).replace(/\\/g, '/'), 'PNG ' + tc); return true; } };
+    return { name: s.name, CTI: { timecode: String(s.getPlayerPosition().seconds) }, exportFramePNG(tc, p) { files.set(String(p).replace(/\\/g, '/') + '.png', 'PNG ' + tc); return true; } };
   } } };
   const ctx = vm.createContext({ app: { project, version: '25.1.0', enableQE() { return true; } }, qe, Time, File, Folder, ProjectItemType: { CLIP: 1, BIN: 2, ROOT: 3, FILE: 4 } });
   vm.runInContext(ES3_ONLY, ctx);

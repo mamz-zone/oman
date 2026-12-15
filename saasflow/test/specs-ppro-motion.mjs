@@ -161,8 +161,10 @@ export function registerPproMotion({ test, check, root }) {
     const mine = P.video[0].add(new Clip({ name: 'Mine', start: 0, dur: 4, selected: true }));
     let r = P.call('check', JSON.stringify({ op: 'start', ext: path.join(root, 'extension') }));
     const x = P.call('check', JSON.stringify({ op: 'case', run: r.run, id: 'pulse', n: 0, need: 'layer', name: 'Pulse' }));
-    check(x.status === 'ok' && /scale \d+ keys/.test(x.lines[0]) && /pictures 0 \(another sequence/.test(x.lines[0]), () => JSON.stringify(x));
+    check(x.status === 'ok' && /scale \d+ keys/.test(x.lines[0]), () => JSON.stringify(x));
     check(!mine.param('Scale').isTimeVarying() && !mine.param('Position').isTimeVarying(), 'the check changed a clip of the open sequence');
+    const f = P.call('check', JSON.stringify({ op: 'finish', run: r.run, lines: [] }));
+    check(f.ok && /\[000 pulse\] Pulse \| pictures 0 \(another sequence is open in Premiere Pro: /.test(f.guard), () => JSON.stringify(f));
     r = P.call('apply', 'pulse', '{}');
     check(r.ok && mine.param('Scale').isTimeVarying(), () => 'the tools after the check: ' + JSON.stringify(r));
   });
@@ -172,17 +174,26 @@ export function registerPproMotion({ test, check, root }) {
     let r = P.call('check', JSON.stringify({ op: 'start', scope: 'all', count: 4, ext: path.join(root, 'extension') }));
     if (!check(r.ok && /^\/mock\/Documents\/SaaSFlow Premiere Check\/\d{4}-/.test(r.run.dir) && /Premiere Pro self check 1/.test(r.lines[0]) && P.imports.length === 1, () => JSON.stringify(r))) { return; }
     const run = r.run;
-    [['pulse', 'layer'], ['overshoot', 'keys'], ['soundLibrary', 'comp'], ['selfCheck', 'none']].forEach(([id, need], i) => {
+    // the pictures of a case come with the next step: Premiere Pro shows a new sequence once the script hands back
+    const shot = (line, n, id, at) => check(new RegExp('^\\[' + n + ' ' + id + '\\] .* \\| pictures 3 at ' + at + ', 3 on disk$').test(line || ''), () => 'pictures ' + n + ' ' + line);
+    [['plain', 'layer'], ['pulse', 'layer'], ['overshoot', 'keys'], ['soundLibrary', 'comp'], ['selfCheck', 'none']].forEach(([id, need], i) => {
       const x = P.call('check', JSON.stringify({ op: 'case', run, id, n: i, need, sec: 'x', name: id, p: null }));
-      if (id === 'selfCheck') { check(x.status === 'ok' && /SKIPPED/.test(x.lines[0]), () => JSON.stringify(x)); return; }
-      check(x.status === 'ok' && / OK \|/.test(x.lines[0]) && /pictures 3 /.test(x.lines[0]) && P.files.has(x.strip), () => JSON.stringify(x));
-      check(id === 'soundLibrary' ? /audio clips 1/.test(x.lines[0]) : /(scale|pos) \d+ keys/.test(x.lines[0]), () => x.lines[0]);
+      const own = x.lines[x.lines.length - 1];
+      if (i === 1) { shot(x.lines[0], '000', 'plain', '0.3s, 1s, 1.8s'); }
+      if (i === 2) { shot(x.lines[0], '001', 'pulse', '0.3s, 1s, 1.8s'); }
+      if (i === 3) { shot(x.lines[0], '002', 'overshoot', '1.2s, 1.7s, 2.1s'); }
+      if (i === 4) { check(x.lines.length === 1, () => 'a sound has no pictures ' + JSON.stringify(x)); }
+      if (id === 'selfCheck') { check(x.status === 'ok' && /SKIPPED/.test(own), () => JSON.stringify(x)); return; }
+      if (id === 'plain') { check(x.status === 'ok' && /\| OK \(the card, no tool\) \| no keys$/.test(own), () => JSON.stringify(x)); return; }
+      check(x.status === 'ok' && / OK \|/.test(own), () => JSON.stringify(x));
+      check(id === 'soundLibrary' ? /audio clips 1/.test(own) : /(scale|pos) \d+ keys/.test(own), () => own);
     });
     r = P.call('check', JSON.stringify({ op: 'finish', run, lines: ['summary'] }));
     const rep = P.files.get(run.dir + '/report.txt') || '';
-    check(r.ok && rep.split('\n').filter(Boolean).length === 7 && /summary\n$/.test(rep), () => rep);
-    check(P.sequences.numSequences === 4, () => 'sequences ' + P.sequences.numSequences);
+    check(r.ok && rep.split('\n').filter(Boolean).length === 12 && /\npictures on disk: 9\nsummary\n$/.test(rep), () => rep);
+    check([...P.files.keys()].filter((k) => k.endsWith('.png') && k.indexOf(run.dir) === 0).length === 9, 'the pictures in the check folder');
+    check(P.sequences.numSequences === 5, () => 'sequences ' + P.sequences.numSequences);
     r = P.call('check', JSON.stringify({ op: 'clean' }));
-    check(r.ok && r.n === 3 && P.sequences.numSequences === 1 && !P.root.children.some((b) => b.name === 'SaaSFlow Check'), () => JSON.stringify(r));
+    check(r.ok && r.n === 4 && P.sequences.numSequences === 1 && !P.root.children.some((b) => b.name === 'SaaSFlow Check'), () => JSON.stringify(r));
   });
 }
