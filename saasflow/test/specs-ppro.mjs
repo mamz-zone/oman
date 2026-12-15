@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createPP, Clip, TPS } from './mockppro.mjs';
-import { registerPproMotion, PP_MOTION, PP_KEYS } from './specs-ppro-motion.mjs';
+import { registerPproMotion, PP_MOTION, PP_KEYS, PP_MOVE } from './specs-ppro-motion.mjs';
 
 export function registerPpro({ test, check, root, panelTools }) {
   registerPproMotion({ test, check, root });
@@ -22,9 +22,9 @@ export function registerPpro({ test, check, root, panelTools }) {
 
   test('ppro: the Premiere Pro panel keeps only the tools that work there', () => {
     const pp = panelTools('PPRO'), ae = panelTools();
-    const want = ['elasticEnd', 'soundLibrary', 'soundDesigner', 'selfCheck'].concat(PP_MOTION, PP_KEYS);
+    const want = ['elasticEnd', 'soundLibrary', 'soundDesigner', 'selfCheck'].concat(PP_MOTION, PP_KEYS, PP_MOVE);
     check(pp.list.length === want.length && want.every((id) => pp.list.includes(id)), () => 'Premiere Pro tools: ' + pp.list.join(', '));
-    check(PP_MOTION.concat(PP_KEYS).every((id) => pp.meta[id].action && pp.meta[id].ppUndo && !ae.meta[id].ppUndo), 'Premiere Pro tools write keys in one go and can be removed');
+    check(PP_MOTION.concat(PP_KEYS, PP_MOVE).every((id) => pp.meta[id].action && pp.meta[id].ppUndo && !ae.meta[id].ppUndo), 'Premiere Pro tools write keys in one go and can be removed');
     const words = want.filter((id) => /\b(layers?|comps?|compositions?|expressions?)\b/i.test(pp.meta[id].desc[0]) || /طبق|تركيب|تعبير/.test(pp.meta[id].desc[1]));
     check(!words.length, () => 'After Effects words in: ' + words.map((id) => id + ': ' + pp.meta[id].desc.join(' / ')).join('\n'));
     check(!pp.controlsOf('camShake').some((c) => c.id === 'blur') && ae.controlsOf('camShake').some((c) => c.id === 'blur'), 'motion blur of the shakes in Premiere Pro');

@@ -226,7 +226,13 @@
     'need.keys': ['Select clips with keyframes', 'حدّد مقاطع فيها مفاتيح'],
     'need.comp': ['Works on the open sequence', 'تعمل على التسلسل المفتوح'],
     'need.layers': ['Works on the selected clips', 'يعمل على المقاطع المحددة'],
-    'err.noRig': ['The selected clips have nothing from this tool to take off.', 'المقاطع المحددة ليس فيها شيء من هذه الأداة لإزالته.']
+    'err.noRig': ['The selected clips have nothing from this tool to take off.', 'المقاطع المحددة ليس فيها شيء من هذه الأداة لإزالته.'],
+    'err.noMotion': ['Squash & Stretch follows Position: add Position keyframes to the clip first.', 'المط والانضغاط يتبع حركة الموضع: أضف مفاتيح على موضع المقطع أولاً.'],
+    'err.needTwo': ['Select two or more clips with keyframes, or one clip with two animated settings.', 'حدّد مقطعين أو أكثر فيهما مفاتيح، أو مقطعًا واحدًا فيه إعدادان متحركان.'],
+    'err.needTwoKeys': ['Select clips with at least two keyframes on a setting.', 'حدّد مقاطع فيها مفتاحان على الأقل في نفس الإعداد.'],
+    'err.needThreeKeys': ['Select clips with at least three keyframes on a setting.', 'حدّد مقاطع فيها ٣ مفاتيح على الأقل في نفس الإعداد.'],
+    'err.keyTypeSkipped': ['Path types (roving, straight, curved) work on Position keyframes, and roving needs three keys or more.', 'أنواع المسار (التنقل والمستقيم والمنحني) تعمل على مفاتيح الموضع فقط، والتنقل يحتاج ٣ مفاتيح أو أكثر.'],
+    'pp.aligned': ['The keys are already there.', 'المفاتيح في مكانها أصلًا.']
   };
   var lang = 'en';
   function t(key, vars) {

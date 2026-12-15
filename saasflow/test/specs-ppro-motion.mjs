@@ -35,7 +35,9 @@ const BROKEN = await run({ src: 'throw new Error("boom")' });
 
 export const PP_MOTION = ['pulse', 'swing', 'spin', 'blink', 'jelly', 'shake', 'bounce', 'autoInOut', 'float', 'uiSequence', 'camShake', 'handheld',
   'earthquake', 'impactShake', 'smartZoom', 'kenBurns'];
-export const PP_KEYS = ['overshoot', 'bounceKeys', 'springKeys', 'reverseKeys', 'stopMotion', 'loop'];
+export const PP_KEYS = ['overshoot', 'bounceKeys', 'springKeys', 'reverseKeys', 'stopMotion', 'loop', 'mathEase', 'smartEase', 'keyType', 'squashStretch'];
+// the key tools that move keys (they work like an action: each apply on what is there)
+export const PP_MOVE = ['retime', 'mirrorKeys', 'staggerKeys', 'alignKeys', 'randomKeys', 'reduceKeys'];
 
 export function registerPproMotion({ test, check, root }) {
   const NAMES = ['Opacity', 'Position', 'Scale', 'Scale Width', 'Uniform Scale', 'Rotation'];
@@ -96,6 +98,112 @@ export function registerPproMotion({ test, check, root }) {
       r = P.call('remove', id);
       check(!r.ok && r.code === 'noRig', () => id + ': remove twice ' + JSON.stringify(r));
     }
+  });
+
+  test('ppro: the key moving tools change the keys, and Remove puts them back', () => {
+    for (const id of PP_MOVE) {
+      const { P, c } = setup(true, { start: 2, inPoint: 1 });
+      // Simplify needs keys it can do without: a move along a straight line, a key every frame
+      if (id === 'reduceKeys') { for (let f = 0; f <= 30; f++) { c.param('Position').key(1.5 + f / 30, [0.25 + 0.25 * f / 30, 0.5]); } }
+      const orig = snap(c);
+      let r = P.call('apply', id, JSON.stringify(id === 'randomKeys' ? { seed: 3 } : {}));
+      if (!check(r.ok && r.n > 0, () => id + ': ' + JSON.stringify(r))) { continue; }
+      check(finite(c) && snap(c) !== orig, () => id + ': nothing changed');
+      check(NAMES.every((n) => !c.param(n).keys || c.param(n).ticks().every((k) => k >= 0 && Number.isInteger(k))), () => id + ': a key before the media or off the ticks');
+      r = P.call('remove', id);
+      check(r.ok && r.n === 1 && snap(c) === orig, () => id + ': Remove did not put the keys back ' + JSON.stringify(r));
+      r = P.call('remove', id);
+      check(!r.ok && r.code === 'noRig', () => id + ': remove twice ' + JSON.stringify(r));
+    }
+  });
+
+  test('ppro: the new key tools do what they say', () => {
+    const F = TPS / 30, pos = (c) => c.param('Position').table(), tks = (c, n) => c.param(n).ticks().map((k) => Math.round(k / F));
+    // Math Curves: elastic past the key inside the segment, landing on it
+    let { P, c } = setup(true); let r = P.call('apply', 'mathEase', '{}');
+    let v = xs(c.param('Position'), 0.5, 1.5);
+    check(r.ok && Math.max(...v) > 0.52 && Math.abs(at(c.param('Position'), 1.5)[0] - 0.5) < 1e-9 && Math.abs(at(c.param('Position'), 0.5)[0] - 0.25) < 1e-9, () => 'math curves ' + Math.max(...v));
+    ({ P, c } = setup(true)); P.call('apply', 'mathEase', JSON.stringify({ curve: 'steps', count: 4 }));
+    // four steps, then the key
+    check(JSON.stringify([...new Set(xs(c.param('Position'), 0.5, 1.5))]) === '[0.25,0.3125,0.375,0.4375,0.5]', () => 'steps ' + [...new Set(xs(c.param('Position'), 0.5, 1.5))]);
+    // Curve Studio: a symmetric ease is half way at half time and slow at the start
+    ({ P, c } = setup(true)); r = P.call('apply', 'smartEase', JSON.stringify({ x1: 0.42, y1: 0, x2: 0.58, y2: 1, side: 'both', scope: 'sel', split: 'auto' }));
+    check(r.ok && Math.abs(at(c.param('Position'), 1)[0] - 0.375) < 1e-6 && at(c.param('Position'), 0.7)[0] < 0.25 + 0.25 * 0.2 - 0.01, () => 'curve studio ' + at(c.param('Position'), 0.7));
+    // the panel's questions: keys, the curve of the keys, nothing without a sequence
+    ({ P, c } = setup(true));
+    r = P.call('query', 'smartEase', JSON.stringify({ op: 'info' }));
+    check(r.ok && r.keys === 4 && r.props === 2, () => 'info ' + JSON.stringify(r));
+    r = P.call('query', 'smartEase', JSON.stringify({ op: 'read' }));
+    check(r.ok && r.found && Math.abs(r.curve[1] - r.curve[0]) < 0.03 && Math.abs(r.curve[3] - r.curve[2]) < 0.03, () => 'read linear ' + JSON.stringify(r));
+    c.param('Position').ease = true; c.param('Rotation').ease = true;
+    r = P.call('query', 'smartEase', JSON.stringify({ op: 'read' }));
+    const fit = r.curve || [0, 0, 1, 1], sm = (u) => u * u * (3 - 2 * u);
+    check(r.ok && r.found && fit[1] < fit[0] - 0.05 && fit[3] > fit[2] + 0.05, () => 'read eased ' + JSON.stringify(r));
+    // Squash & Stretch: wider while it moves left to right, narrower just after it stops; Position alone does nothing
+    ({ P, c } = setup(true)); r = P.call('apply', 'squashStretch', '{}');
+    check(r.ok && c.param('Uniform Scale').value === false && at(c.param('Scale Width'), 1) > 104 && at(c.param('Scale'), 1) < 96 && at(c.param('Scale Width'), 1.6) < 99.5, () => 'squash ' + at(c.param('Scale Width'), 1) + ' ' + at(c.param('Scale Width'), 1.6));
+    ({ P, c } = setup(false)); r = P.call('apply', 'squashStretch', '{}');
+    check(!r.ok && r.code === 'noMotion', () => 'squash without a move ' + JSON.stringify(r));
+    // Time Stretch: half as long from the first key, in sequence time on a trimmed clip
+    ({ P, c } = setup(true, { start: 2, inPoint: 1 })); r = P.call('apply', 'retime', JSON.stringify({ amount: 50, pivot: 'first' }));
+    check(r.ok && JSON.stringify(tks(c, 'Position')) === '[45,60]' && JSON.stringify(tks(c, 'Rotation')) === '[45,60]' && pos(c)[1][1][0] === 0.5, () => 'time stretch ' + tks(c, 'Position'));
+    ({ P, c } = setup(true)); P.call('apply', 'retime', JSON.stringify({ amount: 200, pivot: 'last' }));
+    check(JSON.stringify(tks(c, 'Position')) === '[0,45]', () => 'time stretch from the last key ' + tks(c, 'Position'));
+    // Go And Back: the hold, then the way back
+    ({ P, c } = setup(true)); P.call('apply', 'mirrorKeys', '{}');
+    check(JSON.stringify(pos(c).map(([k, v]) => [Math.round(k / F), v[0]])) === '[[15,0.25],[45,0.5],[60,0.5],[90,0.25]]', () => 'go and back ' + JSON.stringify(pos(c)));
+    // Stagger: the second clip four frames later; top track first; one clip: its settings take turns
+    ({ P, c } = setup(true));
+    let c2 = P.video[1].add(new Clip({ name: 'B', start: 0, dur: 4, selected: true }));
+    c2.param('Position').key(0.5, [0, 0]).key(1.5, [1, 1]);
+    P.call('apply', 'staggerKeys', '{}');
+    check(JSON.stringify(tks(c, 'Position')) === '[15,45]' && JSON.stringify(tks(c2, 'Position')) === '[19,49]', () => 'stagger ' + tks(c2, 'Position'));
+    P.call('remove', 'staggerKeys'); P.call('apply', 'staggerKeys', JSON.stringify({ order: 'top' }));
+    check(JSON.stringify(tks(c, 'Position')) === '[19,49]' && JSON.stringify(tks(c2, 'Position')) === '[15,45]', () => 'stagger top first ' + tks(c, 'Position'));
+    ({ P, c } = setup(true)); r = P.call('apply', 'staggerKeys', JSON.stringify({ offset: 6 }));
+    check(r.ok && JSON.stringify(tks(c, 'Position')) === '[15,45]' && JSON.stringify(tks(c, 'Rotation')) === '[21,51]', () => 'stagger one clip ' + tks(c, 'Rotation'));
+    ({ P, c } = setup(false)); r = P.call('apply', 'staggerKeys', '{}');
+    check(!r.ok && r.code === 'noKeys', () => 'stagger without keys ' + JSON.stringify(r));
+    // Align: the first key to the playhead, the last key to the clip's end, never before the media
+    ({ P, c } = setup(true)); P.seq.setPlayerPosition(String(TPS)); P.call('apply', 'alignKeys', '{}');
+    check(JSON.stringify(tks(c, 'Position')) === '[30,60]' && JSON.stringify(tks(c, 'Rotation')) === '[30,60]', () => 'align to the playhead ' + tks(c, 'Position'));
+    ({ P, c } = setup(true)); P.call('apply', 'alignKeys', JSON.stringify({ to: 'out', edge: 'last' }));
+    check(JSON.stringify(tks(c, 'Position')) === '[90,120]', () => 'align the last key to the end ' + tks(c, 'Position'));
+    ({ P, c } = setup(true, { start: 2, inPoint: 1 })); P.call('apply', 'alignKeys', JSON.stringify({ to: 'zero' }));
+    check(JSON.stringify(tks(c, 'Position')) === '[0,30]', () => 'align to the sequence start ' + tks(c, 'Position'));
+    // Randomize: per clip, every key by the same few frames; the same seed, the same result
+    const rnd = (o) => { const s = setup(true); s.P.call('apply', 'randomKeys', JSON.stringify(o)); return s.c; };
+    let a = rnd({ seed: 3, time: 6 }), d = tks(a, 'Position').map((k, i) => k - [15, 45][i]);
+    check(d[0] === d[1] && d[0] !== 0 && Math.abs(d[0]) <= 6 && JSON.stringify(tks(a, 'Rotation')) === JSON.stringify(tks(a, 'Position')), () => 'randomize per clip ' + d);
+    check(JSON.stringify(pos(rnd({ seed: 3, time: 6 }))) === JSON.stringify(pos(a)), 'randomize: the same seed gave another result');
+    a = rnd({ seed: 5, time: 0, value: 20 });
+    check(JSON.stringify(tks(a, 'Position')) === '[15,45]' && pos(a).some(([, v]) => Math.abs(v[0] - 0.25) > 1e-6 && Math.abs(v[0] - 0.5) > 1e-6), () => 'randomize values ' + JSON.stringify(pos(a)));
+    // Simplify: a straight move keeps its ends, a bend its corner
+    ({ P, c } = setup(false));
+    for (let f = 0; f <= 30; f++) { c.param('Position').key(f / 30, [f < 15 ? f / 30 : 0.5, f < 15 ? 0.5 : 0.5 + (f - 15) / 30]); }
+    r = P.call('apply', 'reduceKeys', '{}');
+    check(r.ok && r.n === 28 && r.msgKey === 'keys.removed' && JSON.stringify(tks(c, 'Position')) === '[0,15,30]', () => 'simplify ' + JSON.stringify(r) + ' ' + tks(c, 'Position'));
+    ({ P, c } = setup(true)); r = P.call('apply', 'reduceKeys', '{}');
+    check(!r.ok && r.code === 'needThreeKeys', () => 'simplify with two keys ' + JSON.stringify(r));
+    // Key Type: hold, linear and eased between the keys; paths on Position
+    ({ P, c } = setup(true)); P.call('apply', 'keyType', JSON.stringify({ kind: 'hold' }));
+    check(at(c.param('Position'), 1.4)[0] === 0.25 && at(c.param('Position'), 1.5)[0] === 0.5 && at(c.param('Rotation'), 1) === 0, 'key type hold');
+    P.call('apply', 'keyType', JSON.stringify({ kind: 'bezier' }));
+    // an easy ease: 3u^2 - 2u^3 of the way (0.104 at a fifth of the time)
+    check(Math.abs(at(c.param('Position'), 1)[0] - 0.375) < 1e-6 && Math.abs(at(c.param('Position'), 0.7)[0] - 0.276) < 1e-6, () => 'key type bezier (applied again over hold) ' + at(c.param('Position'), 0.7));
+    ({ P, c } = setup(false));
+    c.param('Position').key(0, [0, 0]).key(1, [0.5, 0]).key(1.5, [0.5, 0.5]);
+    P.call('apply', 'keyType', JSON.stringify({ kind: 'rove' }));
+    const px = (s) => { const q = at(c.param('Position'), s); return [q[0] * 1920, q[1] * 1080]; }, step = (s) => Math.hypot(px(s + 1 / 30)[0] - px(s)[0], px(s + 1 / 30)[1] - px(s)[1]);
+    check(Math.abs(step(0.2) - step(1.2)) < 1, () => 'roving: one speed ' + step(0.2) + ' ' + step(1.2));
+    ({ P, c } = setup(false));
+    c.param('Position').key(0, [0.2, 0.5]).key(1, [0.5, 0.2]).key(2, [0.8, 0.5]);
+    P.call('apply', 'keyType', JSON.stringify({ kind: 'curved' }));
+    const mid = at(c.param('Position'), 1);
+    check(Math.abs(mid[0] - 0.5) < 1e-9 && Math.abs(mid[1] - 0.2) < 1e-9 && at(c.param('Position'), 0.5)[1] < 0.35 - 0.01, () => 'curved path ' + at(c.param('Position'), 0.5));
+    ({ P, c } = setup(false)); c.param('Rotation').key(0, 0).key(1, 90);
+    r = P.call('apply', 'keyType', JSON.stringify({ kind: 'straight' }));
+    check(!r.ok && r.code === 'keyTypeSkipped', () => 'path on Rotation ' + JSON.stringify(r));
   });
 
   test('ppro: the motion tools move the clip the way they say', () => {

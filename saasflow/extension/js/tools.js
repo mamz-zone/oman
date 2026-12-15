@@ -671,9 +671,42 @@
   // panel there keeps only what its own host script does (jsx/ppro.jsx, from src/ppro.jsx)
   var PPRO = ['elasticEnd', 'soundLibrary', 'soundDesigner', 'pulse', 'swing', 'spin', 'blink', 'jelly', 'shake', 'bounce', 'autoInOut', 'float',
     'uiSequence', 'camShake', 'handheld', 'earthquake', 'impactShake', 'smartZoom', 'kenBurns', 'overshoot', 'bounceKeys', 'springKeys', 'reverseKeys',
-    'stopMotion', 'loop', 'selfCheck'];
+    'stopMotion', 'loop', 'smartEase', 'mathEase', 'squashStretch', 'retime', 'mirrorKeys', 'staggerKeys', 'alignKeys', 'randomKeys', 'reduceKeys', 'keyType',
+    'selfCheck'];
   // settings Premiere Pro has nothing for (motion blur of the shakes, the earthquake's dust)
-  var PP_HIDE = { camShake: ['blur'], handheld: ['blur'], earthquake: ['blur', 'dust'], impactShake: ['blur'] };
+  // and the key tools' settings for selected keys (Premiere Pro does not tell a script which keys are selected: they all are)
+  var PP_HIDE = { camShake: ['blur'], handheld: ['blur'], earthquake: ['blur', 'dust'], impactShake: ['blur'], retime: ['ripple'], mirrorKeys: ['push'],
+    staggerKeys: ['what'], reduceKeys: ['smooth'], keyType: ['side'] };
+  // the key tools as they work in Premiere Pro
+  var PP_DESC = {
+    smartEase: ['Draw the speed between keyframes on a value or speed graph, or pick one of almost fifty ready curves, keep favourites and save and share your own. In Premiere Pro it works on every keyframe of the selected clips’ Motion and Opacity, writes the curve as keyframes (one a frame) and can read a curve back from your keys. Apply again to change it; Remove puts your keys back.',
+      'ارسم السرعة بين المفاتيح على جراف القيمة أو السرعة، أو اختر من قرابة خمسين منحنى جاهز، واحفظ المفضلة وشارك منحنياتك. في بريمير برو تعمل على كل مفاتيح Motion والشفافية في المقاطع المحددة، وتكتب المنحنى كمفاتيح (مفتاح لكل إطار)، وتقدر تقرأ المنحنى من مفاتيحك. طبّق مرة أخرى لتغييره، وزر الإزالة يرجّع مفاتيحك.'],
+    mathEase: ['Curves a bezier handle cannot draw: elastic, bounce, back, spring, steps and smoother-step, between the keys of the selected clips (every segment, the first or the last). The curve is written as keyframes, one a frame; apply again to change it, Remove puts your keys back.',
+      'منحنيات لا يرسمها مقبض البيزيه: مطاطي، ارتداد، تجاوز، زنبرك، خطوات وتنعيم فائق، بين مفاتيح المقاطع المحددة (كل جزء أو الجزء الأول أو الأخير). يُكتب المنحنى كمفاتيح، مفتاح لكل إطار؛ طبّق مرة أخرى لتغييره، وزر الإزالة يرجّع مفاتيحك.'],
+    squashStretch: ['The clip stretches along its motion while its Position moves fast and squashes when it stops, keeping its volume. Animate Position with keyframes first; the stretch is written on Scale and Scale Width (Uniform Scale goes off).',
+      'المقطع يتمدد باتجاه حركته حين يتحرك موضعه بسرعة وينضغط عند التوقف، مع الحفاظ على حجمه. حرّك الموضع (Position) بالمفاتيح أولاً؛ يُكتب التمدد على Scale و Scale Width (ويُطفأ Uniform Scale).'],
+    retime: ['Makes the keyframes of the selected clips faster or slower by a percentage, around the first key, the last key, the playhead or the centre. Every key of the clips’ Motion and Opacity moves (Premiere Pro does not tell a script which keys are selected).',
+      'تسرّع أو تبطّئ مفاتيح المقاطع المحددة بنسبة مئوية، حول أول مفتاح أو آخر مفتاح أو مؤشر الوقت أو المنتصف. تتحرك كل مفاتيح Motion والشفافية في المقاطع (بريمير برو لا يخبر السكربت بالمفاتيح المحددة).'],
+    mirrorKeys: ['Adds the way back: a reversed copy of the clip’s keys after them, with a hold in between. One click turns an intro into an intro and outro.',
+      'تضيف طريق العودة: نسخة معكوسة من مفاتيح المقطع بعدها مع توقف بينهما. بنقرة واحدة تصبح حركة الدخول دخولًا وخروجًا.'],
+    staggerKeys: ['Offsets the keys of each selected clip by a few frames so they start one after another: in selection order, top track to bottom, from the centre or at random, evenly or bunched up. With one clip, its animated settings take turns.',
+      'تزيح مفاتيح كل مقطع محدد بعدد إطارات لتبدأ واحدًا بعد الآخر: حسب ترتيب التحديد، من المسار الأعلى للأسفل، من المنتصف أو عشوائيًا، بتوزيع متساوٍ أو متقارب. مع مقطع واحد تتناوب إعداداته المتحركة.'],
+    alignKeys: ['Moves the keys of the selected clips so they start (or end) at the playhead, the clip’s start or end, or the start of the sequence, together or each setting on its own.',
+      'تنقل مفاتيح المقاطع المحددة لتبدأ (أو تنتهي) عند مؤشر الوقت أو بداية المقطع أو نهايته أو بداية التسلسل، معًا أو كل إعداد لوحده.'],
+    randomKeys: ['Shifts keys by a random few frames and nudges their values, per clip or per key, for an organic, less mechanical feel. The seed gives the same result again.',
+      'تزيح المفاتيح بعدد عشوائي من الإطارات وتغيّر قيمها قليلًا، لكل مقطع أو لكل مفتاح، لحركة طبيعية أقل آلية. نفس البذرة تعطي نفس النتيجة.'],
+    reduceKeys: ['Removes the keys the motion does not need (within a tolerance). Great after the tools that write a key every frame.',
+      'تحذف المفاتيح غير الضرورية للحركة (ضمن نسبة سماح). مفيدة بعد الأدوات التي تكتب مفتاحًا لكل إطار.'],
+    keyType: ['Gives the motion between the keys of the selected clips a type: linear, eased (bezier), smooth (auto or continuous), hold, or roving at one speed, or makes Position’s path straight or curved. It is written as keyframes, one a frame; Remove puts your keys back.',
+      'تعطي الحركة بين مفاتيح المقاطع المحددة نوعًا: خطي، أو تنعيم في البداية والنهاية (بيزيه)، أو انسيابي (تلقائي أو مستمر)، أو ثابت (Hold)، أو بسرعة واحدة (Roving)، أو تجعل مسار الموضع مستقيمًا أو منحنيًا. تُكتب الحركة كمفاتيح، مفتاح لكل إطار، وزر الإزالة يرجّع مفاتيحك.']
+  };
+  // the dropdown words of the key tools in Premiere Pro
+  var PP_ITEMS = {
+    alignKeys: { to: [['Playhead', 'Clip Start', 'Clip End', 'Sequence Start'], ['مؤشر الوقت', 'بداية المقطع', 'نهاية المقطع', 'بداية التسلسل']],
+      edge: [['First Key', 'Last Key'], ['أول مفتاح', 'آخر مفتاح']] },
+    randomKeys: { mode: [['Per Clip', 'Per Key'], ['لكل مقطع', 'لكل مفتاح']] },
+    staggerKeys: { order: [['Selection', 'Top Track First', 'Bottom Track First', 'Center Out', 'Random'], ['ترتيب التحديد', 'المسار الأعلى أولاً', 'المسار الأسفل أولاً', 'من المنتصف', 'عشوائي']] }
+  };
   function ppWords(v) {
     if (!Array.isArray(v)) { return v; }
     return [String(v[0] || '').replace(/\bcompositions?\b/g, 'sequence').replace(/\bcomps?\b/g, 'sequence').replace(/\blayers\b/g, 'clips').replace(/\blayer\b/g, 'clip')
@@ -706,9 +739,17 @@
     PPRO.forEach(function (id) {
       var m = META[id];
       if (!m || id === 'soundLibrary' || id === 'soundDesigner' || id === 'selfCheck') { return; }
-      m.action = true;
+      m.action = m.action || true;
       m.ppUndo = true;
-      if (id !== 'elasticEnd') { m.desc = ppWords(m.desc); }
+      if (PP_DESC[id]) { m.desc = PP_DESC[id]; }
+      else if (id !== 'elasticEnd') { m.desc = ppWords(m.desc); }
+      Object.keys(PP_ITEMS[id] || {}).forEach(function (k) {
+        var w = PP_ITEMS[id][k], x = m.c && m.c[k];
+        ((D[id] || {}).controls || []).forEach(function (c) { if (c[0] === k && c[3] && c[3].items && c[3].items.length === w[0].length) { c[3].items = w[0].slice(); } });
+        if (Array.isArray(x)) { m.c[k] = [x[0], w[1].slice()]; }
+        else if (x && typeof x === 'object') { m.c[k] = Object.assign({}, x, { items: w[1].slice() }); }
+        else { m.c = m.c || {}; m.c[k] = { ar: typeof x === 'string' ? x : undefined, items: w[1].slice() }; }
+      });
       if (m.need === 'none') {
         m.need = 'layers';
         m.desc = [m.desc[0] + ' In Premiere Pro it works on the selected clips.', m.desc[1] + ' في بريمير برو يعمل على المقاطع المحددة.'];

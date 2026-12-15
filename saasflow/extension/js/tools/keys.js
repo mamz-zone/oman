@@ -350,6 +350,14 @@
     store.set('recent', list.slice(0, 12));
   }
 
+  // what Curve Studio says in Premiere Pro, where it works on the selected clips' keys
+  var TX_PP = {
+    readTip: ['Read the curve between the first two keys of a selected clip', 'اقرأ المنحنى بين أول مفتاحين في مقطع محدد'],
+    liveTip: ['Apply to the selected clips’ keys while you edit', 'طبّق على مفاتيح المقاطع المحددة أثناء التعديل'],
+    keysOn: ['{n} keys on {p} settings', '{n} مفاتيح على {p} إعدادات'], keysOne: ['{n} keys on 1 setting', '{n} مفاتيح على إعداد واحد'],
+    noKeys: ['Select clips with keyframes', 'حدّد مقاطع فيها مفاتيح'], noComp: ['Open a sequence', 'افتح تسلسلًا'],
+    readNone: ['Select a clip with two keys on a setting to read their curve.', 'حدّد مقطعًا فيه مفتاحان في نفس الإعداد لقراءة منحناهما.']
+  };
   var TX = {
     value: ['Value', 'القيمة'], speed: ['Speed', 'السرعة'],
     read: ['Read keys', 'اقرأ المفاتيح'], readTip: ['Read the curve of the selected keys', 'اقرأ منحنى المفاتيح المحددة'],
@@ -425,8 +433,8 @@
   // ------------------------------------------------------------------ Curve Studio: the editor
   SF.widgets = SF.widgets || {};
   SF.widgets.curves = function (api) {
-    var el = api.el, tx = function (k, v) { var s = api.pick(TX[k]); if (v) { for (var n in v) { if (v.hasOwnProperty(n)) { s = s.split('{' + n + '}').join(v[n]); } } } return s; };
-    var p = api.p();
+    var el = api.el, tx = function (k, v) { var s = api.pick((PP && TX_PP[k]) || TX[k]); if (v) { for (var n in v) { if (v.hasOwnProperty(n)) { s = s.split('{' + n + '}').join(v[n]); } } } return s; };
+    var p = api.p(), PP = !!(SF.host && SF.host.app === 'PPRO');
     if (!p.side) { p.side = 'both'; }
     if (!p.scope) { p.scope = 'sel'; }
     if (!p.split) { p.split = 'auto'; }
@@ -528,6 +536,8 @@
       el('div', { class: 'row-hint', text: tx('splitHint') })
     ]);
     opts.appendChild(splitRow);
+    // Premiere Pro: every key of the selected clips, and Position needs no split (the curve is written frame by frame)
+    if (PP) { scopeRow.classList.add('hidden'); }
 
     // ---------------- the library
     var cat = store.get('cat', 'all'), query = '', saving = false;
@@ -897,7 +907,7 @@
       readout.appendChild(el('span', { html: api.esc(tx('leaving')) + ' <b>' + Math.round(c[0] * 100) + '%</b> · <b>' + f(so) + '×</b>' }));
       readout.appendChild(el('span', { html: api.esc(tx('arriving')) + ' <b>' + Math.round((1 - c[2]) * 100) + '%</b> · <b>' + f(si) + '×</b>' }));
       var over = c[1] < 0 || c[1] > 1 || c[3] < 0 || c[3] > 1;
-      splitRow.classList.toggle('hidden', !over);
+      splitRow.classList.toggle('hidden', !over || PP);
       var on = api.p().split !== 'off';
       splitSw.className = 'switch' + (on ? ' on' : '');
       splitSw.setAttribute('aria-checked', on ? 'true' : 'false');

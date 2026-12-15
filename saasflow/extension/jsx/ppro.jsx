@@ -509,6 +509,23 @@ var SaaSFlowPP = (function () {
             k = 1 - z - (onOff(p.centerFocus, true) ? e : 0);
             return { s: z, x: fx * k, y: fy * k };
         },
+        squashStretch: function (c, p) {
+            var fd = 1 / c.fps, am = num(p.stretch, 30) / 100, im = num(p.impact, 40) / 100, ref = Math.max(num(p.speed, 1500), 1), vn, X, Y, bx = 0, by = 0, best = 0, j, vp, wg, dx, dy, q;
+            function vel(t) { var a = c.posAt(t + fd / 2), b = c.posAt(t - fd / 2); return [(a[0] - b[0]) / fd, (a[1] - b[1]) / fd]; }
+            vn = vel(c.t);
+            X = 1 + am * Math.min(Math.abs(vn[0]) / ref, 1.5); Y = 1 + am * Math.min(Math.abs(vn[1]) / ref, 1.5);
+            if (im > 0) {
+                for (j = 1; j <= 8; j++) {
+                    vp = vel(c.t - j * fd); wg = Math.exp(-j / 3);
+                    dx = Math.max(Math.abs(vp[0]) - Math.abs(vn[0]), 0) / ref * wg; dy = Math.max(Math.abs(vp[1]) - Math.abs(vn[1]), 0) / ref * wg;
+                    if (dx + dy > best) { best = dx + dy; bx = dx; by = dy; }
+                }
+                bx = Math.min(bx, 1.5); by = Math.min(by, 1.5);
+                X = X / (1 + im * bx) * (1 + im * by); Y = Y / (1 + im * by) * (1 + im * bx);
+            }
+            q = Math.sqrt(X * Y);
+            return Math.abs(X - Y) < 1e-6 ? {} : { sx: X / q, sy: Y / q };
+        },
         kenBurns: function (c, p) {
             var e = ease(p.easing || 'inout', c.t / Math.max(c.dur, 0.01)), a = num(p.from, 100) / 100, b = num(p.to, 118) / 100;
             return { s: a + (b - a) * e, x: num(p.panX, -60) * e, y: num(p.panY, -24) * e, r: num(p.rotate, 0) * e };
@@ -665,15 +682,17 @@ var SaaSFlowPP = (function () {
         var FT = frameTicks(seq), S0 = tk(clip.start), E0 = tk(clip.end), f0 = Math.ceil(S0 / FT - 1e-6);
         return { FT: FT, S0: S0, E0: E0, f0: f0, f1: Math.min(Math.ceil(E0 / FT - 1e-6) - 1, f0 + MAXF), dur: (E0 - S0) / TPS, fps: TPS / FT,
             W: num(seq.frameSizeHorizontal, 1920), H: num(seq.frameSizeVertical, 1080), idx: idx, n: n, seed: hashStr(clipId(clip)) % 997, t: 0,
-            cin: tk(clip.inPoint) / TPS, cout: tk(clip.outPoint) / TPS };
+            cin: tk(clip.inPoint) / TPS, cout: tk(clip.outPoint) / TPS, sh: tk(clip.inPoint) - S0 };
     }
     // a tool that moves the whole clip: every frame of the clip, on top of what its settings already do
     function bakeClip(seq, clip, tool, p, fn, idx, n) {
         var C = chans(clip), c, sh, F, out = [], i, o, use = {}, pv = false, w = 0, uni = true, T, s, sx, sy, bS, bW, b, dx, dy, px, py, th, cs, sn;
-        var Pp = [], Sc = [], SW = [], Ro = [], Op = [];
+        var Pp = [], Sc = [], SW = [], Ro = [], Op = [], pc = {};
         if (!C) { return 0; }
         undoTool(clip, tool, C);
         c = clipCtx(seq, clip, idx, n); sh = tk(clip.inPoint) - c.S0; F = c.f1 - c.f0 + 1;
+        // where the clip is (in pixels) at t seconds from its start, for the tools that follow its motion
+        c.posAt = function (t) { var T = Math.round(t * TPS) + tk(clip.inPoint), v; if (!pc.hasOwnProperty(T)) { v = vec(valAt(C.pos, T)); pc[T] = [v[0] * c.W, v[1] * c.H]; } return pc[T]; };
         for (i = 0; i < F; i++) {
             c.t = ((c.f0 + i) * c.FT - c.S0) / TPS;
             o = fn(c, p) || {};
@@ -730,11 +749,13 @@ var SaaSFlowPP = (function () {
         for (i = 0; i < ts.length; i++) { pairs.push([ts[i], R.v(ts[i] / TPS)]); }
         return pairs.length ? writePairs(clip, tool, it.i, pr, pairs, !isArr(pr.getValueAtKey(ks[0]))) : 0;
     }
+    var SKIP = { n: 0 };
     function bakeKeyed(seq, clip, tool, p, fn) {
         var ps = keyedAll(clip), c = clipCtx(seq, clip, 0, 1), w = 0, j;
         for (j = 0; j < ps.length; j++) { undoSlot(ps[j].p, rid(clip, tool, ps[j].i)); }
         ps = keyedAll(clip);
         for (j = 0; j < ps.length; j++) { w += keyedOne(clip, tool, p, fn, ps[j], c); }
+        SKIP.n += c.skipped || 0;
         return w;
     }
     // the keys in the other order: the last key's value at the first key's time, and so on
@@ -755,6 +776,427 @@ var SaaSFlowPP = (function () {
         for (j = 0; j < ps.length; j++) { w += reverseOne(clip, ps[j]); }
         return w;
     }
+    // ------------------------------------------------------------------ more keyframe tools
+    // the curves Math Curves draws between keys: u from 0 to 1 by type (1 to 12), strength and count
+    var MATH = ['elasticOut', 'elasticIn', 'elasticInOut', 'bounceOut', 'bounceIn', 'bounceInOut', 'backOut', 'backIn', 'backInOut', 'spring', 'steps', 'smoother'];
+    function mEl(x, n, am) { var w = (2 * n + 0.5) * Math.PI, A = 0.02 + 0.5 * am, d = -Math.log(A) * w / Math.PI; return 1 - Math.exp(-d * x) * Math.cos(w * x); }
+    function mBo(x, n, am) {
+        var r = 0.25 + 0.6 * am, s = 0, k, T0, g, tc, dk, tau, vk;
+        for (k = 1; k <= n; k++) { s += Math.pow(r, k); }
+        T0 = 1 / (1 + 2 * s); g = 2 / (T0 * T0);
+        if (x < T0) { return (x / T0) * (x / T0); }
+        tc = T0;
+        for (k = 1; k <= n; k++) {
+            dk = 2 * T0 * Math.pow(r, k);
+            if (x < tc + dk) { tau = x - tc; vk = Math.pow(r, k) * 2 / T0; return 1 - (vk * tau - g * tau * tau / 2); }
+            tc += dk;
+        }
+        return 1;
+    }
+    function mSp(x, n, am) {
+        var w = Math.PI * (n + 0.5), z = 0.06 + 0.5 * (1 - am), d = z * w;
+        function h(u) { return 1 - Math.exp(-d * u) * (Math.cos(w * u) + (d / w) * Math.sin(w * u)); }
+        return h(x) / h(1);
+    }
+    function mathF(u, ty, am, n) {
+        var s = 3.4 * am, s2 = s * 1.525, q;
+        if (ty === 1) { return mEl(u, n, am); }
+        if (ty === 2) { return 1 - mEl(1 - u, n, am); }
+        if (ty === 3) { return u < 0.5 ? (1 - mEl(1 - 2 * u, n, am)) / 2 : (1 + mEl(2 * u - 1, n, am)) / 2; }
+        if (ty === 4) { return mBo(u, n, am); }
+        if (ty === 5) { return 1 - mBo(1 - u, n, am); }
+        if (ty === 6) { return u < 0.5 ? (1 - mBo(1 - 2 * u, n, am)) / 2 : (1 + mBo(2 * u - 1, n, am)) / 2; }
+        if (ty === 7) { q = u - 1; return 1 + (s + 1) * q * q * q + s * q * q; }
+        if (ty === 8) { return (s + 1) * u * u * u - s * u * u; }
+        if (ty === 9) { q = 2 * u; if (q < 1) { return q * q * ((s2 + 1) * q - s2) / 2; } q -= 2; return (q * q * ((s2 + 1) * q + s2) + 2) / 2; }
+        if (ty === 10) { return mSp(u, n, am); }
+        if (ty === 11) { return Math.min(Math.floor(u * n + 1e-6) / n, 1); }
+        return u * u * u * (u * (6 * u - 15) + 10);
+    }
+    // a cubic-bezier ease [x1, y1, x2, y2] as a function of u
+    function bezF(c) {
+        function b(s, p1, p2) { return 3 * (1 - s) * (1 - s) * s * p1 + 3 * (1 - s) * s * s * p2 + s * s * s; }
+        return function (u) {
+            var lo = 0, hi = 1, s, i;
+            if (u <= 0) { return 0; }
+            if (u >= 1) { return 1; }
+            for (i = 0; i < 40; i++) { s = (lo + hi) / 2; if (b(s, c[0], c[2]) < u) { lo = s; } else { hi = s; } }
+            return b((lo + hi) / 2, c[1], c[3]);
+        };
+    }
+    function curveOf(p) { return [clamp(num(p.x1, 0.33), 0.001, 1), clamp(num(p.y1, 0), -3, 4), clamp(num(p.x2, 0.67), 0, 0.999), clamp(num(p.y2, 1), -3, 4)]; }
+    // a curve F (0 to 1) from key to key: in every segment, the first one or the last one
+    function segCurve(K, F, which) {
+        var n = K.kt.length, s0 = which === 'last' ? n - 2 : 0, s1 = which === 'first' ? 0 : n - 2;
+        return { a: K.kt[s0], b: K.kt[s1 + 1], v: function (t) {
+            var k = s0, d;
+            while (k < s1 && t >= K.kt[k + 1] - 1e-9) { k++; }
+            d = K.kt[k + 1] - K.kt[k];
+            return d > 0 ? vadd(K.kv[k], vmul(vsub(K.kv[k + 1], K.kv[k]), F(clamp((t - K.kt[k]) / d, 0, 1)))) : K.V(t);
+        } };
+    }
+    // smooth through the keys: the slope at a key from its neighbours (flat at a peak when 'flat'), no overshoot when 'flat'
+    function hermite(K, flat) {
+        var n = K.kt.length, D = K.kv[0].length, m = [], i, d, s0, s1;
+        function sl(i, d) { return (K.kv[i + 1][d] - K.kv[i][d]) / (K.kt[i + 1] - K.kt[i]); }
+        for (i = 0; i < n; i++) {
+            m.push([]);
+            for (d = 0; d < D; d++) {
+                if (i === 0) { m[i].push(sl(0, d)); continue; }
+                if (i === n - 1) { m[i].push(sl(n - 2, d)); continue; }
+                s0 = sl(i - 1, d); s1 = sl(i, d);
+                m[i].push((flat && s0 * s1 <= 0) ? 0 : (K.kv[i + 1][d] - K.kv[i - 1][d]) / (K.kt[i + 1] - K.kt[i - 1]));
+            }
+        }
+        return { a: K.kt[0], b: K.kt[n - 1], v: function (t) {
+            var k = 0, h, u, o = [], d, a, b, g, p0, p1, sc;
+            while (k < n - 2 && t >= K.kt[k + 1] - 1e-9) { k++; }
+            h = K.kt[k + 1] - K.kt[k]; u = clamp((t - K.kt[k]) / h, 0, 1);
+            for (d = 0; d < D; d++) {
+                p0 = K.kv[k][d]; p1 = K.kv[k + 1][d]; a = m[k][d] * h; b = m[k + 1][d] * h; g = p1 - p0;
+                if (flat) {
+                    // the slopes may not run past the next key (monotone)
+                    if (Math.abs(g) < 1e-12) { a = 0; b = 0; } else {
+                        if (a / g < 0) { a = 0; }
+                        if (b / g < 0) { b = 0; }
+                        sc = (a / g) * (a / g) + (b / g) * (b / g);
+                        if (sc > 9) { sc = 3 / Math.sqrt(sc); a *= sc; b *= sc; }
+                    }
+                }
+                o.push((2 * u * u * u - 3 * u * u + 1) * p0 + (u * u * u - 2 * u * u + u) * a + (-2 * u * u * u + 3 * u * u) * p1 + (u * u * u - u * u) * b);
+            }
+            return o;
+        } };
+    }
+    // Position along its path, in pixels: the share of the way from key k to the next one at t, as the motion has it now
+    function pathPlan(K) {
+        var n = K.kt.length, W = K.c.W, H = K.c.H, segs = [], k, j, m = 16, t, p, q, L;
+        function px(v) { return [v[0] * W, v[1] * H]; }
+        for (k = 0; k < n - 1; k++) {
+            L = [0]; q = px(K.kv[k]);
+            for (j = 1; j <= m; j++) { t = K.kt[k] + (K.kt[k + 1] - K.kt[k]) * j / m; p = px(K.V(t)); L.push(L[j - 1] + Math.sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]))); q = p; }
+            segs.push(L);
+        }
+        return { px: px, share: function (k, t) {
+            var L = segs[k], x = clamp((t - K.kt[k]) / (K.kt[k + 1] - K.kt[k]), 0, 1) * m, j = Math.min(Math.floor(x), m - 1), s;
+            if (!(L[m] > 1e-9)) { return x / m; }
+            s = L[j] + (L[j + 1] - L[j]) * (x - j);
+            return s / L[m];
+        } };
+    }
+    function catmull(a, b, c, d, u) {
+        var o = [], i;
+        for (i = 0; i < b.length; i++) { o.push(0.5 * (2 * b[i] + (c[i] - a[i]) * u + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * u * u + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * u * u * u)); }
+        return o;
+    }
+    KEYED.mathEase = function (K, p) {
+        var ty = 1, i, am = clamp(num(p.amount, 45), 0, 100) / 100, cnt = Math.max(Math.round(num(p.count, 3)), 1);
+        for (i = 0; i < MATH.length; i++) { if (MATH[i] === p.curve) { ty = i + 1; } }
+        return segCurve(K, function (u) { return mathF(u, ty, am, cnt); }, p.segments === 'first' || p.segments === 'last' ? p.segments : 'all');
+    };
+    // Curve Studio: the curve on every segment; one side only leaves the other side straight
+    KEYED.smartEase = function (K, p) {
+        var c = curveOf(p);
+        if (p.side === 'out') { c[2] = 2 / 3; c[3] = 2 / 3; }
+        if (p.side === 'in') { c[0] = 1 / 3; c[1] = 1 / 3; }
+        return segCurve(K, bezF(c), 'all');
+    };
+    // Key Type: the motion between the keys as that type would draw it
+    KEYED.keyType = function (K, p) {
+        var n = K.kt.length, kind = String(p.kind || 'auto'), P, pts = [], i, tot = 0, cum = [0], F, a, b;
+        if (kind === 'hold') { return { a: K.kt[0], b: K.kt[n - 1], v: function (t) { var k = keyAt(K, 0, t); return K.kv[k < 0 ? 0 : k]; } }; }
+        if (kind === 'linear') { return segCurve(K, function (u) { return u; }, 'all'); }
+        if (kind === 'bezier') { return segCurve(K, bezF([1 / 3, 0, 2 / 3, 1]), 'all'); }
+        if (kind === 'auto' || kind === 'cont') { return hermite(K, kind === 'auto'); }
+        if ((kind !== 'rove' && kind !== 'straight' && kind !== 'curved') || K.kind !== 'pos' || (kind === 'rove' && n < 3)) { K.c.skipped = (K.c.skipped || 0) + 1; return null; }
+        P = pathPlan(K);
+        for (i = 0; i < n; i++) { pts.push(P.px(K.kv[i])); }
+        function back(v) { return [v[0] / K.c.W, v[1] / K.c.H]; }
+        if (kind === 'straight' || kind === 'curved') {
+            return { a: K.kt[0], b: K.kt[n - 1], v: function (t) {
+                var k = 0, u;
+                while (k < n - 2 && t >= K.kt[k + 1] - 1e-9) { k++; }
+                u = P.share(k, t);
+                if (kind === 'straight') { return back(vadd(pts[k], vmul(vsub(pts[k + 1], pts[k]), u))); }
+                return back(catmull(pts[Math.max(k - 1, 0)], pts[k], pts[k + 1], pts[Math.min(k + 2, n - 1)], u));
+            } };
+        }
+        // roving: the same path at one speed from the first key to the last
+        a = K.kt[0]; b = K.kt[n - 1];
+        F = Math.max(Math.round((b - a) * K.c.fps * 2), 8);
+        for (i = 1; i <= F; i++) { cum.push(cum[i - 1] + vlen(vsub(P.px(K.V(a + (b - a) * i / F)), P.px(K.V(a + (b - a) * (i - 1) / F))))); }
+        tot = cum[F];
+        return { a: a, b: b, v: function (t) {
+            var s = clamp((t - a) / (b - a), 0, 1) * tot, lo = 0, hi = F, md, f;
+            if (!(tot > 1e-9)) { return K.V(t); }
+            while (hi - lo > 1) { md = (lo + hi) >> 1; if (cum[md] < s) { lo = md; } else { hi = md; } }
+            f = cum[hi] > cum[lo] ? (s - cum[lo]) / (cum[hi] - cum[lo]) : 0;
+            return K.V(a + (b - a) * (lo + f) / F);
+        } };
+    };
+
+    // ------------------------------------------------------------------ tools that move keys: Time Stretch, Go And Back,
+    // Stagger, Align, Randomize and Simplify. Every key of the selected clips' keyed settings counts as selected
+    // (Premiere Pro does not tell a script which keys are selected); Remove puts the keys back as they were.
+    function pairsOf(pr) { var ks = pr.getKeys() || [], o = [], i; for (i = 0; i < ks.length; i++) { o.push([tk(ks[i]), pr.getValueAtKey(ks[i])]); } return o; }
+    function putKeys(clip, tool, it, list) {
+        var orig = pairsOf(it.p), last = {}, out = [], i;
+        for (i = 0; i < list.length; i++) { list[i][0] = Math.max(Math.round(list[i][0]), 0); last[list[i][0]] = i; }
+        for (i = 0; i < list.length; i++) { if (last[list[i][0]] === i) { out.push(list[i]); } }
+        out.sort(function (a, b) { return a[0] - b[0]; });
+        setKeys(it.p, out);
+        BAKED[rid(clip, tool, it.i)] = { kind: 'set', orig: orig, now: keySet(it.p) };
+        return out.length;
+    }
+    // a seeded generator (the After Effects tool's, so that a seed gives the same order)
+    function rng(seed) {
+        var s = (Math.floor(Math.abs(num(seed, 1))) % 2147483646) + 1, i;
+        function next() { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }
+        for (i = 0; i < 12; i++) { next(); }
+        return next;
+    }
+    function trackIx(seq, clip) {
+        var id = clipId(clip), i, j, cl;
+        try { for (i = 0; i < seq.videoTracks.numTracks; i++) { cl = seq.videoTracks[i].clips; for (j = 0; j < cl.numItems; j++) { if (clipId(cl[j]) === id) { return i; } } } } catch (e) { }
+        return 0;
+    }
+    // on the sequence frames, in the clip's media time
+    function snapT(c, T, on) { return on ? Math.round((T - c.sh) / c.FT) * c.FT + c.sh : Math.round(T); }
+    function spanOf(u, own) {
+        var lo = Infinity, hi = -Infinity, j, ks, L = own ? [own] : u.ps;
+        for (j = 0; j < L.length; j++) { ks = keySet(L[j].p); if (ks.length) { lo = Math.min(lo, ks[0] - u.c.sh); hi = Math.max(hi, ks[ks.length - 1] - u.c.sh); } }
+        return [lo, hi];
+    }
+    function shiftAll(u, tool, it, d, sn) {
+        var L = pairsOf(it.p), i;
+        for (i = 0; i < L.length; i++) { L[i][0] = snapT(u.c, L[i][0] + d, sn); }
+        return putKeys(u.clip, tool, it, L);
+    }
+    var MOVE = {
+        retime: function (seq, U, p) {
+            var f = clamp(num(p.amount, 50), 1, 2000) / 100, sn = onOff(p.snap, true), lo = Infinity, hi = -Infinity, i, j, s, tp, L, k, n = 0, props = 0;
+            for (i = 0; i < U.length; i++) { s = spanOf(U[i]); lo = Math.min(lo, s[0]); hi = Math.max(hi, s[1]); }
+            tp = p.pivot === 'last' ? hi : (p.pivot === 'center' ? (lo + hi) / 2 : (p.pivot === 'playhead' ? tk(seq.getPlayerPosition()) : lo));
+            for (i = 0; i < U.length; i++) {
+                for (j = 0; j < U[i].ps.length; j++) {
+                    L = pairsOf(U[i].ps[j].p);
+                    for (k = 0; k < L.length; k++) { L[k][0] = snapT(U[i].c, tp + (L[k][0] - U[i].c.sh - tp) * f + U[i].c.sh, sn); }
+                    n += putKeys(U[i].clip, 'retime', U[i].ps[j], L); props++;
+                }
+            }
+            return ok(n, { props: props });
+        },
+        mirrorKeys: function (seq, U, p) {
+            var i, j, k, L, out, c, hold, tm, n = 0, props = 0;
+            for (i = 0; i < U.length; i++) {
+                c = U[i].c; hold = Math.max(Math.round(num(p.hold, 15)), 0) * c.FT;
+                for (j = 0; j < U[i].ps.length; j++) {
+                    L = pairsOf(U[i].ps[j].p); out = L.slice(0); tm = L[L.length - 1][0];
+                    if (hold > 0) { out.push([tm + hold, L[L.length - 1][1]]); }
+                    for (k = L.length - 2; k >= 0; k--) { out.push([tm + hold + (tm - L[k][0]), L[k][1]]); }
+                    n += putKeys(U[i].clip, 'mirrorKeys', U[i].ps[j], out); props++;
+                }
+            }
+            return ok(n, { props: props });
+        },
+        staggerKeys: function (seq, U, p) {
+            var units = [], i, j, n, ord = [], R = rng(p.seed), up, mid, rank, u, delta, moved = 0, sn = onOff(p.snap, true), step;
+            for (i = 0; i < U.length; i++) { units.push({ u: U[i], ps: U[i].ps, tr: trackIx(seq, U[i].clip), st: tk(U[i].clip.start) }); }
+            // one clip: its settings take turns instead
+            if (units.length === 1 && U[0].ps.length > 1) { units = []; for (i = 0; i < U[0].ps.length; i++) { units.push({ u: U[0], ps: [U[0].ps[i]], tr: 0, st: i }); } }
+            n = units.length;
+            if (n < 2) { return fail('needTwo'); }
+            step = num(p.offset, 4) * U[0].c.FT;
+            for (i = 0; i < n; i++) { ord.push({ x: units[i], k: i, r: R() }); }
+            if (p.order === 'top' || p.order === 'bottom') {
+                up = p.order === 'top' ? -1 : 1;
+                ord.sort(function (a, b) { var d = (a.x.tr - b.x.tr) * up; if (d === 0) { d = a.x.st - b.x.st; } return d !== 0 ? d : a.k - b.k; });
+            } else if (p.order === 'random') { ord.sort(function (a, b) { return a.r - b.r; }); }
+            mid = (n - 1) / 2;
+            for (i = 0; i < n; i++) {
+                rank = p.order === 'center' ? Math.abs(ord[i].k - mid) * 2 : i;
+                u = n > 1 ? rank / (n - 1) : 0;
+                if (p.spacing === 'in') { u = u * u; } else if (p.spacing === 'out') { u = 1 - (1 - u) * (1 - u); }
+                delta = step * (n - 1) * u;
+                if (Math.abs(delta) < 1) { continue; }
+                for (j = 0; j < ord[i].x.ps.length; j++) { moved += shiftAll(ord[i].x.u, 'staggerKeys', ord[i].x.ps[j], delta, sn); }
+            }
+            return ok(n, { keys: moved });
+        },
+        alignKeys: function (seq, U, p) {
+            var i, j, u, c, target, sp, own, from, last = p.edge === 'last', together = onOff(p.together, true), sn = onOff(p.snap, true), n = 0, props = 0, d, ph = tk(seq.getPlayerPosition());
+            for (i = 0; i < U.length; i++) {
+                u = U[i]; c = u.c;
+                target = p.to === 'in' ? c.S0 : (p.to === 'out' ? c.E0 : (p.to === 'zero' ? 0 : ph));
+                sp = spanOf(u);
+                for (j = 0; j < u.ps.length; j++) {
+                    own = spanOf(u, u.ps[j]);
+                    from = together ? (last ? sp[1] : sp[0]) : (last ? own[1] : own[0]);
+                    // keys cannot go before the start of the clip's media
+                    d = Math.max(target - from, -(own[0] + c.sh));
+                    if (Math.abs(d) < 1) { continue; }
+                    n += shiftAll(u, 'alignKeys', u.ps[j], d, sn); props++;
+                }
+            }
+            return n ? ok(n, { props: props }) : ok(0, { props: 0, msgKey: 'pp.aligned' });
+        },
+        randomKeys: function (seq, U, p) {
+            var R = rng(p.seed), i, j, k, d, u, L, off, tj, vj = Math.max(num(p.value, 0), 0) / 100, perKey = p.mode === 'key', sn = onOff(p.snap, true), n = 0, props = 0;
+            var lo, hi, rg, v, sc, gap, kind, mn;
+            for (i = 0; i < U.length; i++) {
+                u = U[i]; tj = Math.max(num(p.time, 4), 0) * u.c.FT; off = (R() * 2 - 1) * tj;
+                for (j = 0; j < u.ps.length; j++) {
+                    L = pairsOf(u.ps[j].p); kind = u.ps[j].kind; rg = null;
+                    if (vj > 0) {
+                        lo = null; hi = null;
+                        for (k = 0; k < L.length; k++) {
+                            v = vec(L[k][1]);
+                            if (!lo) { lo = v.slice(0); hi = v.slice(0); }
+                            for (d = 0; d < v.length; d++) { lo[d] = Math.min(lo[d], v[d]); hi[d] = Math.max(hi[d], v[d]); }
+                        }
+                        // at least a pixel (Position is a share of the frame), a percent or a degree
+                        rg = [];
+                        for (d = 0; d < lo.length; d++) { mn = kind === 'pos' || kind === 'anc' ? 1 / (d ? u.c.H : u.c.W) : 1; rg.push(Math.max(hi[d] - lo[d], Math.abs(hi[d]) * 0.2, mn)); }
+                    }
+                    for (k = 0; k < L.length; k++) {
+                        sc = off;
+                        if (perKey) {
+                            gap = Infinity;
+                            if (k > 0) { gap = Math.min(gap, L[k][0] - L[k - 1][0]); }
+                            if (k < L.length - 1) { gap = Math.min(gap, L[k + 1][0] - L[k][0]); }
+                            sc = (R() * 2 - 1) * Math.min(tj, gap * 0.45);
+                        }
+                        L[k][0] = snapT(u.c, L[k][0] + sc, sn);
+                        if (rg) {
+                            v = vec(L[k][1]);
+                            for (d = 0; d < v.length; d++) { v[d] += (R() * 2 - 1) * vj * rg[d]; }
+                            if (kind === 'op') { v[0] = clamp(v[0], 0, 100); }
+                            if (kind === 'scale' || kind === 'sw') { v[0] = Math.max(v[0], 0); }
+                            L[k][1] = isArr(L[k][1]) ? v : v[0];
+                        }
+                    }
+                    n += putKeys(u.clip, 'randomKeys', u.ps[j], L); props++;
+                }
+            }
+            return ok(n, { props: props });
+        },
+        // the keys a straight line between the kept ones already passes (within the tolerance) go
+        reduceKeys: function (seq, U, p) {
+            var tol = clamp(num(p.tolerance, 2), 0.01, 100) / 100, i, j, k, L, V, D, lo, hi, span, keep, stack, sg, s0, s1, worst, wi, x, err, d, out, gone = 0, props = 0;
+            for (i = 0; i < U.length; i++) {
+                for (j = 0; j < U[i].ps.length; j++) {
+                    L = pairsOf(U[i].ps[j].p);
+                    if (L.length < 3) { continue; }
+                    V = []; for (k = 0; k < L.length; k++) { V.push(vec(L[k][1])); }
+                    D = V[0].length; lo = V[0].slice(0); hi = V[0].slice(0);
+                    for (k = 1; k < V.length; k++) { for (d = 0; d < D; d++) { lo[d] = Math.min(lo[d], V[k][d]); hi[d] = Math.max(hi[d], V[k][d]); } }
+                    span = []; for (d = 0; d < D; d++) { span.push(Math.max(hi[d] - lo[d], 1e-6)); }
+                    keep = []; for (k = 0; k < L.length; k++) { keep.push(false); }
+                    keep[0] = true; keep[L.length - 1] = true; stack = [[0, L.length - 1]];
+                    while (stack.length) {
+                        sg = stack.pop(); s0 = sg[0]; s1 = sg[1]; worst = -1; wi = -1;
+                        for (k = s0 + 1; k < s1; k++) {
+                            x = (L[k][0] - L[s0][0]) / Math.max(L[s1][0] - L[s0][0], 1); err = 0;
+                            for (d = 0; d < D; d++) { err = Math.max(err, Math.abs(V[k][d] - (V[s0][d] + (V[s1][d] - V[s0][d]) * x)) / span[d]); }
+                            if (err > worst) { worst = err; wi = k; }
+                        }
+                        if (wi > 0 && worst > tol) { keep[wi] = true; stack.push([s0, wi]); stack.push([wi, s1]); }
+                    }
+                    out = []; for (k = 0; k < L.length; k++) { if (keep[k]) { out.push(L[k]); } }
+                    props++;
+                    if (out.length === L.length) { continue; }
+                    gone += L.length - out.length;
+                    putKeys(U[i].clip, 'reduceKeys', U[i].ps[j], out);
+                }
+            }
+            if (!props) { return fail('needThreeKeys'); }
+            return ok(gone, { props: props, msgKey: 'keys.removed' });
+        }
+    };
+    function moveApply(id, p) {
+        var seq = seqOf(), cs, U = [], i, j, ps, need = (id === 'retime' || id === 'mirrorKeys') ? 2 : 1, any = false, use;
+        if (!seq) { return fail('noComp'); }
+        cs = selClips(seq);
+        for (i = 0; i < cs.length; i++) {
+            if (!isVideo(cs[i])) { continue; }
+            ps = keyedAll(cs[i]); use = [];
+            for (j = 0; j < ps.length; j++) { any = true; if (ps[j].n >= need) { use.push(ps[j]); } }
+            if (use.length) { U.push({ clip: cs[i], ps: use, c: clipCtx(seq, cs[i], U.length, cs.length) }); }
+        }
+        if (!cs.length) { return fail('noSel'); }
+        if (!U.length) { return fail(any && need > 1 ? 'needTwoKeys' : 'noKeys'); }
+        return MOVE[id](seq, U, p);
+    }
+    // Curve Studio's questions: how many keys, the curve of the first segment, and its curve files
+    function isWin() { try { return String($.os).indexOf('Windows') >= 0; } catch (e) { return false; } }
+    function curveFit(K) {
+        // the dimension that moves the most, as a share of the way at 24 points of the first segment
+        var a = K.kt[0], b = K.kt[1], d = 0, i, D = K.kv[0].length, g, X = [], Y = [], best = null, bx, x1, x2, r;
+        for (i = 1; i < D; i++) { if (Math.abs(K.kv[1][i] - K.kv[0][i]) > Math.abs(K.kv[1][d] - K.kv[0][d])) { d = i; } }
+        g = K.kv[1][d] - K.kv[0][d];
+        if (!(Math.abs(g) > 1e-9) || !(b > a)) { return null; }
+        for (i = 1; i < 24; i++) { X.push(i / 24); Y.push((vec(K.V(a + (b - a) * i / 24))[d] - K.kv[0][d]) / g); }
+        if (Math.abs(Y[Y.length - 1]) < 1e-6 && Math.abs(Y[0]) < 1e-6) { return { hold: true }; }
+        // for each pair of handle times, the handle heights by least squares
+        function tryX(x1, x2) {
+            var A = 0, B = 0, C = 0, E = 0, F = 0, j, lo, hi, s, k, p, q, y1, y2, det, e = 0, yy;
+            for (j = 0; j < X.length; j++) {
+                lo = 0; hi = 1;
+                for (k = 0; k < 30; k++) { s = (lo + hi) / 2; if (3 * (1 - s) * (1 - s) * s * x1 + 3 * (1 - s) * s * s * x2 + s * s * s < X[j]) { lo = s; } else { hi = s; } }
+                s = (lo + hi) / 2; p = 3 * (1 - s) * (1 - s) * s; q = 3 * (1 - s) * s * s; yy = Y[j] - s * s * s;
+                A += p * p; B += p * q; C += q * q; E += p * yy; F += q * yy;
+            }
+            det = A * C - B * B;
+            if (!(Math.abs(det) > 1e-12)) { return null; }
+            y1 = clamp((E * C - B * F) / det, -3, 4); y2 = clamp((A * F - B * E) / det, -3, 4);
+            for (j = 0; j < X.length; j++) { e += Math.pow(bezF([x1, y1, x2, y2])(X[j]) - Y[j], 2); }
+            // equal fits: the handles nearest a third of the way win
+            return { c: [x1, y1, x2, y2], e: e + 1e-7 * (Math.abs(x1 - 1 / 3) + Math.abs(x2 - 2 / 3)) };
+        }
+        for (x1 = 0.05; x1 < 1; x1 += 0.1) { for (x2 = 0.05; x2 < 1; x2 += 0.1) { r = tryX(x1, x2); if (r && (!best || r.e < best.e)) { best = r; } } }
+        if (!best) { return null; }
+        bx = best.c;
+        for (x1 = bx[0] - 0.05; x1 <= bx[0] + 0.05; x1 += 0.02) { for (x2 = bx[2] - 0.05; x2 <= bx[2] + 0.05; x2 += 0.02) { if (x1 > 0 && x1 <= 1 && x2 >= 0 && x2 < 1) { r = tryX(x1, x2); if (r && r.e < best.e) { best = r; } } } }
+        for (i = 0; i < 4; i++) { best.c[i] = Math.round(best.c[i] * 1000) / 1000; }
+        return { c: best.c };
+    }
+    function curveQuery(p) {
+        var op = String(p.op || 'info'), seq = seqOf(), cs, i, j, ps, nk = 0, np = 0, f = null, s, K, ks, pr, cache, r;
+        if (op === 'save') {
+            try { f = File.saveDialog(String(p.title || 'Save'), isWin() ? 'JSON:*.json' : undefined); } catch (e0) { f = null; }
+            if (!f) { return fail('cancelled'); }
+            if (!/\.json$/i.test(String(f.fsName))) { f = new File(f.fsName + '.json'); }
+            f.encoding = 'UTF-8';
+            if (!f.open('w')) { return fail('fileError'); }
+            f.write(String(p.data || '')); f.close();
+            return { ok: true, path: String(f.fsName), name: String(f.name) };
+        }
+        if (op === 'open') {
+            try { f = File.openDialog('Open curves', isWin() ? 'Curves:*.json;*.txt,All files:*.*' : function (x) { return (x instanceof Folder) || /\.(json|txt)$/i.test(x.name); }, false); } catch (e1) { f = null; }
+            if (!f) { return fail('cancelled'); }
+            f.encoding = 'UTF-8';
+            if (!f.open('r')) { return fail('fileError'); }
+            s = f.read(); f.close();
+            if (s.length > 2000000) { return fail('fileError'); }
+            return { ok: true, data: s, name: String(f.name) };
+        }
+        if (!seq) { return { ok: true, keys: 0, props: 0, found: false, noComp: true }; }
+        cs = selClips(seq);
+        for (i = 0; i < cs.length; i++) {
+            if (!isVideo(cs[i])) { continue; }
+            ps = keyedAll(cs[i]);
+            for (j = 0; j < ps.length; j++) {
+                nk += ps[j].n; np++;
+                if (op !== 'read' || ps[j].n < 2) { continue; }
+                pr = ps[j].p; ks = pr.getKeys(); cache = {};
+                K = { kt: [tk(ks[0]) / TPS, tk(ks[1]) / TPS], kv: [vec(pr.getValueAtKey(ks[0])), vec(pr.getValueAtKey(ks[1]))],
+                    V: function (x) { return pr.getValueAtTime(at(Math.round(x * TPS))); } };
+                r = curveFit(K);
+                if (r) { return r.hold ? { ok: true, keys: nk, props: np, found: true, hold: true, curve: [0.33, 0, 0.67, 1] } : { ok: true, keys: nk, props: np, found: true, curve: r.c, flat: false, hold: false, prop: String(pr.displayName), layer: String(cs[i].name) }; }
+            }
+        }
+        return { ok: true, keys: nk, props: np, found: false };
+    }
     function animApply(id, p) {
         var seq = seqOf(), cs, vids = [], i, r, w = 0, nC = 0, fn = KEYED[id], keyed = !!KEYED[id] || id === 'reverseKeys', q = p;
         if (!seq) { return fail('noComp'); }
@@ -762,6 +1204,7 @@ var SaaSFlowPP = (function () {
         for (i = 0; i < cs.length; i++) { if (isVideo(cs[i])) { vids.push(cs[i]); } }
         if (!vids.length) { return fail('noSel'); }
         if (id === 'uiSequence') { vids.sort(function (a, b) { return tk(a.start) - tk(b.start); }); }
+        SKIP.n = 0;
         // Bounce on keys: the key bounce, each bounce as long as the bounce's frequency says
         if (id === 'bounce' && p.mode === 'keys') {
             keyed = true; fn = KEYED.bounceKeys;
@@ -773,7 +1216,7 @@ var SaaSFlowPP = (function () {
             else { r = bakeClip(seq, vids[i], id, p, CLIP[id], i, vids.length); }
             if (r > 0) { nC++; w += r; }
         }
-        if (!nC) { return fail(keyed ? 'noKeys' : 'noChange'); }
+        if (!nC) { return fail(id === 'squashStretch' ? 'noMotion' : (id === 'keyType' && SKIP.n ? 'keyTypeSkipped' : (keyed ? 'noKeys' : 'noChange'))); }
         return ok(nC, { msgKey: 'pp.baked', keys: w });
     }
     // Remove: what the tool wrote on the selected clips comes off
@@ -793,6 +1236,7 @@ var SaaSFlowPP = (function () {
     function applyTool(id, p) {
         if (id === 'elasticEnd') { return eeApply(p); }
         if (isSound(id)) { return sndApply(p); }
+        if (MOVE[id]) { return moveApply(id, p); }
         if (CLIP[id] || KEYED[id] || id === 'reverseKeys') { return animApply(id, p); }
         return fail('unknownTool');
     }
@@ -831,6 +1275,8 @@ var SaaSFlowPP = (function () {
             }
             s = L[i][0] + ' ' + ks.length + ' keys';
             for (d = 0; d < lo.length; d++) { s += (lo.length > 1 ? (d ? ' y ' : ' x ') : ' ') + r1(lo[d]) + '..' + r1(hi[d]); }
+            // when the keys are, from the clip's in point
+            s += ' at ' + r1((tk(ks[0]) - tk(clip.inPoint)) / TPS) + '..' + r1((tk(ks[ks.length - 1]) - tk(clip.inPoint)) / TPS) + 's';
             out.push(s);
         }
         return out.length ? out.join(', ') : 'no keys';
@@ -876,8 +1322,11 @@ var SaaSFlowPP = (function () {
         try { clip = seq.videoTracks[0].clips[0]; } catch (e3) { clip = null; }
         if (!clip) { return { status: 'error', lines: [tag + ' | CHECK ERROR no clip in the sequence'], ms: 0 }; }
         C = chans(clip);
-        if (p.need === 'keys' && C) {
+        // the tools that work on keys (and Squash & Stretch, which follows Position) get the move and the turn;
+        // Simplify gets a key half way that it can do without
+        if ((p.need === 'keys' || p.need === 'animated' || id === 'squashStretch') && C) {
             C.pos.setTimeVarying(true); addK(C.pos, clip, 0.5, [0.25, 0.5]); addK(C.pos, clip, 1.5, [0.5, 0.5]);
+            if (id === 'reduceKeys') { addK(C.pos, clip, 1.0, [0.375, 0.5]); }
             C.rot.setTimeVarying(true); addK(C.rot, clip, 0.5, 0); addK(C.rot, clip, 1.5, 45);
             times = [1.2, 1.7, 2.1];
         }
@@ -1159,7 +1608,7 @@ var SaaSFlowPP = (function () {
         ext: function (path) { EXT_ROOT = String(path || '').replace(/[\\\/]+$/, ''); return enc({ ok: true }); },
         state: function () { return run(state); },
         apply: function (id, s) { return run(function () { return applyTool(String(id), dec(s)); }); },
-        query: function (id, s) { return run(function () { return isSound(id) ? sndQuery(dec(s)) : fail('unknownTool'); }); },
+        query: function (id, s) { return run(function () { return isSound(id) ? sndQuery(dec(s)) : (id === 'smartEase' ? curveQuery(dec(s)) : fail('unknownTool')); }); },
         // every Premiere Pro tool works in one go: nothing to read or change live; Remove takes a tool off
         read: function () { return enc({ ok: true, found: false }); },
         update: notHere,
