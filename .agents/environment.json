@@ -1,0 +1,3 @@
+{
+  "install": "missing=''; for p in dpkg-dev:dpkg-scanpackages apt-utils:apt-ftparchive bzip2:bzip2 xz-utils:xz zstd:zstd gzip:gzip; do command -v \"${p#*:}\" >/dev/null 2>&1 || missing=\"$missing ${p%%:*}\"; done; if [ -n \"$missing\" ]; then sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $missing; fi; dpkg-scanpackages --version >/dev/null && apt-ftparchive --version >/dev/null && zstd --version"
+}
