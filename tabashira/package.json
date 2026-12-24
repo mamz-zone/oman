@@ -1,0 +1,13 @@
+{
+  "name": "tebesir",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "yap": "node yap.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0"
+  }
+}

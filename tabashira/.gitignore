@@ -1,0 +1,10 @@
+node_modules/
+_on/
+_film/
+final/
+ses/_ara/
+ses/_ara-en/
+ses/*.wav
+bake/_cikti/
+__pycache__/
+.DS_Store

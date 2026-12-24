@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// Sunumu gerçek kullanıcı gibi gezer: index.html'i file:// ile açar, tuşlara basar, fareyle yazar ve siler; kare sürelerini ölçer.
+//   node kontrol/canli.mjs [--en 960] [--senaryo kisa|tam|el] [--cikti _on/canli]
+import fs from 'node:fs'; import path from 'node:path'; import { chromium } from 'playwright-core'; import { kilitle, arg, KOK } from './tarayici.mjs';
+const en = +arg('en', 960), boy = Math.round(en * 9 / 16), cikti = path.resolve(KOK, arg('cikti', '_on/canli/k')), senaryo = arg('senaryo', 'kisa'); fs.mkdirSync(path.dirname(cikti), { recursive: true }); await kilitle('canli');
+const t = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required', '--js-flags=--max-old-space-size=8192'] });
+const c = await t.newContext({ viewport: { width: en, height: boy }, deviceScaleFactor: 1, offline: true }), s = await c.newPage(); s.setDefaultTimeout(0); const hata = []; s.on('pageerror', e => { hata.push(String(e)); console.error('[HATA]', e.stack || e); }); s.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') { hata.push(m.text()); if (hata.length < 6) console.error('[' + m.type() + ']', m.text().slice(0, 400)); } }); s.on('request', q => { if (!/^(file|data|blob):/.test(q.url())) { hata.push('AG ISTEGI ' + q.url()); console.error('AG ISTEGI', q.url()); } });
+const t0 = Date.now(); await s.goto('file://' + path.join(KOK, arg('dosya', process.env.TEB_DIL === 'en' ? 'index-en.html' : 'index.html'))); await s.evaluate(() => window.TEB.then(() => true)); console.log('acilis', Date.now() - t0, 'ms');
+await s.evaluate(() => { window.OLC = []; let o = performance.now(); const f = n => { window.OLC.push(n - o); o = n; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+const dur = () => s.evaluate(() => window.TEB.then(u => u.durumVer())), bek = ms => s.waitForTimeout(ms), cek = async ad => { await s.screenshot({ path: `${cikti}_${ad}.jpg`, type: 'jpeg', quality: 85 }); const d = await dur(); console.log(ad.padEnd(14), `T=${d.T.toFixed(2)} adim=${d.ix} ${d.durum} olcek=${d.olcek.toFixed(2)} ${d.w}x${d.h} iz=${d.iz}`); };
+const olc = async ad => { const v = await s.evaluate(() => { const o = window.OLC.splice(0); return o; }); v.sort((a, b) => a - b); if (v.length > 5) console.log(`  kare suresi ${ad}: ortanca ${v[v.length >> 1].toFixed(1)} ms, %95 ${v[Math.floor(v.length * .95)].toFixed(1)}, en uzun ${v[v.length - 1].toFixed(0)} (${v.length} kare)`); };
+const bitir = async (enCok = 20000) => { const a = Date.now(); while (Date.now() - a < enCok) { const d = await dur(); if (d.durum === 'durak') return d; await bek(60); } };
+const X = v => v * en, Y = v => v * boy;
+await cek('0-bos'); await s.mouse.move(X(.45), Y(.42)); await bek(500); await s.mouse.down(); for (let i = 0; i <= 40; i++) { await s.mouse.move(X(.45 + .13 * Math.sin(i / 40 * 6.28) * .5 + i * .001), Y(.42 + .05 * Math.cos(i / 40 * 6.28))); await bek(9); } await s.mouse.up(); await bek(250); await cek('1-elle-yazi'); await olc('bos');
+if (senaryo === 'el') { /* yalnız el */ } else {
+  const n = await s.evaluate(() => window.TEB.then(u => u.plan.ADIMLAR.map(a => a.ad)));
+  for (let i = 1; i < n.length; i++) { await s.keyboard.press('ArrowRight'); if (senaryo === 'kisa') { await bek(700); await s.keyboard.press('ArrowRight'); } const d = await bitir(); if (!d) { console.error('TAKILDI', n[i]); break; } await bek(senaryo === 'kisa' ? 250 : 500); if ((await dur()).ix !== i) console.error(`BEKLENEN DURAK ${i}, GELEN ${(await dur()).ix}`); await cek(String(i + 1).padStart(2, '0') + '-' + n[i]); await olc(n[i]);
+    if (n[i] === 'silgi') { await s.mouse.move(X(.7), Y(.35)); await bek(400); await s.mouse.down(); for (let k = 0; k <= 50; k++) { await s.mouse.move(X(.7 - k * .008), Y(.35 + .12 * Math.sin(k / 50 * 3.1))); await bek(9); } await s.mouse.up(); await bek(300); await cek('silgi-elde'); await olc('silerken'); } }
+  await s.keyboard.press('ArrowLeft'); await bek(900); await cek('geri-sarma'); await bitir(); await cek('geri');
+}
+console.log(hata.length ? `${hata.length} HATA/UYARI` : 'hatasiz'); await t.close(); if (hata.length) process.exitCode = 1;
