@@ -100,35 +100,96 @@ export function resample(input, ratio, length) {
 
 /* ---------- time and pitch ---------- */
 
+/** Sample where a sharp hit begins, or -1 when the sound has no clear attack. */
+export function attackOf(stereo, known) {
+  const [l, r] = stereo, B = 96, near = known || loudestMoment(stereo), last = Math.floor(l.length / B) - 1;
+  if (near.silent || last < 20) return -1;
+  const middle = Math.round((near.peak * RATE) / B), from = Math.max(0, middle - 130), to = Math.min(last, middle + 25);
+  const energy = new Float64Array(to - from + 9);
+  for (let b = 0; b < energy.length; b++) {
+    for (let i = (from + b) * B; i < Math.min(l.length, (from + b + 1) * B); i++) energy[b] += l[i] * l[i] + r[i] * r[i];
+  }
+  const mean = (a, b) => {
+    let s = 0;
+    for (let k = Math.max(0, a); k < b; k++) s += energy[k];
+    return s / Math.max(1, b - Math.max(0, a));
+  };
+  // The edge is where the 16 ms after exceed the 40 ms before by the most. Averages, because
+  // the energy of noisy, bass-heavy sounds jumps about from one instant to the next.
+  let best = 0, at = -1, top = 0;
+  for (let b = 0; b + 8 <= energy.length; b++) top = Math.max(top, mean(b, b + 8));
+  for (let b = Math.min(20, middle - from); b + 8 <= energy.length; b++) {
+    const after = mean(b, b + 8), rise = after / (mean(b - 20, b) + top * 0.004);
+    if (after > top * 0.12 && rise > best) {
+      best = rise;
+      at = b;
+    }
+  }
+  if (at < 0 || best < 8) return -1; // under 9 dB it is a swell, with no edge to protect
+  // Settle on the block where the level actually arrives.
+  const arrive = mean(at, at + 8) * 0.2;
+  let b = Math.max(0, at - 4);
+  while (b < at + 7 && energy[b] < arrive) b++;
+  const sample = (from + b) * B;
+  return sample > RATE * 0.02 ? sample : -1;
+}
+
+/**
+ * Time stretch that keeps a hit crisp. Stretching across an attack repeats it a
+ * little early, so the parts before and after it are stretched separately.
+ */
+export function timeStretch(stereo, factor) {
+  if (Math.abs(factor - 1) < 1e-3) return stereo;
+  const at = attackOf(stereo), n = stereo[0].length;
+  if (at < 0 || n - at < 512) return stretch(stereo, factor);
+  const a = stretch(stereo.map((c) => c.slice(0, at)), factor), b = stretch(stereo.map((c) => c.slice(at)), factor), total = Math.max(1, Math.round(n * factor));
+  return a.map((c, i) => {
+    const out = new Float32Array(total);
+    out.set(c.subarray(0, total));
+    out.set(b[i].subarray(0, Math.max(0, total - c.length)), Math.min(total, c.length));
+    return out;
+  });
+}
+
 /** WSOLA time stretch of both channels with shared alignment. factor > 1 is longer. */
-export function timeStretch([l, r], factor) {
-  if (Math.abs(factor - 1) < 1e-3) return [l, r];
+function stretch([l, r], factor) {
   const n = l.length, frame = Math.min(2048, Math.max(256, (n >> 2) & ~1)), hop = frame >> 1, search = Math.min(480, hop >> 1);
   const outLen = Math.max(1, Math.round(n * factor));
   const outL = new Float32Array(outLen + frame), outR = new Float32Array(outLen + frame), weight = new Float32Array(outLen + frame);
   const win = new Float32Array(frame);
   for (let i = 0; i < frame; i++) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / frame);
   const at = (a, i) => (i >= 0 && i < n ? a[i] : 0);
+  const mono = new Float32Array(n), small = new Float32Array(Math.ceil(n / 8));
+  for (let i = 0; i < n; i++) {
+    mono[i] = l[i] + r[i];
+    small[i >> 3] += mono[i] / 8;
+  }
+  /** Position near `pos` whose waveform best continues the one at `target`. */
+  const match = (x, pos, target, reach, step, length, stride) => {
+    let best = -Infinity, found = pos;
+    for (let s = -reach; s <= reach; s += step) {
+      let score = 0, energy = 1e-9;
+      for (let i = 0; i < length; i += stride) {
+        const a = x[pos + s + i] || 0;
+        score += a * (x[target + i] || 0);
+        energy += a * a;
+      }
+      score /= Math.sqrt(energy);
+      if (score > best) {
+        best = score;
+        found = pos + s;
+      }
+    }
+    return found;
+  };
   let previous = 0;
   for (let k = 0; k * hop < outLen; k++) {
     let pos = Math.round((k * hop) / factor);
     if (k > 0) {
       const target = previous + hop;
-      let best = -Infinity, bestPos = pos;
-      for (let s = -search; s <= search; s += 4) {
-        let score = 0, energy = 1e-9;
-        for (let i = 0; i < hop; i += 4) {
-          const x = at(l, pos + s + i) + at(r, pos + s + i), y = at(l, target + i) + at(r, target + i);
-          score += x * y;
-          energy += x * x;
-        }
-        score /= Math.sqrt(energy);
-        if (score > best) {
-          best = score;
-          bestPos = pos + s;
-        }
-      }
-      pos = bestPos;
+      // Find the best match on an 8x reduced copy first, then settle it at full rate.
+      const coarse = match(small, Math.round(pos / 8), Math.round(target / 8), search >> 3, 1, hop >> 3, 1);
+      pos = match(mono, coarse * 8, target, 8, 2, hop, 6);
     }
     previous = pos;
     for (let i = 0; i < frame; i++) {
@@ -486,8 +547,16 @@ function applyPan([l, r], from, to) {
 
 /* ---------- alignment ---------- */
 
-/** Where the sound starts, where it hits hardest, and where it ends, in seconds. */
-export function landmarks([l, r]) {
+/** Where the sound starts, where it hits, and where it ends, in seconds. */
+export function landmarks(stereo) {
+  const m = loudestMoment(stereo);
+  if (m.silent) return m;
+  // A sharp attack is the hit itself; swells and whooshes keep their loudest moment.
+  const attack = attackOf(stereo, m);
+  return attack > 0 ? { ...m, peak: attack / RATE } : m;
+}
+
+function loudestMoment([l, r]) {
   const block = 240, blocks = Math.max(1, Math.floor(l.length / block)), rms = new Float32Array(blocks);
   let max = 0;
   for (let b = 0; b < blocks; b++) {
@@ -500,7 +569,17 @@ export function landmarks([l, r]) {
   let onset = 0, end = blocks - 1, peak = 0;
   while (onset < blocks && rms[onset] < max * 0.03) onset++;
   while (end > onset && rms[end] < max * 0.01) end--;
-  while (peak < blocks && rms[peak] < max * 0.92) peak++;
+  // The hit is where a 25 ms view of the sound first gets close to its loudest. Single
+  // blocks of noisy sounds differ by chance, which would move the hit between renders.
+  const wide = new Float32Array(blocks);
+  let top = 0;
+  for (let b = 0; b < blocks; b++) {
+    let sum = 0, count = 0;
+    for (let k = Math.max(0, b - 2); k <= Math.min(blocks - 1, b + 2); k++, count++) sum += rms[k] * rms[k];
+    wide[b] = Math.sqrt(sum / count);
+    if (wide[b] > top) top = wide[b];
+  }
+  while (peak < blocks && wide[peak] < top * 0.8) peak++;
   return { onset: (onset * block) / RATE, peak: (peak * block) / RATE, end: ((end + 1) * block) / RATE, silent: false };
 }
 
@@ -516,16 +595,27 @@ export function waveform([l, r], points) {
   return out;
 }
 
+/**
+ * Where a moment of the recording ends up after a render, from the settings
+ * alone. Effects can blur a measured peak; this keeps edits from drifting.
+ */
+export function mapMoment(seconds, length, settings, presetFx) {
+  const s = { ...DEFAULT_CLIP, ...settings }, kept = Math.max(0, length - s.trimStart - s.trimEnd);
+  let t = clamp(seconds - s.trimStart, 0, kept);
+  if (s.reverse) t = kept - t;
+  return t / (scaleFx(presetFx || {}, s.intensity / 100).speed * ((s.fx && s.fx.speed) || 1));
+}
+
 /* ---------- full clip render ---------- */
 
 /**
  * Render a clip: trim, preset chain scaled by intensity, manual chain, the
- * category's `finish` chain, `level` (a function that sets loudness), gain,
- * fades. `maxDuration` / `minDuration` fit the result to the timeline.
+ * category's `finish` chain, `level` (a function that sets loudness), `repeat`
+ * (a function that loops the result), gain, fades. `maxDuration` / `minDuration` fit the result to the timeline.
  *
  * @returns {{channels:[Float32Array,Float32Array], duration:number, anchor:(t:number)=>number}}
  */
-export function renderClip(stereo, settings, presetFx, { maxDuration, minDuration, finish, level } = {}) {
+export function renderClip(stereo, settings, presetFx, { maxDuration, minDuration, finish, level, repeat } = {}) {
   const s = { ...DEFAULT_CLIP, ...settings };
   const total = stereo[0].length;
   const from = clamp(Math.round(s.trimStart * RATE), 0, Math.max(0, total - 1));
@@ -546,6 +636,7 @@ export function renderClip(stereo, settings, presetFx, { maxDuration, minDuratio
     if (p > 1e-5) applyGain(out, dbToGain(s.normalize) / p);
   }
   if (level) level(out);
+  if (repeat) out = repeat(out);
   applyGain(out, dbToGain(s.gain));
   const panTo = typeof s.panEnd === "number" ? s.panEnd : s.pan;
   if (s.pan || panTo) applyPan(out, clamp(s.pan, -1, 1), clamp(panTo, -1, 1));

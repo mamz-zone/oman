@@ -36,6 +36,9 @@ function browserSetup(labels) {
     voice: { name: "voice over.wav", start: 0.6, end: 2.4 },
   });
   h.files.set('/Users/me/data/settings.json', new Uint8Array([...'{"planner":"api"}'].map((c) => c.charCodeAt(0))));
+  // The panel opens before the project, as Premiere restores its workspace.
+  const project = h.modules.premierepro.Project.getActiveProject, opened = Date.now();
+  h.modules.premierepro.Project.getActiveProject = async () => (Date.now() - opened > 1500 ? project() : null);
   window.__host = h; window.__sfxHost = h.modules;
   let used = 21000;
   window.fetch = async (url, init) => {
@@ -98,6 +101,8 @@ const noOverflow = async (where) => expect(await page.evaluate(() => document.do
 try {
   await page.goto(base);
   await page.getByText("حلّل التايملاين").waitFor();
+  await page.getByText("افتح تسلسلًا على التايملاين").waitFor();
+  expect(!(await page.locator(".note.bad").count()), "no error while waiting for a project");
   await page.getByText("Ad final").waitFor();
   await shot("1-setup-no-key"); await noOverflow("setup");
   expect(await page.locator(".btn.primary.disabled").count(), "analyse must be disabled without a key");

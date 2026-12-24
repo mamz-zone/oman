@@ -3,7 +3,7 @@ import { decodeAudio } from "./core/decode.js";
 import { DEFAULT_CLIP, RATE, applyGain, gainToDb, toStereo48k } from "./core/dsp.js";
 import { LEVELS } from "./core/levels.js";
 import { shortlist, similarity } from "./core/bank.js";
-import { buildMusic, packTracks, renderSfx } from "./core/mix.js";
+import { alignToFrames, buildMusic, packTracks, renderSfx } from "./core/mix.js";
 import { generationJobs, mergePlans, normalizePlan, splitWindows } from "./core/plan.js";
 import { busGains, scoreTake } from "./core/production.js";
 import { encodeWav } from "./core/wav.js";
@@ -18,6 +18,7 @@ import { hash } from "./services/bytes.js";
 import { AppError } from "./services/errors.js";
 import { basename, ensureDir, join, readBytes, writeBytes } from "./services/files.js";
 import { listSounds, remember } from "./services/library.js";
+import { sleep } from "./services/host.js";
 import { log } from "./services/log.js";
 
 /**
@@ -56,8 +57,10 @@ export class Session {
 
     this.sounds = new Map();
     if (settings.useLibrary) {
-      for (const s of shortlist(await listSounds(settings.libraryFolder))) this.sounds.set(s.id, s);
-      log("library", `${this.sounds.size} stored sounds offered`);
+      // The Claude app can search a file of any size; an API request carries a varied selection.
+      const all = await listSounds(settings.libraryFolder), offered = settings.planner === "code" ? all : shortlist(all, 600);
+      for (const s of offered) this.sounds.set(s.id, s);
+      log("library", `${offered.length} of ${all.length} stored sounds offered`);
     }
 
     const exporter = new FrameExporter(timeline);
@@ -132,7 +135,9 @@ export class Session {
   }
 
   async plan() {
-    return this.matchLibrary(await this.makePlan());
+    const plan = this.matchLibrary(await this.makePlan());
+    log("plan", `${plan.sfx.length} sounds, ${plan.sfx.filter((s) => s.libraryId).length} from the library, ${plan.music.length} music sections`);
+    return plan;
   }
 
   async makePlan() {
@@ -144,7 +149,7 @@ export class Session {
       this.report("waiting", 0, { root, command: commandFor(root) });
       const plan = await waitForPlan(jobId, (raw) => normalizePlan(raw, this.context(job)), {
         isCancelled: this.isCancelled,
-        onRejected: (error) => this.report("waiting", 0, { root, command: commandFor(root), rejected: error.message }),
+        onRejected: (error) => log("plan", "Plan rejected", error.message) || this.report("waiting", 0, { root, command: commandFor(root), rejected: error.message }),
       });
       return mergePlans([plan], settings.level);
     }
@@ -330,41 +335,53 @@ export class Session {
   /** Render everything with its current settings and put it on the timeline. */
   async place(plan) {
     const { settings, timeline, range } = this, { project, sequence } = timeline;
-    const sounds = plan.sfx.filter((s) => s.enabled && s.audio), clips = [], frame = 1 / timeline.fps;
-    this.report("place", 0);
+    const sounds = plan.sfx.filter((s) => s.enabled && s.audio), clips = [], { fps } = timeline;
+    // Processing is pure computation: hand control back often, so the panel and Stop keep working.
+    const step = async (fraction) => {
+      this.report("place", fraction);
+      await sleep(0);
+      this.check();
+    };
+    await step(0);
     const rendered = [];
     for (const [i, item] of sounds.entries()) {
-      this.check();
       rendered.push({ item, ...this.render(item) });
-      this.report("place", (i / sounds.length) * 0.4);
+      await step((i / sounds.length) * 0.5);
     }
-    const trims = busGains(rendered);
-    for (const [i, r] of rendered.entries()) {
+    const pause = async () => {
+      await sleep(0);
       this.check();
-      const { item } = r, path = await this.library.clipPath(clipName("sfx", item.category));
-      if (trims[i] < 1) applyGain(r.channels, trims[i]);
-      await writeBytes(path, encodeWav({ sampleRate: RATE, channels: r.channels }));
-      this.library.remember(path, {
-        kind: "sfx", source: item.source, settings: { ...r.settings, gain: r.settings.gain + gainToDb(trims[i]) }, production: r.production,
-        sync: item.sync, lead: r.lead, loop: r.loop, label: item.label, prompt: item.prompt,
-      });
-      clips.push({ path, start: r.start, duration: r.duration + frame, item });
-      this.report("place", 0.4 + (i / sounds.length) * 0.35);
-    }
-    const lanes = packTracks(clips), sfxLanes = lanes.length ? Math.max(...lanes.map((c) => c.lane)) + 1 : 0;
-
-    const musicClips = plan.music.length && this.music ? buildMusic(plan.music, this.music, {
+    };
+    const musicClips = plan.music.length && this.music ? await buildMusic(plan.music, this.music, {
+      pause,
       speech: this.speech,
       duckDb: settings.duckDb,
       power: settings.power,
       hits: settings.level === "pro" ? sounds.filter((x) => ["impact", "stinger"].includes(x.category) && x.importance >= 7).map((x) => x.time) : [],
       dropGaps: settings.level === "pro",
     }) : [];
+    await step(0.55);
+    const trims = await busGains([...rendered, ...musicClips.map((m) => ({ ...m, fixed: true }))], { pause });
+    await step(0.6);
+    for (const [i, r] of rendered.entries()) {
+      const { item } = r, path = await this.library.clipPath(clipName("sfx", item.category));
+      if (trims[i] < 1) applyGain(r.channels, trims[i]);
+      const placed = alignToFrames(r.channels, r.start, fps);
+      await writeBytes(path, encodeWav({ sampleRate: RATE, channels: placed.channels }));
+      this.library.remember(path, {
+        kind: "sfx", source: item.source, settings: { ...r.settings, gain: r.settings.gain + gainToDb(trims[i]) }, production: r.production,
+        sync: item.sync, lead: r.lead + placed.pad, loop: r.loop, label: item.label, prompt: item.prompt,
+      });
+      clips.push({ path, start: placed.start, frame: placed.frame, duration: placed.duration, item });
+      await step(0.6 + (i / sounds.length) * 0.15);
+    }
+    const lanes = packTracks(clips), sfxLanes = lanes.length ? Math.max(...lanes.map((c) => c.lane)) + 1 : 0;
     for (const m of musicClips) {
-      const path = await this.library.clipPath(clipName("music", m.id));
-      await writeBytes(path, encodeWav({ sampleRate: RATE, channels: m.channels }));
+      const path = await this.library.clipPath(clipName("music", m.id)), placed = alignToFrames(m.channels, m.start, fps);
+      await writeBytes(path, encodeWav({ sampleRate: RATE, channels: placed.channels }));
       this.library.remember(path, { kind: "music", source: path, settings: { ...DEFAULT_CLIP, fadeIn: 0, fadeOut: 0 }, sync: "start", label: m.id });
-      lanes.push({ path, start: m.start, duration: m.duration, lane: sfxLanes + m.track });
+      lanes.push({ path, frame: placed.frame, lane: sfxLanes + m.track });
+      await step(0.78);
     }
     if (!lanes.length) throw new AppError("NOTHING_TO_PLACE");
     // The registry is written first: a clip on the timeline must always be known.

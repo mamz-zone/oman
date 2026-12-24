@@ -1,4 +1,4 @@
-import { RATE, dbToGain, landmarks, limit, renderClip, FADE_CURVES } from "./dsp.js";
+import { RATE, dbToGain, landmarks, limit, mapMoment, renderClip, FADE_CURVES } from "./dsp.js";
 import { POWER, TARGETS, loudness, matchLoudness, musicTarget } from "./loudness.js";
 import { FINISH } from "./production.js";
 import { presetFx } from "./presets.js";
@@ -10,13 +10,16 @@ export function productionFor(category, power, levelFinish) {
 }
 
 /** renderClip options that apply a stored production setting. */
-export const productionOptions = (production) =>
-  production
+export const productionOptions = (production, loop) => ({
+  // Looping comes after processing: a minute of ambience costs no more than its recording.
+  repeat: loop ? (stereo) => loopTo(stereo, loop) : null,
+  ...(production
     ? {
         finish: production.finish > 0.01 ? { fx: FINISH[production.category], amount: production.finish } : null,
         level: (stereo) => matchLoudness(stereo, production.target, production.window),
       }
-    : {};
+    : {}),
+});
 
 /**
  * Render one planned sound and work out where it must start so that its start,
@@ -27,12 +30,11 @@ export function renderSfx(stereo, item, { rangeStart = 0, power = "strong", leve
   const raw = landmarks(stereo);
   if (raw.silent) throw new Error("SILENT_AUDIO");
   const loop = item.category === "ambience" && item.duration > stereo[0].length / RATE + 0.05 ? item.duration : 0;
-  const source = loop ? loopTo(stereo, loop) : stereo;
   const trimStart = item.trimStart ?? (item.category === "ambience" ? 0 : Math.max(0, raw.onset - 0.004));
   const settings = { ...clipSettings(item), trimStart }, production = productionFor(item.category, power, levelFinish);
-  const { channels, duration } = renderClip(source, settings, presetFx(item.preset), productionOptions(production));
-  const mark = landmarks(channels);
-  const offset = item.sync === "peak" ? mark.peak : item.sync === "end" ? mark.end : 0;
+  const { channels, duration } = renderClip(stereo, settings, presetFx(item.preset), productionOptions(production, loop));
+  // Measured on the recording and mapped through the edits, because effects blur what they return.
+  const offset = item.sync === "start" ? 0 : mapMoment(item.sync === "peak" ? raw.peak : raw.end, stereo[0].length / RATE, settings, presetFx(item.preset));
   let start = item.time - offset + (item.nudge || 0), out = channels, lead = 0;
   if (start < rangeStart) {
     // The build-up would begin before the sequence does: drop its beginning, keep the hit in place.
@@ -95,16 +97,13 @@ export function mergeRanges(ranges, gap = 0.7) {
 /** Lower a music clip under speech with eased ramps. */
 export function duck(stereo, clipStart, ranges, amountDb, attack = 0.35, release = 0.8) {
   if (!ranges.length || amountDb >= 0) return;
-  const floor = dbToGain(amountDb), merged = mergeRanges(ranges, attack + release), smooth = FADE_CURVES.smooth;
-  for (let i = 0; i < stereo[0].length; i++) {
-    const t = clipStart + i / RATE;
-    let depth = 0;
-    for (const r of merged) {
-      if (t < r.start - attack || t > r.end + release) continue;
-      const d = t < r.start ? smooth((t - r.start + attack) / attack) : t > r.end ? smooth(1 - (t - r.end) / release) : 1;
-      if (d > depth) depth = d;
-    }
-    if (depth > 0) {
+  const floor = dbToGain(amountDb), smooth = FADE_CURVES.smooth, n = stereo[0].length;
+  // Merged ranges are at least attack + release apart, so their windows never overlap.
+  for (const r of mergeRanges(ranges, attack + release)) {
+    const from = Math.max(0, Math.floor((r.start - attack - clipStart) * RATE)), to = Math.min(n, Math.ceil((r.end + release - clipStart) * RATE));
+    for (let i = from; i < to; i++) {
+      const t = clipStart + i / RATE;
+      const depth = t < r.start ? smooth(Math.max(0, (t - r.start + attack) / attack)) : t > r.end ? smooth(Math.max(0, 1 - (t - r.end) / release)) : 1;
       const g = 1 + (floor - 1) * depth;
       stereo[0][i] *= g;
       stereo[1][i] *= g;
@@ -119,9 +118,10 @@ const OVERLAP = { crossfade: 2, build: 1.2, drop: 0.08, hard_cut: 0.03 };
  * continuous piece under "score" that already follows the sections.
  * Neighbouring clips overlap for the crossfade, so they alternate between tracks.
  * `hits` are the times of big impacts: the music makes room for each one, and
- * falls silent just before a drop.
+ * falls silent just before a drop. `pause` is awaited between stages, so long
+ * music does not freeze the panel.
  */
-export function buildMusic(sections, sources, { speech = [], duckDb = -9, hits = [], power = "strong", dropGaps = false } = {}) {
+export async function buildMusic(sections, sources, { pause = async () => {}, speech = [], duckDb = -9, hits = [], power = "strong", dropGaps = false } = {}) {
   if (!sections.length) return [];
   const lift = (POWER[power] || POWER.strong).gain / 2, target = (s) => musicTarget(s.energy) + s.gain + lift;
   const slice = (stereo, from, to) => stereo.map((c) => c.subarray(Math.max(0, Math.round(from * RATE)), Math.round(to * RATE)));
@@ -131,6 +131,7 @@ export function buildMusic(sections, sources, { speech = [], duckDb = -9, hits =
     const fitted = sources.score.map((c) => c.slice(0, length));
     // Bring each section to its loudness, but keep most of the performance's own dynamics.
     const wanted = sections.map((s) => target(s) - loudness(slice(fitted, s.start - from, s.end - from), 3));
+    await pause();
     const middle = wanted.reduce((sum, g) => sum + g, 0) / wanted.length;
     const gains = wanted.map((g) => dbToGain(Math.max(middle - 6, Math.min(middle + 6, g))));
     const ramp = 0.6 * RATE;
@@ -146,24 +147,27 @@ export function buildMusic(sections, sources, { speech = [], duckDb = -9, hits =
     });
     clips.push({ id: "score", start: from, channels: fitted, track: 0, fadeIn: 0.4, fadeOut: 2 });
   } else {
-    sections.forEach((s, i) => {
+    for (const [i, s] of sections.entries()) {
       const source = sources[s.id];
-      if (!source) return;
+      if (!source) continue;
       const next = sections[i + 1], tail = next ? OVERLAP[next.transition] : 0, head = i ? OVERLAP[s.transition] : 0.4;
       const start = i ? s.start - head / 2 : s.start;
       const end = s.end + tail / 2;
       const fitted = loopTo(source, end - start).map((c) => c.slice(0, Math.round((end - start) * RATE)));
       matchLoudness(fitted, target(s), 3);
       clips.push({ id: s.id, start, channels: fitted, track: i % 2, fadeIn: head, fadeOut: next ? tail : 2 });
-    });
+      await pause();
+    }
   }
   const talking = (t) => speech.some((s) => t > s.start - 0.5 && t < s.end + 0.2);
   const gaps = dropGaps ? sections.slice(1).filter((s) => s.transition === "drop" && !talking(s.start)).map((s) => ({ start: s.start - 0.26, end: s.start - 0.012 })) : [];
   for (const c of clips) {
+    await pause();
     fade(c.channels, c.fadeIn, c.fadeOut);
     duck(c.channels, c.start, speech, duckDb);
     duck(c.channels, c.start, hits.map((t) => ({ start: t, end: t + 0.14 })), -5, 0.03, 0.55);
     duck(c.channels, c.start, gaps, -48, 0.07, 0.01);
+    await pause();
     limit(c.channels);
     c.duration = c.channels[0].length / RATE;
   }
@@ -190,4 +194,20 @@ export function packTracks(clips) {
       ends[t] = c.start + c.duration;
       return { ...c, lane: t };
     });
+}
+
+/**
+ * Premiere moves a clip's start to a whole frame and cuts its end to one. Start
+ * the clip on the frame before instead, with the difference as silence inside
+ * it, so the sound itself stays exactly where it was aimed.
+ */
+export function alignToFrames(channels, start, fps) {
+  const frame = Math.max(0, Math.floor(start * fps + 1e-4)), pad = Math.max(0, Math.round((start - frame / fps) * RATE));
+  const frames = Math.ceil(((pad + channels[0].length) / RATE) * fps - 1e-4), length = Math.ceil((frames / fps) * RATE) + 1;
+  const out = channels.map((c) => {
+    const x = new Float32Array(Math.max(length, pad + c.length));
+    x.set(c, pad);
+    return x;
+  });
+  return { channels: out, start: frame / fps, frame, pad: pad / RATE, duration: frames / fps };
 }

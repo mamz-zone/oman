@@ -49,7 +49,8 @@ const app = {
       return true;
     } catch (error) {
       const stopped = error && error.code === "CANCELLED";
-      if (!stopped) logError(this.tab, error);
+      if (stopped) log(this.tab, "Stopped by the user");
+      else logError(this.tab, error);
       this.notify(stopped ? errorText(error) : [h("div", { class: "grow" }, errorText(error)), button(t("err.details"), () => this.show("check"), { kind: "small" })], stopped ? "warn" : "bad row");
       return false;
     } finally {
@@ -79,14 +80,22 @@ const app = {
    * Arabic text is ordered with invisible direction marks. Where the host draws
    * them as visible characters they are turned off and `dir` is used instead.
    */
-  measureText() {
-    const root = document.getElementById("app"), plain = h("span", {}, "abc"), marked = h("span", {}, "\u202Babc\u202C");
-    const row = h("div", { style: { position: "absolute", left: "0px", top: "0px" } }, plain, h("br"), marked);
-    root.appendChild(row);
-    const a = plain.offsetWidth, b = marked.offsetWidth;
-    root.removeChild(row);
+  async measureText() {
+    const root = document.getElementById("app"), box = (text) => h("div", { style: { position: "absolute", left: "0px", top: "0px" } }, text);
+    const plain = box("abc"), marked = box("\u202Babc\u202C");
+    root.appendChild(plain);
+    root.appendChild(marked);
+    // Sizes are zero until the host has drawn the elements.
+    let a = 0, b = 0;
+    for (let i = 0; i < 12 && !(a > 0 && b > 0); i++) {
+      await sleep(30);
+      a = plain.getBoundingClientRect().width;
+      b = marked.getBoundingClientRect().width;
+    }
+    root.removeChild(plain);
+    root.removeChild(marked);
     this.marks = !(a > 0 && b > a + 1);
-    this.textMode = `direction marks ${this.marks ? "on" : "off"} (${a} px without, ${b} px with)`;
+    this.textMode = `direction marks ${this.marks ? "on" : "off"} (${a.toFixed(1)} px without, ${b.toFixed(1)} px with)`;
     useDirectionMarks(this.marks);
   },
   /** Draw a real slider, press on it as the user would, and see whether it follows. */
@@ -150,7 +159,7 @@ async function start() {
     logError("start", error);
   }
   log("start", "Panel opened");
-  app.measureText();
+  await app.measureText();
   setLanguage(app.settings.language);
   if (!app.marks) setTextDirection(isRtl() ? "rtl" : null);
   app.show("studio");

@@ -100,6 +100,8 @@ export const PLAN_SCHEMA = obj({
 });
 
 const list = (items, format) => (items.length ? items.map(format).join("\n") : "(none)");
+/** One line per stored sound. */
+export const librarySound = (x) => `${x.id}: ${x.description}${x.seconds ? `, ${x.seconds.toFixed(1)}s` : ""}`;
 const pct = (v) => `${Math.round(v * 100)}%`;
 
 /** Everything about one window of the timeline except the images. */
@@ -132,5 +134,5 @@ Speech:
 ${list(job.speech, (s) => `${s.start.toFixed(2)}-${s.end.toFixed(2)}s${s.text ? ` "${s.text}"` : ""}`)}
 
 Stored sounds you can use (id: description):
-${list(job.library || [], (x) => `${x.id}: ${x.description}${x.seconds ? `, ${x.seconds.toFixed(1)}s` : ""}`)}${job.previous ? `\n\nEarlier in this edit you wrote: ${job.previous}\nKeep the palette and the score continuous with it.` : ""}`;
+${job.libraryFile ? `${job.library.length} sounds, one per line, in ${job.libraryFile}` : list(job.library || [], librarySound)}${job.previous ? `\n\nEarlier in this edit you wrote: ${job.previous}\nKeep the palette and the score continuous with it.` : ""}`;
 }

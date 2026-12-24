@@ -1,4 +1,4 @@
-import { PLAN_SCHEMA, SYSTEM_PROMPT, buildBrief } from "../core/prompts.js";
+import { PLAN_SCHEMA, SYSTEM_PROMPT, buildBrief, librarySound } from "../core/prompts.js";
 import { AppError } from "./errors.js";
 import { clearGenerated, ensureDir, exists, homeDir, join, readBytes, readText, remove, writeBytes, writeText } from "./files.js";
 import { sleep, uxp } from "./host.js";
@@ -15,16 +15,17 @@ export const workspacePath = () => join(homeDir(), "SFX Director");
 const SKILL = `---
 name: sfx
 description: Read the pending SFX Director job in this folder, study its frames, and write the sound design plan.
-allowed-tools: Read, Edit(/job/plan.json)
+allowed-tools: Read, Grep, Edit(/job/plan.json)
 ---
 
 # Plan the pending sound design job
 
 1. Read \`job/request.md\`. It holds the job id, the brief, the measured events and the list of frames.
 2. Read every frame listed there from \`job/frames/\`, many per turn. Each file name carries its time in seconds.
-3. Follow the instructions below and decide the sound design.
-4. Write the result to \`job/plan.json\`, replacing any earlier file, as plain JSON with no comments. It must match \`job/schema.json\`, plus one extra top-level key, \`job_id\`, copied from the request. If the request has several windows, one file covers the whole range.
-5. If \`job/errors.md\` exists, it says why the previous plan was not accepted: fix that.
+3. If the request names \`job/library.txt\`, that is the user's own sound collection. After deciding what a moment needs, search the file with Grep for each kind of sound, using several English and Arabic words for it ("whoosh|swoosh|swish|transition"), and read the matching lines. File and folder names describe the sounds, sometimes in short codes. Prefer a good match from here over generating.
+4. Follow the instructions below and decide the sound design.
+5. Write the result to \`job/plan.json\`, replacing any earlier file, as plain JSON with no comments. It must match \`job/schema.json\`, plus one extra top-level key, \`job_id\`, copied from the request. If the request has several windows, one file covers the whole range.
+6. If \`job/errors.md\` exists, it says why the previous plan was not accepted: fix that.
 
 Change no other file. When plan.json is written, tell the user in one line, in their language, that the plan is ready and Premiere will pick it up.
 
@@ -78,8 +79,11 @@ export async function writeJob(jobId, job) {
     await writeBytes(join(dir, "frames", name), await readBytes(frame.path));
     lines.push(`- job/frames/${name} : ${frame.time.toFixed(2)}s, ${frame.label}`);
   }
+  await remove(join(dir, "library.txt"));
+  const large = job.library && job.library.length > 60;
+  if (large) await writeText(join(dir, "library.txt"), job.library.map(librarySound).join("\n"));
   await writeText(join(dir, "schema.json"), JSON.stringify(PLAN_SCHEMA, null, 1));
-  await writeText(join(dir, "request.md"), `job_id: ${jobId}\n\n${buildBrief(job)}\n\nFrames:\n${lines.join("\n")}\n`);
+  await writeText(join(dir, "request.md"), `job_id: ${jobId}\n\n${buildBrief(large ? { ...job, libraryFile: "job/library.txt" } : job)}\n\nFrames:\n${lines.join("\n")}\n`);
   return root;
 }
 

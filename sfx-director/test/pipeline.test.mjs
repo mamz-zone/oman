@@ -157,7 +157,7 @@ test("editing a placed clip keeps its hit in place, again and again", async () =
   assert.equal(clip.settings.preset, "trailer");
   for (const change of [{ fx: { speed: 0.6 } }, { fx: { speed: 1.6 }, gain: -3 }, { preset: "hall", intensity: 100, fadeIn: 0.05 }]) {
     clip = await applyToClip(clip, { ...clip.settings, ...change });
-    assert.ok(find(), `${JSON.stringify(change)}: ${itemsOf(host, "sfx_").filter((i) => i.name.includes("impact")).map((i) => `${i.start.toFixed(3)}+${audible(host, i).peak.toFixed(3)} of ${(i.end - i.start).toFixed(2)}`)}`);
+    assert.ok(find(), `${JSON.stringify(change)}: ${itemsOf(host, "sfx_").map((i) => `${i.name.split("_").slice(2)} T${i.track} ${i.start.toFixed(3)}+${audible(host, i).peak.toFixed(3)} of ${(i.end - i.start).toFixed(2)}`)}`);
     assert.equal(itemsOf(host, "sfx_").length, total, "no leftovers of the old clip");
   }
   select();
@@ -173,14 +173,14 @@ test("the user's own clip can be processed, inside its neighbours", async () => 
   host.files.set(`${host.home}/Movies/mine.mp3`, new Uint8Array(HIT));
   host.audio[0].items[0].selected = true;
   const next = host.audio[0].items[0];
-  host.audio[0].items.push(Object.assign(Object.create(Object.getPrototypeOf(next)), next, { name: "next.wav", start: 2.5, end: 4, selected: false }));
+  host.audio[0].items.push(Object.assign(Object.create(Object.getPrototypeOf(next)), next, { name: "next.wav", start: 2.52, end: 4, selected: false }));
   const clip = await loadSelectedClip();
   assert.ok(Math.abs(clip.stereo[0].length / RATE - 1) < 0.001);
   assert.ok(renderEdit(clip, { ...clip.settings, preset: "hall" })[0].length > RATE);
   await applyToClip(clip, { ...clip.settings, preset: "hall" });
   const [edited, neighbour] = host.audio[0].items;
-  assert.ok(edited.name.startsWith("edit_") && edited.start === 1 && Math.abs(edited.end - 2.5) < 0.001);
-  assert.deepEqual([neighbour.name, neighbour.start, neighbour.end], ["next.wav", 2.5, 4]);
+  assert.ok(edited.name.startsWith("edit_") && edited.start === 1 && Math.abs(edited.end - 2.52) < 0.001);
+  assert.deepEqual([neighbour.name, neighbour.start, neighbour.end], ["next.wav", 2.52, 4]);
 });
 
 test("clear errors instead of silent failure", async () => {
@@ -195,4 +195,28 @@ test("credit estimate counts unique sounds", () => {
   const item = (p) => ({ enabled: true, prompt: p, reuseKey: p, duration: 2 });
   const e = estimateCredits({ sfx: [item("a"), item("a"), item("b")], music: [] }, DEFAULT_SETTINGS);
   assert.deepEqual([e.sounds, e.sfxSeconds, e.sfxCredits, e.measured], [2, 4, 80, false]);
+});
+
+test("hits are sample-accurate although Premiere snaps clips to frames", async () => {
+  const ctx = setup();
+  await run(ctx);
+  const planned = itemsOf(ctx.host, "sfx_").filter((i) => /impact/.test(i.name));
+  assert.equal(planned.length, 2);
+  for (const i of planned) {
+    assert.ok(Math.abs(i.start * 25 - Math.round(i.start * 25)) < 1e-6, "on a frame");
+    const at = i.start + audible(ctx.host, i).peak;
+    assert.ok(Math.min(Math.abs(at - 3), Math.abs(at - 10)) < 0.006, `hit at ${at}`);
+  }
+});
+
+test("Stop works while sounds are being processed", async () => {
+  let stop = false;
+  const ctx = setup({ isCancelled: () => stop });
+  const seen = await Session.inspect();
+  await ctx.session.analyse({ timeline: seen.timeline, voiceTracks: [], notes: "" });
+  const plan = await ctx.session.plan();
+  await ctx.session.generate(plan);
+  setTimeout(() => (stop = true), 20); // fires only if processing yields
+  await assert.rejects(ctx.session.place(plan), (e) => e.code === "CANCELLED");
+  assert.equal(itemsOf(ctx.host, "sfx_").length, 0);
 });

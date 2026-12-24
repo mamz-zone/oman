@@ -25,6 +25,15 @@ test("hostile or broken values are bounded", () => {
   assert.throws(() => normalizePlan({ hello: 1 }, ctx()), /PLAN_INVALID/);
   assert.throws(() => normalizePlan(null, ctx()), /PLAN_INVALID/);
 });
+test("empty or foreign entries are skipped, the rest of the plan survives", () => {
+  const raw = { sfx: [null, "x", 3, sound()], scenes: [null, 5], music: [undefined, section(0, 12, 5), null] };
+  const plan = normalizePlan(raw, ctx());
+  assert.deepEqual([plan.sfx.length, plan.scenes.length, plan.music.length], [1, 0, 1]);
+});
+test("ambience never runs past the range", () => {
+  const { sfx } = normalizePlan({ sfx: [sound({ event_id: null, time: 9, category: "ambience", duration: 600 })] }, ctx());
+  assert.equal(sfx[0].duration, 3);
+});
 test("level limits density and layers, keeping the most important", () => {
   const many = Array.from({ length: 60 }, (_, i) => sound({ event_id: null, time: (i % 24) / 2, importance: i % 10, prompt: `p${i}`, reuse_key: `k${i}` }));
   const count = (level) => normalizePlan({ sfx: many }, ctx({ level })).sfx.length;
@@ -91,12 +100,12 @@ test("music dips under speech and recovers", () => {
   const open = rms(x[0], 0, 2), under = rms(x[0], 3.2, 4.8), after = rms(x[0], 7, 9);
   assert.ok(Math.abs(20 * Math.log10(under / open) + 12) < 0.5 && Math.abs(after / open - 1) < 0.05);
 });
-test("separate tracks crossfade; one score follows section levels", () => {
+test("separate tracks crossfade; one score follows section levels", async () => {
   const sections = [{ ...section(0, 6, 2), id: "M1" }, { ...section(6, 12, 9), id: "M2" }];
-  const [a, b] = buildMusic(sections, { M1: noise(9), M2: noise(9) }, {});
+  const [a, b] = await buildMusic(sections, { M1: noise(9), M2: noise(9) }, {});
   assert.deepEqual([a.track, b.track, b.start], [0, 1, 5]);
   assert.ok(Math.abs(a.start + a.duration - 7) < 0.01 && Math.abs(b.start + b.duration - 12) < 0.01);
-  const [score] = buildMusic(sections, { score: noise(12.4) }, {});
+  const [score] = await buildMusic(sections, { score: noise(12.4) }, {});
   assert.ok(Math.abs(score.duration - 12) < 0.01);
   const step = 20 * Math.log10(rms(score.channels[0], 7.5, 9.5) / rms(score.channels[0], 2, 4));
   assert.ok(Math.abs(step - 7.7) < 0.6, `${step} dB`);

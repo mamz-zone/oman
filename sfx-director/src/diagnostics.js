@@ -39,7 +39,9 @@ const CHECKS = [
   /* interface */
   { id: "ui.slider", group: "ui", run: async (ctx) => ctx.probeSlider() },
   { id: "ui.layout", group: "ui", run: async (ctx) => {
+    await sleep(150); // UXP measures new elements as 0x0 until it has drawn them
     const found = ctx.auditLayout();
+    ctx.interface = ctx.describeInterface();
     return found.length ? warn(found.slice(0, 12).join("; ")) : undefined;
   } },
   { id: "ui.text", group: "ui", run: async (ctx) => ctx.textMode },
@@ -149,7 +151,7 @@ const CHECKS = [
     const clip = (await readAudioTracks(ctx.test))[ctx.track].clips[0];
     need(clip, "The clip is not on the new track");
     const off = Math.abs(clip.start - 1), length = clip.end - clip.start;
-    need(off < 0.05, `Asked for 1.000 s, got ${clip.start.toFixed(3)} s`);
+    need(off < 0.04, `Asked for 1.000 s, got ${clip.start.toFixed(3)} s`);
     return `start ${clip.start.toFixed(3)} s, length ${length.toFixed(3)} s, item name "${clip.name}"`;
   } },
   { id: "edit.batch", group: "edit", full: true, needs: "edit.newtrack", run: async (ctx) => {
@@ -295,7 +297,7 @@ ${JSON.stringify(settings, null, 1)}
 
 ## Interface measurements
 
-${ctx.describeInterface()}
+${ctx.interface || ctx.describeInterface()}
 
 ## Recent activity
 

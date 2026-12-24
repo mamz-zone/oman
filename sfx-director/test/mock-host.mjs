@@ -53,7 +53,8 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
   function overwrite(source, at, index, audio) {
     if (index > audio.length) throw new Error("Track index out of range");
     if (index === audio.length) audio.push(makeTrack(index, "Audio"));
-    const track = audio[index], start = Math.round(at.seconds * fps * 1e4) / (fps * 1e4), end = start + source.duration;
+    // Observed in Premiere 27.0.1: starts move to the nearest frame and ends are cut to whole frames.
+    const track = audio[index], start = Math.round(at.seconds * fps) / fps, end = start + Math.floor(source.duration * fps + 1e-6) / fps;
     track.items = track.items.flatMap((c) => {
       if (c.end <= start + 1e-6 || c.start >= end - 1e-6) return [c];
       const out = [];
@@ -85,7 +86,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
     async createSequenceFromMedia(name, items, target) {
       const tracks = [makeTrack(0, "Audio"), makeTrack(1, "Audio")], notes = [];
       tracks[0].items.push(new Item({ name: items[0].name, start: 0, end: items[0].duration, source: items[0] }));
-      active = { name, tracks, notes, async getAudioTrackCount() { return tracks.length; }, async getAudioTrack(i) { return tracks[i]; } };
+      active = { name, tracks, notes, async getSettings() { return { getVideoFrameRate: () => ({ value: fps }) }; }, async getAudioTrackCount() { return tracks.length; }, async getAudioTrack(i) { return tracks[i]; } };
       log.sequences.push(name);
       return active;
     },
@@ -110,7 +111,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
 
   const premierepro = {
     Project: { getActiveProject: async () => project },
-    TickTime: { createWithSeconds: tick },
+    TickTime: { createWithSeconds: tick, createWithFrameAndFrameRate: (n, rate) => tick(n / rate.value) },
     FolderItem: { cast: (i) => (i && i.isBin ? i : null) }, ClipProjectItem: { cast: (i) => (i && !i.isBin ? i : null) },
     Constants: { MediaType: { AUDIO: 3 } },
     Exporter: {

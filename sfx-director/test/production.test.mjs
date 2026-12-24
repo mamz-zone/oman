@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { RATE, dbToGain, gainToDb, peakOf } from "../src/core/dsp.js";
 import { TARGETS, loudness } from "../src/core/loudness.js";
 import { busGains, layerHeroMoments, scoreTake, varyRepeats } from "../src/core/production.js";
-import { buildMusic, renderSfx } from "../src/core/mix.js";
+import { alignToFrames, buildMusic, renderSfx } from "../src/core/mix.js";
 import { describeFile, shortlist, similarity } from "../src/core/bank.js";
 import { bestFormat } from "../src/services/elevenlabs.js";
 import { CATEGORIES } from "../src/core/levels.js";
@@ -54,16 +54,18 @@ test("the better take wins", () => {
   for (const bad of [late, crushed, silent]) assert.ok(scoreTake(hit(), ask) > scoreTake(bad, ask));
 });
 
-test("layers that add up past full scale come down together, others are untouched", () => {
+test("layers that add up past full scale come down together, others are untouched", async () => {
   const loud = () => make(1, (t) => 0.85 * Math.sin(2 * Math.PI * 100 * t));
-  const clips = [{ start: 0, channels: loud() }, { start: 0.2, channels: loud() }, { start: 5, channels: loud() }], gains = busGains(clips);
+  const clips = [{ start: 0, channels: loud() }, { start: 0.2, channels: loud() }, { start: 5, channels: loud() }], gains = await busGains(clips);
   assert.ok(gains[0] < 0.8 && gains[1] < 0.8 && gains[2] === 1);
-  assert.ok(gainToDb(gains[0]) > -4, "still strong");
+  assert.ok(gainToDb(gains[0]) > -5.5, "no more than the overload itself");
+  const under = await busGains([{ start: 0, channels: loud() }, { start: 0, channels: loud(), fixed: true }]);
+  assert.ok(under[0] < 1 && under[1] === 1, "music keeps its level, the effect gives way");
 });
 
-test("music makes room for hits and stops before a drop", () => {
+test("music makes room for hits and stops before a drop", async () => {
   const sections = [{ id: "M1", start: 0, end: 6, energy: 5, styles: ["a"], transition: "crossfade", gain: 0 }, { id: "M2", start: 6, end: 12, energy: 9, styles: ["b"], transition: "drop", gain: 0 }];
-  const [score] = buildMusic(sections, { score: make(12, () => 0.3 * rand()) }, { hits: [9], dropGaps: true });
+  const [score] = await buildMusic(sections, { score: make(12, () => 0.3 * rand()) }, { hits: [9], dropGaps: true });
   const level = (a, b) => { let s = 0; for (let i = Math.round(a * RATE); i < b * RATE; i++) s += score.channels[0][i] ** 2; return 10 * Math.log10(s / ((b - a) * RATE) + 1e-12); };
   assert.ok(level(5.8, 5.98) < level(4, 5) - 30, `silence before the drop: ${level(5.8, 5.98)} vs ${level(4, 5)}`);
   assert.ok(level(6.02, 6.2) > level(4, 5) + 2, `full force straight after: ${level(6.02, 6.2)} vs ${level(4, 5)}`);
@@ -86,3 +88,15 @@ test("library descriptions and matching", () => {
 });
 
 test("format follows the plan", () => assert.deepEqual(["free", "starter", "creator", "pro", "scale", "growing_business", undefined].map(bestFormat), ["mp3_44100_128", "mp3_44100_128", "mp3_44100_192", "wav_48000", "wav_48000", "wav_48000", "mp3_44100_128"]));
+
+test("frame alignment keeps the sound on its exact sample and covers whole frames", () => {
+  for (const fps of [23.976, 25, 29.97, 59.94]) for (const start of [0, 1, 2.3456, 71.0007]) {
+    const x = new Float32Array(10001);
+    x[0] = 1;
+    const r = alignToFrames([x, x], start, fps);
+    assert.ok(Number.isInteger(r.frame) && r.start <= start + 1e-4 && start - r.start < 1 / fps + 1e-4);
+    assert.ok(Math.abs(r.start + r.channels[0].indexOf(1) / RATE - start) < 2 / RATE, `${fps} ${start}`);
+    const kept = Math.floor((r.channels[0].length / RATE) * fps + 1e-6) / fps;
+    assert.ok(r.start + kept >= start + x.length / RATE - 1e-4, "the tail survives Premiere's cut to whole frames");
+  }
+});

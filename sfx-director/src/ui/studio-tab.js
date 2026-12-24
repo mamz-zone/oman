@@ -7,7 +7,7 @@ import { movePlayhead } from "../premiere/timeline.js";
 import { basename } from "../services/files.js";
 import { copyText } from "../services/clipboard.js";
 import { openClaudeApp } from "../services/claude-code.js";
-import { uxp } from "../services/host.js";
+import { sleep, uxp } from "../services/host.js";
 import { chooseFile, downloadsFolder, pickFromElevenLabs } from "../services/library.js";
 import { button, field, h, mount, press, segmented, select, slider, toggle } from "./dom.js";
 import { COLORS, drawStrip } from "./draw.js";
@@ -30,20 +30,36 @@ export function studioTab(app) {
 
   /* ---------- setup ---------- */
 
-  const inspect = () =>
-    app.guard(async () => {
-      const seen = await Session.inspect();
-      const same = st.source && st.source.name === seen.timeline.name;
-      st.source = seen.timeline;
-      if (!same || !st.voice) st.voice = seen.voiceTracks;
-      if (st.view === "setup") draw();
-    });
+  async function readSource() {
+    const seen = await Session.inspect();
+    const same = st.source && st.source.name === seen.timeline.name;
+    st.source = seen.timeline;
+    if (!same || !st.voice) st.voice = seen.voiceTracks;
+    if (st.view === "setup") draw();
+  }
+  const inspect = () => app.guard(readSource);
+
+  /** The panel often opens before the project does: wait for a sequence instead of reporting an error. */
+  async function waitForSequence() {
+    while (root === st.root && !st.source) {
+      if (!app.busy) {
+        try {
+          await readSource();
+          return;
+        } catch (error) {
+          if (!["NO_PROJECT", "NO_SEQUENCE", "EMPTY_SEQUENCE"].includes(error.code)) return void app.guard(() => Promise.reject(error));
+        }
+      }
+      await sleep(1500);
+    }
+  }
 
   function setup() {
     const src = st.source, level = LEVELS[s.level], withAudio = src ? src.audio.filter((a) => a.clips.length) : [];
     const missing = !app.keys.eleven ? "need.eleven" : s.planner === "api" && !app.keys.claude ? "need.claude" : null;
     return [
       missing && h("div", { class: "note warn row" }, h("div", { class: "grow" }, t(missing)), button(t("need.open"), () => app.show("settings"), { kind: "small" })),
+      !src && h("div", { class: "hint" }, t("source.none")),
       src && h("div", { class: "source row" }, h("div", { class: "grow source-name" }, src.name), h("div", { class: "source-meta" }, clock(src.duration)), h("div", { class: "source-meta" }, `${Math.round(src.fps * 100) / 100} fps`), button(t("run.refresh"), inspect, { kind: "small" })),
       h("div", { class: "section-title" }, t("level.title")),
       h("div", { class: "levels row" }, Object.keys(LEVELS).map((id) =>
@@ -71,7 +87,7 @@ export function studioTab(app) {
       h("div", { class: "hint" }, t("density.hint")),
       field(t("mode.title"), segmented([["review", t("mode.review")], ["auto", t("mode.auto")]], s.autoMode ? "auto" : "review", (v) => set("autoMode")(v === "auto")), s.autoMode && t("mode.auto.hint")),
       h("div", { class: "row links" }, button(t("run.remove"), clean, { kind: "link" })),
-      h("div", { class: "footer" }, button(t("run.analyse"), analyse, { kind: "primary wide", disabled: !!missing })),
+      h("div", { class: "footer" }, button(t("run.analyse"), analyse, { kind: "primary wide", disabled: !!missing || !src })),
     ];
   }
 
@@ -295,6 +311,7 @@ export function studioTab(app) {
 
   const VIEWS = { setup, running, review, done };
   draw();
-  if (st.view === "setup" && !st.source) inspect();
+  st.root = root;
+  if (st.view === "setup" && !st.source) waitForSequence();
   return root;
 }

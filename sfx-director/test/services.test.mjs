@@ -138,3 +138,20 @@ test("stored sounds are used instead of generating, and generated ones are store
   const second = await go();
   assert.deepEqual([sent.length, second.r.reused], [1, 2], "an identical request is found in the library");
 });
+
+test("a large sound collection reaches Claude as a searchable file", async () => {
+  const { host } = setup();
+  host.dirs.add(`${host.home}/Sounds`);
+  for (let i = 0; i < 300; i++) host.files.set(`${host.home}/Sounds/${i % 2 ? "انتقال سريع" : "Metal hit"} ${"abcdefghij"[i % 10]}${i}.wav`, new Uint8Array(SOUND));
+  let stop = false;
+  const session = new Session({ settings: { ...DEFAULT_SETTINGS, level: "pro", libraryFolder: `${host.home}/Sounds` }, keys: { eleven: "e" }, report: (s) => { if (s === "waiting") stop = true; }, isCancelled: () => stop });
+  const { timeline } = await Session.inspect();
+  await session.analyse({ timeline, voiceTracks: [], notes: "" });
+  await assert.rejects(session.plan(), /CANCELLED/);
+  const read = (n) => new TextDecoder().decode(host.files.get(`${host.home}/SFX Director/job/${n}`));
+  const lines = read("library.txt").split("\n");
+  assert.equal(lines.length, session.sounds.size);
+  assert.ok(lines.length >= 300 && lines.some((l) => /^F[0-9a-f]+: انتقال سريع/.test(l)));
+  assert.match(read("request.md"), /sounds, one per line, in job\/library\.txt/);
+  assert.ok(read("request.md").length < 20000);
+});

@@ -16,6 +16,7 @@ function toError(status, body) {
   else if (status === 401) error = new AppError("ELEVEN_KEY", detail);
   else if (status === 429) error = new AppError("ELEVEN_BUSY", detail);
   else error = new AppError("ELEVEN_ERROR", detail);
+  error.status = status;
   error.final = code === "quota_exceeded" || code === "missing_permissions";
   return error;
 }
@@ -34,6 +35,7 @@ export async function getBalance(key) {
     return { used: body.character_count, limit: body.character_limit, left: Math.max(0, body.character_limit - body.character_count), tier: body.tier };
   } catch (error) {
     if (error.code === "ELEVEN_PERMISSION") return null;
+    if (error.code === "ELEVEN_ERROR" && error.status === 400) throw new AppError("ELEVEN_KEY", error.detail);
     throw error;
   }
 }

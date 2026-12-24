@@ -28,6 +28,15 @@ export function transaction(project, label, build) {
 export const seconds = (tick) => (tick ? Number(tick.seconds) : 0);
 export const tick = (s) => ppro().TickTime.createWithSeconds(s);
 
+/** Exact time of a frame. Seconds alone can round to the frame next to it. */
+export async function frameClock(sequence) {
+  const rate = await (await sequence.getSettings()).getVideoFrameRate(), api = ppro().TickTime;
+  return {
+    fps: Number(rate.value),
+    at: (frame) => (typeof api.createWithFrameAndFrameRate === "function" ? api.createWithFrameAndFrameRate(frame, rate) : tick(frame / Number(rate.value))),
+  };
+}
+
 async function readTrack(track, index, type) {
   const items = track.getTrackItems(type, false) || [];
   return Promise.all(

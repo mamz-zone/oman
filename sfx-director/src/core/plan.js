@@ -33,7 +33,9 @@ export function normalizePlan(raw, ctx) {
   const level = LEVELS[ctx.level], byId = new Map(ctx.events.map((e) => [e.id, e]));
   const speaking = (t) => ctx.speech.some((s) => t >= s.start - 0.05 && t <= s.end + 0.05);
 
+  const isObject = (x) => !!x && typeof x === "object";
   let sfx = raw.sfx
+    .filter(isObject)
     .map((item) => {
       const prompt = text(item.prompt, 450);
       if (!prompt) return null;
@@ -55,7 +57,7 @@ export function normalizePlan(raw, ctx) {
         reason: text(item.reason, 200),
         prompt,
         reuseKey: text(item.reuse_key, 60) || prompt,
-        duration: round(num(item.duration, 1.5, 0.5, category === "ambience" ? 600 : 22), 2),
+        duration: round(num(item.duration, 1.5, 0.5, category === "ambience" ? Math.max(0.5, ctx.end - time) : 22), 2),
         libraryId: ctx.library && ctx.library.has(item.library_id) ? item.library_id : null,
         libraryQuery: text(item.library_query, 60),
         gain: round(num(item.gain, 0, -12, 8) + level.gainOffset - duck, 1),
@@ -83,7 +85,7 @@ export function normalizePlan(raw, ctx) {
   sfx = kept.sort((a, b) => a.time - b.time);
   if (level.heroLayers) sfx = layerHeroMoments(sfx, { start: ctx.start, speech: ctx.speech, language: ctx.language });
 
-  const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map((s) => ({
+  const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).filter(isObject).map((s) => ({
     start: num(s.start, ctx.start, ctx.start, ctx.end),
     end: num(s.end, ctx.end, ctx.start, ctx.end),
     description: text(s.description, 300),
@@ -105,6 +107,7 @@ export function normalizeMusic(raw, ctx) {
   const mode = LEVELS[ctx.level].music;
   if (mode === "none") return [];
   let sections = (Array.isArray(raw) ? raw : [])
+    .filter((s) => !!s && typeof s === "object")
     .map((s) => ({
       start: num(s.start, NaN, -1e9, 1e9),
       end: num(s.end, NaN, -1e9, 1e9),

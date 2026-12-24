@@ -103,29 +103,65 @@ export function scoreTake(stereo, { category, duration }) {
   return score;
 }
 
-/**
- * Keep simultaneous sounds from overloading the mix: where layers add up past
- * full scale, the clips that cause it come down together. Returns one gain per clip.
- */
-export function busGains(clips, ceiling = 0.89) {
-  const block = 480, totals = new Map();
-  const levels = clips.map((c) => {
-    const first = Math.round((c.start * RATE) / block), [l, r] = c.channels, out = [];
-    for (let i = 0; i < l.length; i += block) {
-      let p = 0;
-      for (let k = i; k < i + block && k < l.length; k++) p = Math.max(p, Math.abs(l[k]), Math.abs(r[k]));
-      out.push(p);
-      const at = first + i / block;
-      totals.set(at, (totals.get(at) || 0) + p * p);
-    }
-    return { first, out };
-  });
-  return levels.map(({ first, out }) => {
-    let gain = 1;
-    out.forEach((p, i) => {
-      const total = Math.sqrt(totals.get(first + i));
-      if (total > ceiling && p > total * 0.3) gain = Math.min(gain, ceiling / total);
+const SPAN = 10 * RATE, BLOCK = 480;
+
+/** Peak of the real sum of all clips, per 10 ms. Mixed in 10 s stretches to keep memory small. */
+async function mixPeaks(clips, gains, pause) {
+  const end = Math.max(...clips.map((c) => Math.round(c.start * RATE) + c.channels[0].length)), peaks = new Float32Array(Math.ceil(end / BLOCK) + 1);
+  for (let from = 0; from < end; from += SPAN) {
+    await pause();
+    const sum = [new Float32Array(SPAN), new Float32Array(SPAN)];
+    let used = false;
+    clips.forEach((c, k) => {
+      const offset = Math.round(c.start * RATE) - from, a = Math.max(0, -offset), b = Math.min(c.channels[0].length, SPAN - offset);
+      if (a >= b) return;
+      used = true;
+      for (const ch of [0, 1]) for (let i = a, x = c.channels[ch], out = sum[ch], g = gains[k]; i < b; i++) out[i + offset] += x[i] * g;
     });
-    return gain;
+    if (!used) continue;
+    for (let i = 0; i < SPAN; i++) {
+      const p = Math.max(Math.abs(sum[0][i]), Math.abs(sum[1][i])), at = ((from + i) / BLOCK) | 0;
+      if (p > peaks[at]) peaks[at] = p;
+    }
+  }
+  return peaks;
+}
+
+/**
+ * Keep simultaneous sounds from overloading the mix: where they add up past
+ * full scale, the effects that cause it come down together. Clips marked
+ * `fixed` (the music) count towards the sum but keep their level.
+ * Returns one gain per clip.
+ */
+export async function busGains(clips, { ceiling = 0.97, pause = async () => {} } = {}) {
+  const gains = clips.map(() => 1);
+  if (!clips.length) return gains;
+  const own = clips.map(({ channels: [l, r] }) => {
+    const out = new Float32Array(Math.ceil(l.length / BLOCK));
+    for (let i = 0; i < l.length; i++) out[(i / BLOCK) | 0] = Math.max(out[(i / BLOCK) | 0], Math.abs(l[i]), Math.abs(r[i]));
+    return out;
   });
+  // What the music alone reaches: only the rest of the headroom is there for effects.
+  const bed = clips.some((c) => c.fixed) ? await mixPeaks(clips, clips.map((c) => (c.fixed ? 1 : 0)), pause) : null;
+  for (let pass = 0; pass < 4; pass++) {
+    const peaks = await mixPeaks(clips, gains, pause);
+    let changed = false;
+    clips.forEach((c, k) => {
+      if (c.fixed) return;
+      const first = Math.round((c.start * RATE) / BLOCK);
+      let g = 1;
+      own[k].forEach((p, i) => {
+        const total = Math.max(peaks[first + i] || 0, peaks[first + i + 1] || 0);
+        if (total <= ceiling || p * gains[k] <= total * 0.12) return;
+        const under = bed ? Math.min(ceiling * 0.95, Math.max(bed[first + i] || 0, bed[first + i + 1] || 0)) : 0;
+        g = Math.min(g, Math.max(0.4, (ceiling - under) / Math.max(1e-3, total - under)));
+      });
+      if (g < 1) {
+        gains[k] *= g;
+        changed = true;
+      }
+    });
+    if (!changed) break;
+  }
+  return gains;
 }

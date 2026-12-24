@@ -6,7 +6,7 @@
 
 <img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** الإصدار 1.1 مبني على ملاحظات من تشغيل حقيقي داخل بريمير، واختُبر على محاكاة له. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
+> **الحالة:** نجح الإصدار 1.1 في 27 فحصًا من 28 داخل Premiere Pro 27.0.1 على ويندوز، والتنبيه الباقي كان من الفحص نفسه. الإصدار 1.2 مبني على ذلك التقرير. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
@@ -74,7 +74,7 @@
 
 A Premiere Pro panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** version 1.1 follows feedback from a real run inside Premiere and is tested against a simulated one. If something fails, run **Full check** in the **Check** tab and send the report.
+**Status:** version 1.1 passed 27 of 28 checks inside Premiere Pro 27.0.1 on Windows; the remaining warning came from the check itself. Version 1.2 builds on that report. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
 Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
 

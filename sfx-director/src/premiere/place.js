@@ -2,7 +2,7 @@ import { AppError } from "../services/errors.js";
 import { basename } from "../services/files.js";
 import { ppro, sleep } from "../services/host.js";
 import { importFiles } from "./library.js";
-import { readAudioTracks, tick, transaction } from "./timeline.js";
+import { frameClock, readAudioTracks, tick, transaction } from "./timeline.js";
 
 const editorOf = (sequence) => ppro().SequenceEditor.getEditor(sequence);
 
@@ -10,7 +10,7 @@ const editorOf = (sequence) => ppro().SequenceEditor.getEditor(sequence);
  * Put clips on the timeline without touching existing audio: only empty tracks
  * are used, and new ones are added below when there are not enough.
  *
- * @param {{path:string,start:number,duration:number,lane:number}[]} clips
+ * @param {{path:string,frame:number,lane:number}[]} clips
  * @param {(lane:number)=>string} laneName
  */
 export async function placeClips(project, sequence, clips, laneName) {
@@ -19,8 +19,8 @@ export async function placeClips(project, sequence, clips, laneName) {
   const lanes = Math.max(...clips.map((c) => c.lane)) + 1;
   let tracks = await readAudioTracks(sequence);
   const target = tracks.filter((t) => t.clips.length === 0).map((t) => t.index).slice(0, lanes);
-  const editor = editorOf(sequence);
-  const overwrite = (clip, index) => editor.createOverwriteItemAction(items.get(basename(clip.path)), tick(clip.start), 0, index);
+  const editor = editorOf(sequence), clock = await frameClock(sequence);
+  const overwrite = (clip, index) => editor.createOverwriteItemAction(items.get(basename(clip.path)), clock.at(clip.frame), 0, index);
   const placed = new Set();
 
   while (target.length < lanes) {
@@ -67,10 +67,10 @@ async function missingClips(sequence, clips) {
 }
 
 /** Overwrite one stretch of a track. The new clip must cover whatever it replaces. */
-export async function replaceOnTrack(project, sequence, { path, start, track }) {
-  const items = await importFiles(project, [path]);
+export async function replaceOnTrack(project, sequence, { path, frame, track }) {
+  const items = await importFiles(project, [path]), clock = await frameClock(sequence);
   transaction(project, "SFX Director: update sound", (add) =>
-    add(editorOf(sequence).createOverwriteItemAction(items.get(basename(path)), tick(start), 0, track)),
+    add(editorOf(sequence).createOverwriteItemAction(items.get(basename(path)), clock.at(frame), 0, track)),
   );
   if ((await missingClips(sequence, [{ path }])).length) throw new AppError("PLACE_INCOMPLETE", "0/1");
 }

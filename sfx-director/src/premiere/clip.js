@@ -1,14 +1,14 @@
 import { decodeAudio } from "../core/decode.js";
 import { encodeWav } from "../core/wav.js";
-import { DEFAULT_CLIP, RATE, landmarks, renderClip, toStereo48k } from "../core/dsp.js";
-import { loopTo, productionOptions } from "../core/mix.js";
+import { DEFAULT_CLIP, RATE, landmarks, mapMoment, renderClip, toStereo48k } from "../core/dsp.js";
+import { alignToFrames, productionOptions } from "../core/mix.js";
 import { presetFx } from "../core/presets.js";
 import { AppError } from "../services/errors.js";
 import { cleanPath, readBytes, writeBytes } from "../services/files.js";
 import { ppro } from "../services/host.js";
 import { clipName, openLibrary } from "./library.js";
 import { replaceOnTrack } from "./place.js";
-import { activeContext, readAudioTracks, seconds } from "./timeline.js";
+import { activeContext, frameClock, readAudioTracks, seconds } from "./timeline.js";
 
 /** Load the audio clip selected on the timeline, ready for editing. */
 export async function loadSelectedClip() {
@@ -41,8 +41,7 @@ export async function loadSelectedClip() {
   };
 
   if (entry) {
-    let stereo = await loadStereo(entry.source, entry.range);
-    if (entry.loop) stereo = loopTo(stereo, entry.loop);
+    const stereo = await loadStereo(entry.source, entry.range);
     return { ...target, audioStart: clip.start - inPoint + (entry.lead || 0), stereo, entry, settings: { ...DEFAULT_CLIP, ...entry.settings, fx: { ...entry.settings.fx } } };
   }
   const speed = Number(await clip.item.getSpeed());
@@ -70,23 +69,24 @@ async function loadStereo(path, range) {
 
 export function renderEdit(clip, settings) {
   const normalize = clip.entry.normalize ?? settings.normalize ?? null;
-  return renderClip(clip.stereo, { ...settings, normalize }, presetFx(settings.preset), productionOptions(clip.entry.production)).channels;
+  return renderClip(clip.stereo, { ...settings, normalize }, presetFx(settings.preset), productionOptions(clip.entry.production, clip.entry.loop)).channels;
 }
 
-const mark = (channels, sync) => {
+/** Where the synced moment of the recording lands inside a render made with these settings. */
+function moment(clip, settings) {
+  const sync = clip.entry.sync || "start";
   if (sync === "start") return 0;
-  const m = landmarks(channels);
-  return sync === "peak" ? m.peak : m.end;
-};
+  clip.marks = clip.marks || landmarks(clip.stereo);
+  return mapMoment(sync === "peak" ? clip.marks.peak : clip.marks.end, clip.stereo[0].length / RATE, settings, presetFx(settings.preset));
+}
 
 /** Render with new settings and swap the clip in place, keeping its hit on the same moment. */
 export async function applyToClip(clip, settings) {
-  const sync = clip.entry.sync || "start";
-  const before = mark(renderEdit(clip, clip.settings), sync), channels = renderEdit(clip, settings);
-  const wanted = clip.audioStart + before - mark(channels, sync);
+  const channels = renderEdit(clip, settings), wanted = clip.audioStart + moment(clip, clip.settings) - moment(clip, settings);
   // Cover the old clip completely, but never reach into its neighbours.
-  const from = Math.max(clip.previousEnd, Math.min(clip.start, wanted));
-  const to = Math.min(clip.nextStart, Math.max(clip.end, wanted + channels[0].length / RATE));
+  const { fps } = await frameClock(clip.sequence);
+  const from = Math.max(clip.previousEnd, Math.floor(Math.min(clip.start, wanted) * fps + 1e-3) / fps);
+  const to = Math.min(Math.floor(clip.nextStart * fps + 1e-3) / fps, Math.max(clip.end, wanted + channels[0].length / RATE));
   const length = Math.max(1, Math.round((to - from) * RATE)), shift = Math.round((wanted - from) * RATE);
   const out = channels.map((c) => {
     const x = new Float32Array(length), part = shift < 0 ? c.subarray(-shift) : c;
@@ -96,8 +96,8 @@ export async function applyToClip(clip, settings) {
   if (wanted + channels[0].length / RATE > to + 0.001) fadeTail(out, 0.12);
 
   const path = await clip.library.clipPath(clipName(clip.entry.kind, clip.entry.label || ""));
-  await writeBytes(path, encodeWav({ sampleRate: RATE, channels: out }));
-  await replaceOnTrack(clip.project, clip.sequence, { path, start: from, track: clip.track });
+  await writeBytes(path, encodeWav({ sampleRate: RATE, channels: alignToFrames(out, from, fps).channels }));
+  await replaceOnTrack(clip.project, clip.sequence, { path, frame: Math.round(from * fps), track: clip.track });
   const entry = { ...clip.entry, settings, lead: wanted - from };
   clip.library.remember(path, entry);
   await clip.library.save();

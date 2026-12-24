@@ -117,3 +117,16 @@ test("landmarks find onset and peak", () => {
   assert.ok(Math.abs(m.onset - 0.2) < 0.01 && Math.abs(m.peak - 0.5) < 0.01 && Math.abs(m.end - 40000 / 48000) < 0.02, JSON.stringify(m));
   assert.ok(dsp.landmarks([new Float32Array(999), new Float32Array(999)]).silent);
 });
+
+test("stretching keeps a hit sharp and exactly placed", () => {
+  for (let k = 0; k < 12; k++) {
+    const x = Float32Array.from({ length: 72000 }, (_, i) => (Math.random() * 2 - 1) * (i < 28800 ? 0.05 : Math.exp(-(i - 28800) / 9000)));
+    for (const speed of [0.5, 0.6, 1.6, 2]) {
+      const [y] = dsp.applyFx([x, x.slice()], { speed }), at = 28800 / speed;
+      assert.ok(Math.abs(y.length - 72000 / speed) < 4);
+      const level = (a, b) => rms(y, Math.round(a), Math.round(b));
+      assert.ok(level(at - 1400, at - 100) < 0.09, `echo before the hit at ${speed}: ${level(at - 1400, at - 100)}`);
+      assert.ok(level(at + 50, at + 700) > 0.4, `${speed}`);
+    }
+  }
+});
