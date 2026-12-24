@@ -20,8 +20,8 @@ export async function kilitle(ad = 'onizleme') {
 }
 const yukleyici = { '.bin': 'binary', '.webp': 'binary', '.jpg': 'binary', '.png': 'binary', '.m4a': 'binary', '.mp3': 'binary', '.glsl': 'text', '.json': 'json' };
 /** Girişi (kod metni) derler. */
-export async function derle(giris, { kucult = false } = {}) {
-  const s = await esbuild.build({ stdin: { contents: giris, resolveDir: path.join(KOK, 'src'), sourcefile: 'giris.js' }, bundle: true, write: false, format: 'iife', target: 'es2022', loader: yukleyici, minify: kucult, legalComments: 'none', logLevel: 'silent', define: { 'process.env.NODE_ENV': '"production"', 'process.env.TEB_DIL': JSON.stringify(process.env.TEB_DIL || 'tr') } })
+export async function derle(giris, { kucult = false, tur = 'iife' } = {}) {
+  const s = await esbuild.build({ stdin: { contents: giris, resolveDir: path.join(KOK, 'src'), sourcefile: 'giris.js' }, bundle: true, write: false, format: tur, target: 'es2022', loader: yukleyici, minify: kucult, legalComments: 'none', logLevel: 'silent', define: { 'process.env.NODE_ENV': '"production"', 'process.env.TEB_DIL': JSON.stringify(process.env.TEB_DIL || 'tr') } })
     .catch(e => { console.error('DERLEME HATASI\n' + (e.errors || []).map(x => `${x.location?.file}:${x.location?.line} ${x.text}`).join('\n')); process.exit(2); });
   return s.outputFiles[0].text;
 }

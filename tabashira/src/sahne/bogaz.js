@@ -10,7 +10,7 @@ import { simgeKur } from './bogaz/simgeag.js';
 import { tekneKur } from './bogaz/tekne.js';
 import { kubraKur } from './oman/kubra.js';
 import { AR } from '../cekirdek/dil.js';
-import { Dalga, Ayna, suMalzemesi, SU_Y } from './bogaz/su.js';
+import { Dalga, Ayna, suMalzemesi, SU_Y, suGeo } from './bogaz/su.js';
 
 export async function kur(b) {
   const kok = new THREE.Group(); b.sahne.add(kok);
@@ -19,11 +19,11 @@ export async function kur(b) {
   // kıyıya uzaklık dokusu (su için)
   const h = new Uint16Array(KIYI_IZ.length); for (let i = 0; i < h.length; i++) h[i] = THREE.DataUtils.toHalfFloat(Math.max(-4000, Math.min(4000, KIYI_IZ[i]))); const sd = new THREE.DataTexture(h, IZ.nx, IZ.nz, THREE.RedFormat, THREE.HalfFloatType); sd.minFilter = sd.magFilter = THREE.LinearFilter; sd.needsUpdate = true;
   const dalga = new Dalga(b.r), ayna = new Ayna(b.r), su = suMalzemesi(b, ortak, dalga, ayna, { doku: sd, k: new THREE.Vector4(IZ.x0 - IZ.a / 2, IZ.z0 - IZ.a / 2, 1 / (IZ.nx * IZ.a), 1 / (IZ.nz * IZ.a)) });
-  const deniz = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000, 1, 1).rotateX(-Math.PI / 2), su.m); deniz.position.set(-1200, SU_Y, 1500); deniz.renderOrder = 20; deniz.frustumCulled = false; kok.add(deniz);
+  const deniz = new THREE.Mesh(suGeo(), su.m); deniz.position.set(-1200, SU_Y, 1500); deniz.renderOrder = 20; deniz.frustumCulled = false; kok.add(deniz);
   const say = y => { kent.yapi.geometry.instanceCount = y ? kent.yapi.userData.yakin : kent.yapi.userData.hepsi; kent.isik.geometry.setDrawRange(0, y ? kent.isik.userData.yakin : kent.isik.userData.hepsi); simge.kok.agac.visible = tekne.marti.visible = kent.baca.visible = !y; kent.duman.visible = !y && b.gok.uGece.value < 0.95; };
   return { ad: 'bogaz', kok, etkin: T => T < Z('delik', 3.7) || T > Z('donus', 4.8),
     guncelle(T, ta, kam) { kok.visible = disariGorunur(kam); if (!kok.visible) return; const g = b.gok.uGece.value; kent.isik.visible = tekne.araba.visible = g > 0.3; tekne.guncelle(T, ta, su.u.uIz, su.u.uIzB); },
-    once(r, kam, T, ta) { if (!kok.visible) return; dalga.ciz(ta);
+    once(r, kam, T, ta) { if (!kok.visible) return; dalga.ciz(ta); deniz.position.set(kam.position.x, SU_Y, kam.position.z); deniz.updateMatrixWorld();
       const w = b.motor.w, h = b.motor.h, p = b.U.uKam.value, bak = b.motor.bak, odakP = bak.acik * 0.5 * (0.5 * h / Math.tan(kam.fov * Math.PI / 360)) / Math.max(0.05, bak.odak); ayna.boyut(w / 2, h / 2);
       ortak.uAyna.value = 1; ortak.uGoz.value.set(p.x, 2 * DENIZ_Y - p.y, p.z); ortak.uPikselB.value = b.U.uPiksel.value * 2; ortak.uOlc.value = Math.max(0.62, h / 2160); ortak.uKat.value = 3.4; say(true);
       r.setRenderTarget(ayna.rt); r.setClearColor(0x000000, 0); r.clear(true, true, false); r.render(yans, kam); ayna.bulandir(); r.setRenderTarget(null);

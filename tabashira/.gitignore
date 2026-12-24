@@ -9,3 +9,8 @@ ses/*.wav
 bake/_cikti/
 __pycache__/
 .DS_Store
+taswir-4k/maqati*/
+taswir-4k/hal.log
+taswir-4k/laqta_*
+taswir-4k/*.mp4
+taswir-4k/node_modules

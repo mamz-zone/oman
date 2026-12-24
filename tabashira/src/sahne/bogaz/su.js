@@ -10,6 +10,13 @@ const KD = [ // L (m), dalga boyu aralığı, toplam eğim karesi, yön dağıl�
   { L: 181, a: 11, b: 52, m: 0.00016, s: 3.0, n: 24 }, { L: 41, a: 3.0, b: 11, m: 0.0015, s: 1.8, n: 30 }, { L: 8.3, a: 0.75, b: 3.2, m: 0.0070, s: 1.1, n: 32 }, { L: 1.83, a: 0.17, b: 0.75, m: 0.0076, s: 0.6, n: 30 }];
 const RUZGAR = Math.atan2(-0.92, 0.38);
 
+/** سطح الماء: حلقات متدرجة حول الكاميرا بدل مربع واحد عرضه 26 كم.
+ *  المربع الواحد يجعل العمق والموضع يتأرجحان من إطار لآخر فيبدو الماء مهتزاً؛ الحلقات تثبّتهما. */
+export function suGeo(ic = 0.25, dis = 19000, halka = 96, dilim = 96) {
+  const P = [0, 0, 0], I = []; for (let i = 0; i < halka; i++) { const r = ic * Math.pow(dis / ic, i / (halka - 1)); for (let j = 0; j < dilim; j++) { const a = j / dilim * Math.PI * 2; P.push(r * Math.cos(a), 0, r * Math.sin(a)); } }
+  const v = (i, j) => 1 + i * dilim + j % dilim; for (let j = 0; j < dilim; j++) I.push(0, v(0, j + 1), v(0, j)); for (let i = 0; i < halka - 1; i++) for (let j = 0; j < dilim; j++) I.push(v(i, j), v(i, j + 1), v(i + 1, j), v(i, j + 1), v(i + 1, j + 1), v(i + 1, j));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
+}
 export class Dalga {
   constructor(r) {
     this.r = r; const R = rast(515); this.rt = []; this.k = KD.map(c => {

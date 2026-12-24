@@ -82,7 +82,7 @@ void main(){
     if(uSoru > 0.0){ vec3 s = P - uKam; float t = (4.2 - uKam.z)/s.z, ka = 1.0; if(t > 0.0 && t < 1.0){ vec2 e = ((uKam + s*t).xy - vec2(${ayna(0.02).toFixed(2)},1.64))/vec2(${dilde('1.72', '1.84', '1.72')},0.50); ka = mix(0.035, 1.0, smoothstep(0.5, 3.4, dot(e,e))); } E *= mix(1.0, ka*0.62, uSoru); }
     L += c*E*(cB*1.35 + 0.30*cD); }
   ${AR ? /* glsl */`{ // سبورة بيضاء وحبر أحمر يضيء ما حوله
-    float hb = smoothstep(0.09, 0.30, iz.r), gg = uDok > 0.5 ? 0.0 : 1.0, hl = (0.55*textureLod(rt, q, 3.6).r + 0.75*textureLod(rt, q, 4.8).r + 0.80*textureLod(rt, q, 5.9).r)*gg*(1.0 - uSolma)*(1.0 - 0.75*gal), ds = clamp(eski*0.35 + iz.g, 0.0, 1.0)*mix(0.10, 0.0, uKar);
+    float hb = smoothstep(0.09, 0.30, iz.r), gg = uDok > 0.5 ? 0.0 : 1.0, hl = (0.55*textureLod(rt, q, ${F(3.6 + (b.kalite < 0.75 ? 0 : 1), 2)}).r + 0.75*textureLod(rt, q, ${F(4.8 + (b.kalite < 0.75 ? 0 : 1), 2)}).r + 0.80*textureLod(rt, q, ${F(5.9 + (b.kalite < 0.75 ? 0 : 1), 2)}).r)*gg*(1.0 - uSolma)*(1.0 - 0.75*gal), ds = clamp(eski*0.35 + iz.g, 0.0, 1.0)*mix(0.10, 0.0, uKar);
     float gz = gal > 0.5 ? clamp(iz.g*1.35, 0.0, 0.80)*uSwirl : 0.0; if(gal > 0.5) ds *= uSwirl; vec3 w = vec3(0.690, 0.690, 0.668)*(0.985 + 0.03*yz.a); w = mix(w, vec3(0.62,0.34,0.33), ds); w = mix(w, ${HIBR}, gz); vec3 hr = ${HIBR}; vec3 k = mix(w, hr, hb);
     float isg = max(gYon.z, 0.0); vec3 Lw = k*(oi/(1.0 + 0.0) + gRenk*gGun*gs*isg*0.3183*0.86); Lw += (1.0 - hb)*koseAO*0.010*ortam(P, reflect(-v, vec3(0.0,0.0,1.0)));
     float ay = dot(oi + gRenk*gGun*gs*isg*0.3183, vec3(0.3,0.6,0.1)); Lw *= mix(vec3(1.0), vec3(1.0,0.60,0.56), clamp(hl*0.55, 0.0, 0.60)*(1.0 - hb)); Lw += ${NAR}*(hb*(0.10 + 0.10*ay) + (1.0 - hb)*hl*0.035);
