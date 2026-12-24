@@ -12,6 +12,7 @@ export function use(name) {
   if (!module) throw new Error(`Module not available: ${name}`);
   return module;
 }
+/** @returns {import("@adobe/premierepro").premierepro} */
 export const ppro = () => use("premierepro");
 export const uxp = () => use("uxp");
 export const fs = () => use("fs");

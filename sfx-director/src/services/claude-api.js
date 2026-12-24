@@ -10,11 +10,7 @@ import { request } from "./http.js";
  */
 const URL_MESSAGES = "https://api.anthropic.com/v1/messages";
 
-export const CLAUDE_MODELS = {
-  "claude-opus-5-6": { input: 4, output: 20 },
-  "claude-sonnet-5-6": { input: 2, output: 10 },
-  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
-};
+export const CLAUDE_MODELS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
 
 const headers = (key, beta) => ({
   "content-type": "application/json",
@@ -42,7 +38,7 @@ export async function testClaude(key, model) {
   );
 }
 
-/** Plan one window. Returns {plan, usage}. */
+/** Plan one window of the timeline. */
 export async function planWithApi(job, { key, model, effort, isCancelled }) {
   const content = [];
   for (const frame of job.frames) {
@@ -74,16 +70,9 @@ export async function planWithApi(job, { key, model, effort, isCancelled }) {
     }
     const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     try {
-      return { plan: JSON.parse(text), usage: message.usage || {} };
+      return JSON.parse(text);
     } catch {
       throw new AppError("PLAN_INVALID");
     }
   }
-}
-
-/** Rough cost before sending, in US dollars: about one token per 28x28 image patch. */
-export function estimateClaudeCost(frameCount, frameWidth, frameHeight, windows, model) {
-  const price = CLAUDE_MODELS[model] || CLAUDE_MODELS["claude-opus-5-6"];
-  const image = Math.ceil(frameWidth / 28) * Math.ceil(frameHeight / 28) + 20;
-  return ((frameCount * image + windows * 3500) * price.input + windows * 7000 * price.output) / 1e6;
 }

@@ -1,0 +1,144 @@
+/** Drives the built panel in Chromium against the mock Premiere and takes screenshots. */
+import { createServer } from "node:http";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { build } from "esbuild";
+import { buildVideo, bmpPath, jpgPath, TMP } from "./fixture.mjs";
+import { execFileSync } from "node:child_process";
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const root = new URL("..", import.meta.url).pathname, shots = process.env.SHOTS || `${TMP}shots/`;
+mkdirSync(shots, { recursive: true });
+buildVideo();
+if (!existsSync(`${TMP}hit.mp3`)) {
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=1.5:r=44100:a=0.9:c=pink", "-af", "volume='if(lt(t,0.2),0,if(lt(t,0.6),0.08,if(lt(t,0.75),1,0.05)))':eval=frame", "-ac", "2", "-b:a", "128k", `${TMP}hit.mp3`]);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=14:r=48000:a=0.4:c=brown", "-ac", "2", "-b:a", "192k", `${TMP}music.mp3`]);
+}
+const mock = (await build({ stdin: { contents: `export { createHost } from "./test/mock-host.mjs"`, resolveDir: root }, bundle: true, write: false, format: "iife", globalName: "mock" })).outputFiles[0].text;
+const server = createServer((req, res) => {
+  const url = req.url.split("?")[0];
+  const send = (type, body) => (res.writeHead(200, { "content-type": type }), res.end(body));
+  if (url === "/mock.js") return send("text/javascript", mock);
+  if (url.startsWith("/frame/")) { const [, , ext, n] = url.split("/"); return send("application/octet-stream", readFileSync(ext === "bmp" ? bmpPath(+n) : jpgPath(+n))); }
+  if (url.startsWith("/audio/")) return send("audio/mpeg", readFileSync(TMP + url.slice(7)));
+  const file = `${root}dist${url === "/" ? "/index.html" : url}`;
+  if (!existsSync(file)) return res.writeHead(404), res.end();
+  let body = readFileSync(file);
+  if (url === "/") body = body.toString().replace("<script", '<script src="mock.js"></script><script src="setup.js"></script><script');
+  send(url.endsWith(".css") ? "text/css" : url.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8", body);
+}).listen(0);
+const base = `http://localhost:${server.address().port}`;
+
+const LABELS = [["جو المكان", "ambience", "أجواء هادئة تحت المشهد الأول"], ["ضربة الانتقال", "impact", "تغيّر المشهد بالكامل عند القطع"], ["ظهور الأيقونة", "pop", "أيقونة صغيرة تظهر أعلى اليسار"], ["تصاعد قبل الكشف", "riser", "يبني التشويق قبل المشهد الأخير"], ["ضربة الكشف", "impact", "لحظة الذروة في الإعلان"]];
+function browserSetup(labels) {
+  const h = window.mock.createHost({
+    frameFile: async (n, ext) => new Uint8Array(await (await nativeFetch(`/frame/${ext}/${n}`)).arrayBuffer()),
+    voice: { name: "voice over.wav", start: 0.6, end: 2.4 },
+  });
+  window.__host = h; window.__sfxHost = h.modules;
+  let used = 21000;
+  window.fetch = async (url, init) => {
+    const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
+    if (url.includes("subscription")) return init.headers["xi-api-key"] === "bad" ? json({ detail: { status: "invalid_api_key", message: "Invalid API key" } }, 401) : json({ character_count: used, character_limit: 100000, tier: "creator" });
+    if (url.includes("sound-generation")) { used += 30; return nativeFetch("/audio/hit.mp3"); }
+    if (url.includes("/v1/music")) { used += 400; return nativeFetch("/audio/music.mp3"); }
+    if (url.includes("count_tokens")) return json({ input_tokens: 3 });
+    const ids = [...JSON.parse(init.body).messages[0].content.pop().text.matchAll(/^(E\d+): (\w+) at ([\d.]+)/gm)].map((m) => ({ id: m[1], time: +m[3] }));
+    const at = (t) => (ids.find((e) => Math.abs(e.time - t) < 0.03) || {}).id || null;
+    const times = [null, 3, 4.52, 10, 10];
+    const plan = {
+      summary: "إعلان قصير يبدأ هادئًا، ثم يتغير المشهد وتظهر أيقونة، وينتهي بكشف قوي عند الثانية 10.",
+      scenes: [], sfx: labels.map(([label, category, reason], i) => ({ event_id: times[i] ? at(times[i]) : null, time: times[i] || 0, sync: ["start", "peak", "start", "end", "peak"][i], category, label, reason, prompt: ["Quiet modern room tone, soft air", "Deep cinematic impact, metallic transient, long sub decay", "Tiny bright UI pop, clean, very short", "Tense airy riser building fast", "Huge trailer hit, sub boom, large hall"][i], reuse_key: `k${i}`, duration: [6, 2, 0.6, 3, 3][i], gain: [-24, -8, -14, -14, -5][i], pan: i === 2 ? -0.4 : 0, preset: ["none", "punch", "softUi", "riser", "trailer"][i], intensity: 60, fade_in: 0, fade_out: 0.2, importance: 8 })),
+      music: [{ start: 0, end: 4, energy: 2, mood: "هادئ وغامض", styles: ["ambient piano", "soft pads"], transition: "crossfade", gain: -24 }, { start: 4, end: 9, energy: 6, mood: "تصاعد", styles: ["pulsing synths"], transition: "build", gain: -20 }, { start: 9, end: 12, energy: 9, mood: "حماسي", styles: ["epic drums"], transition: "drop", gain: -15 }],
+    };
+    return json({ stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: JSON.stringify(plan) }] });
+  };
+}
+const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 400, height: 860 }, deviceScaleFactor: 2 });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("console", (m) => m.type() === "error" && !/404/.test(m.text()) && errors.push(m.text()));
+await page.route("**/setup.js", (r) => r.fulfill({ contentType: "text/javascript", body: `window.nativeFetch = window.fetch.bind(window); (${browserSetup})(${JSON.stringify(LABELS)});` }));
+await page.route("**/favicon.ico", (r) => r.fulfill({ body: "" }));
+page.setDefaultTimeout(9000);
+const shot = (name, fullPage = false) => page.screenshot({ path: `${shots}${name}.png`, fullPage });
+// Arabic labels are wrapped in direction marks, so match around them.
+const label = (text) => new RegExp(`^[\\u202A-\\u202C]*${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\u202A-\\u202C]*$`);
+const click = (text, scope = page) => scope.getByText(label(text)).first().click();
+const expect = (ok, message) => { if (!ok) throw new Error(message); };
+/** Nothing may stick out of the panel sideways. */
+const noOverflow = async (where) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `horizontal overflow: ${where}`);
+
+try {
+  await page.goto(base);
+  await page.getByText("حلّل التايملاين").waitFor();
+  await page.getByText("Ad final").waitFor();
+  await shot("1-setup-no-key"); await noOverflow("setup");
+  expect(await page.locator(".btn.primary.disabled").count(), "analyse must be disabled without a key");
+
+  await click("افتح الإعدادات");
+  await page.locator("input[type=password]").first().fill("bad");
+  await click("حفظ واختبار");
+  await page.getByText("مفتاح ElevenLabs غير صحيح").waitFor();
+  await page.locator("input[type=password]").first().fill("good");
+  await click("حفظ واختبار");
+  await page.getByText("الرصيد: 79,000 من 100,000 نقطة").waitFor();
+  await click("Claude API");
+  await page.locator("input[type=password]").nth(1).fill("ck");
+  await page.getByText("حفظ واختبار").nth(1).click();
+  await page.getByText("المفتاح يعمل.").waitFor();
+  await shot("2-settings", true); await noOverflow("settings");
+
+  await click("الاستوديو");
+  await click("احترافي");
+  await shot("3-setup", true);
+  await click("حلّل التايملاين");
+  await page.locator(".bar").waitFor(); await shot("4-running");
+  await page.getByText("ولّد الأصوات").waitFor({ timeout: 40000 });
+  await shot("5-review", true); await noOverflow("review");
+  await page.locator(".sound-name", { hasText: "ضربة الكشف" }).click();
+  await page.locator(".details").waitFor(); await shot("6-details", true); await noOverflow("details");
+  await click("ولّد الأصوات");
+  await page.getByText(label("ضعها على التايملاين")).waitFor({ timeout: 40000 });
+  await page.locator(".sound .btn", { hasText: "استماع" }).nth(1).click();
+  await page.waitForFunction(() => window.__host.log.played.length === 1);
+  await click("ضعها على التايملاين");
+  await page.getByText(label("انتهى")).waitFor({ timeout: 40000 });
+  await shot("7-done");
+  const placed = await page.evaluate(() => window.__host.audio.map((t) => [t.name, ...t.items.map((i) => `${i.name.split("_")[0]}@${i.start.toFixed(2)}`)]));
+  console.log(JSON.stringify(placed));
+  expect(placed[0][1] === "voice over.wav@0.60", "voice track changed");
+
+  await page.evaluate(() => { const i = window.__host.audio.flatMap((t) => t.items).filter((x) => x.name.startsWith("sfx_")).pop(); i.selected = true; });
+  await page.locator(".tab").nth(1).click();
+  await click("افتح المقطع المحدد");
+  await page.locator("canvas.wave").waitFor(); await shot("8-clip", true); await noOverflow("clip");
+  await click("تحت الماء");
+  const before = await page.evaluate(() => window.__host.log.transactions.length);
+  await click("بعد التعديل");
+  await page.waitForFunction(() => window.__host.log.played.length === 2);
+  await click("طبّق على التايملاين");
+  await page.getByText("استُبدل المقطع").waitFor();
+  expect((await page.evaluate(() => window.__host.log.transactions.length)) === before + 1, "one undo step per edit");
+
+  await page.locator(".tab").nth(2).click();
+  await click("English"); await shot("9-settings-en", true);
+  await click("Claude Code (your plan)");
+  await click("Studio");
+  if (await page.getByText("New run").count()) await click("New run");
+  await page.getByText("Analyse timeline").waitFor(); await shot("10-setup-en", true); await noOverflow("setup en");
+  await click("Analyse timeline");
+  await page.getByText("Run Claude Code now").waitFor({ timeout: 40000 }); await shot("11-claude-code");
+  await click("Stop");
+  await page.getByText("Stopped. Nothing was added to the timeline.").waitFor();
+  await page.setViewportSize({ width: 320, height: 700 }); await noOverflow("320 px"); await shot("12-narrow");
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+  console.log("UI OK");
+} catch (error) {
+  await shot("failure", true);
+  console.error(error.message, errors);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  server.close();
+}

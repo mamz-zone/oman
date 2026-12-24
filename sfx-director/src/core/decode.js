@@ -1,3 +1,4 @@
+import "../polyfills.js";
 import { decodeMp3File, isMp3 } from "@ts-audio/mp3";
 import { decodeAiff, decodeWav, tag } from "./wav.js";
 

@@ -1,0 +1,85 @@
+<div dir="rtl">
+
+# SFX Director
+
+إضافة لبريمير برو تقرأ التايملاين، وتحدد لحظات القطع وظهور الأيقونات والانتقالات بدقة الفريم. يصمم Claude المؤثرات المناسبة، ويولّدها ElevenLabs، ثم توضع في مكانها على مسارات منفصلة.
+
+<img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع">
+
+> **الحالة:** اختُبرت الإضافة على محاكاة لبريمير، ولم تُجرَّب بعد داخل بريمير نفسه. جرّبها أولًا على نسخة من مشروعك.
+
+## المتطلبات
+
+- Premiere Pro 25.6 أو أحدث، على Windows أو macOS.
+- مفتاح ElevenLabs API بصلاحيات Sound Effects وMusic وUser Read.
+- واحد من اثنين لربط Claude:
+  - **Claude Code** مسجّل باشتراكك في Claude، دون مفتاح.
+  - **مفتاح Claude API**، ويُحسب حسب الاستخدام.
+
+## التثبيت
+
+1. نزّل ملف ‎`.ccx` من مجلد [release](release).
+2. افتحه بنقرتين، ووافق على التثبيت في Creative Cloud. سيظهر تنبيه بأن الإضافة من خارج متجر أدوبي.
+3. في بريمير، افتح **Window > UXP Plugins > SFX Director**.
+4. في «الإعدادات»، الصق مفتاح ElevenLabs واضغط «حفظ واختبار».
+
+إذا لم يُفتح الملف، حمّل مجلد `dist` ببرنامج Adobe UXP Developer Tool (انظر «للمطورين»).
+
+## الاستخدام
+
+1. افتح التسلسل، واختر المستوى ونوع الفيديو. اكتب توجيهاتك إن أردت.
+2. حدد المسارات التي فيها كلام، لتنخفض الموسيقى تحتها.
+3. اضغط «حلّل التايملاين».
+4. إذا اخترت Claude Code، انسخ الأمر الظاهر والصقه في الطرفية. تكمل الإضافة وحدها عندما ينتهي.
+5. راجع الخطة، ثم «ولّد الأصوات»، ثم اسمعها وضعها على التايملاين.
+
+في الوضع التلقائي تُنفَّذ الخطوة الخامسة دون سؤال.
+
+| المستوى | المؤثرات | الموسيقى |
+|---|---|---|
+| بسيط | حتى 9 في الدقيقة، خفيفة | بدون |
+| متوسط | حتى 18 في الدقيقة، بطبقتين | ثابتة |
+| احترافي | حتى 36 في الدقيقة، بثلاث طبقات | أقسام تتنقل بين الهادئ والحماسي |
+
+### تعديل أي صوت
+
+حدد مقطعًا على التايملاين، من الإضافة أو من ملفاتك (WAV أو AIFF أو MP3)، وافتح «تعديل مقطع». ستجد 26 تأثيرًا جاهزًا مع سلايدر للقوة، وEqualizer بخمسة نطاقات، وFade in وFade out بخمسة منحنيات، وطبقة الصوت والسرعة وReverb وDelay وCompressor وغيرها.
+
+كل تعديل يبدأ من التسجيل الأصلي، فلا تتراكم الخسارة، ويمكن التراجع عنه بـ Undo.
+
+## ملاحظات
+
+- **الفحص** محلي ومجاني. تُرسل إلى Claude اللحظات المهمة فقط، لا كل الفريمات.
+- **الرصيد:** الصوت المكرر يُولَّد مرة واحدة، والأصوات المحفوظة لا تُدفع مرتين.
+- **الملفات** تُحفظ في مجلد `SFX Director` بجوار مشروعك. لا تحذفه، فالمقاطع مرتبطة به.
+- **المفاتيح** مشفّرة على جهازك، ولا تُرسل إلا إلى Claude وElevenLabs.
+- **الموسيقى** المولّدة كمقطوعة واحدة حدها 10 دقائق.
+- لا تشغّل الإضافة Claude Code بنفسها ولا تصل إلى حسابك، لأن [شروط Anthropic](https://code.claude.com/docs/en/legal-and-compliance) لا تسمح للإضافات بتمرير الطلبات عبر اشتراك المستخدم.
+
+</div>
+
+## English
+
+A Premiere Pro panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
+
+**Status:** tested against a simulated Premiere, not yet inside Premiere itself. Try it on a copy of your project first.
+
+Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read), and either Claude Code signed in to your Claude plan or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
+
+### Development
+
+```bash
+npm install
+npm test          # engine and pipeline tests, needs ffmpeg
+npm run test:ui   # drives the panel in Chromium, needs Playwright
+npm run pack      # writes release/SFX-Director-<version>.ccx
+```
+
+To run it from source, run `npm run build` and load `dist/manifest.json` in the Adobe UXP Developer Tool.
+
+- `src/core`: frame analysis, planning, audio processing. No Premiere dependency.
+- `src/services`: Claude, ElevenLabs, files, settings.
+- `src/premiere`: reading and editing the timeline.
+- `src/ui`: the panel.
+
+SFX Director is an independent project, not made or endorsed by Adobe, Anthropic or ElevenLabs. MIT licence.

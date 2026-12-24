@@ -92,7 +92,6 @@ export class Session {
         frames,
       });
     }
-    return { events: scan.events, frames: this.jobs.reduce((n, j) => n + j.frames.length, 0), frameSize: exporter.planSize, windows: windows.length };
   }
 
   context(job) {
@@ -114,18 +113,15 @@ export class Session {
     }
     const plans = [];
     let previous = "";
-    this.usage = { input: 0, output: 0 };
     for (const [i, job] of this.jobs.entries()) {
       this.check();
       this.report("plan", i / this.jobs.length, { part: i + 1, parts: this.jobs.length });
-      const { plan: raw, usage } = await planWithApi({ ...job, previous }, {
+      const raw = await planWithApi({ ...job, previous }, {
         key: this.keys.claude,
         model: settings.claudeModel,
         effort: settings.claudeEffort,
         isCancelled: this.isCancelled,
       });
-      this.usage.input += (usage.input_tokens || 0) + (usage.cache_read_input_tokens || 0) + (usage.cache_creation_input_tokens || 0);
-      this.usage.output += usage.output_tokens || 0;
       const plan = normalizePlan(raw, this.context(job));
       plans.push(plan);
       const palette = [...new Set(plan.sfx.map((s) => s.reuseKey))].slice(0, 12).join(", ");

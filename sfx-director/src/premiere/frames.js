@@ -39,7 +39,7 @@ export class FrameExporter {
       throw new AppError("FRAME_EXPORT", `${name} (${ok})`);
     };
     const result = this.queue.then(run);
-    this.queue = result.catch(() => {});
+    this.queue = result.then(() => {}, () => {});
     return result;
   }
 
