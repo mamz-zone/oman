@@ -6,11 +6,11 @@ import { TAHTA } from './cekirdek/dunya.js';
 import { YAZILAR } from './cekirdek/yazilar.js';
 const { ADIMLAR, ADIM, Z, kis } = plan;
 
-export async function sunum(moduller, { Ses = null, sesler = null } = {}) {
+export async function sunum(moduller, { Ses = null, sesler = null, hafif = false, ilerle = null } = {}) {
   const tuval = document.getElementById('tuval'), perde = document.getElementById('perde'), ipucu = document.getElementById('ipucu');
-  const oran = 16 / 9, enBuyuk = 1920; let olcek = 1;
-  const boyutla = () => { const w = innerWidth, h = innerHeight, en = Math.min(w, h * oran), dpr = Math.min(devicePixelRatio || 1, 2), hedef = Math.min(enBuyuk, en * dpr) * olcek; const W = Math.round(hedef / 16) * 16, H = Math.round(W / oran); tuval.style.width = en + 'px'; tuval.style.height = en / oran + 'px'; return [W, H]; };
-  const [w0, h0] = boyutla(), u = await uygulama(moduller, { tuval, en: w0, boy: h0, msaa: 4 }), { b, motor, kam } = u, ses = Ses && sesler ? new Ses(sesler) : null; ses?.hazirla?.();
+  const oran = 16 / 9, enBuyuk = hafif ? 960 : 1920; let olcek = 1;
+  const boyutla = () => { const w = innerWidth, h = innerHeight, en = Math.min(w, h * oran), dpr = hafif ? 1 : Math.min(devicePixelRatio || 1, 2), hedef = Math.min(enBuyuk, en * dpr) * olcek; const W = Math.round(hedef / 16) * 16, H = Math.round(W / oran); tuval.style.width = en + 'px'; tuval.style.height = en / oran + 'px'; return [W, H]; };
+  const [w0, h0] = boyutla(), u = await uygulama(moduller, { tuval, en: w0, boy: h0, msaa: hafif ? 0 : 4, kalite: hafif ? 0.5 : 1, ilerle }), { b, motor, kam } = u, ses = Ses && sesler ? new Ses(sesler) : null; ses?.hazirla?.();
   const ayarla = () => { const [w, h] = boyutla(); if (w !== motor.w || h !== motor.h) { motor.boyut(w, h); b.U.uEkran.value.set(w, h); } }; addEventListener('resize', ayarla);
 
   // ---- zaman ----
@@ -50,7 +50,7 @@ export async function sunum(moduller, { Ses = null, sesler = null } = {}) {
   }
 
   // ---- döngü ----
-  const surel = []; let kotu = 0;
+  const surel = [], enAz = hafif ? 0.35 : 0.4; let kotu = 0, toplam = 0, gizli = false; document.addEventListener('visibilitychange', () => { gizli = true; });
   function tik(simdi) {
     const dt = Math.min(0.05, (simdi - sonKare) / 1000), ham = simdi - sonKare; sonKare = simdi; ta += dt;
     if (durum === 'ileri') { T += dt * hiz; if (T >= ADIMLAR[ix].T1) { T = ADIMLAR[ix].T1; durum = 'durak'; durakta = 0; hiz = 1; ses?.dur?.(ADIMLAR[ix].ad); } }
@@ -58,9 +58,9 @@ export async function sunum(moduller, { Ses = null, sesler = null } = {}) {
     else { durakta += dt; if (otomatik && durakta >= Math.max(0.05, ADIMLAR[ix].bekle)) { if (ix < ADIMLAR.length - 1) ileri(); else otomatik = false; } }
     elGuncelle(dt); u.kare({ T, ta, adim: ix, bekleme: durum === 'durak' ? durakta : 0 }, { ornek: 1, tohum: (ta * 60) | 0 });
     // çözünürlük: kare süresi uzuyorsa küçült, uzun süre rahatsa büyüt
-    if (ham < 200) { surel.push(ham); if (surel.length > 45) { surel.sort((a, c) => a - c); const o = surel[22]; surel.length = 0; if (o > 19.5 && olcek > 0.55) { olcek = Math.max(0.55, olcek * 0.88); kotu++; ayarla(); } else if (o < 12.5 && olcek < 1 && kotu < 4) { olcek = Math.min(1, olcek * 1.06); ayarla(); } } }
+    if (gizli || ta < 1.2) { gizli = false; surel.length = toplam = 0; } else { surel.push(ham); toplam += ham; if (surel.length > 45 || (toplam > 1500 && surel.length > 4)) { surel.sort((a, c) => a - c); const o = surel[surel.length >> 1]; surel.length = toplam = 0; if (o > 19.5 && olcek > enAz) { olcek = Math.max(enAz, olcek * (o > 60 ? 0.6 : o > 33 ? 0.75 : 0.88)); kotu++; ayarla(); } else if (o < (olcek < 0.8 ? 17.5 : 12.5) && olcek < 1 && kotu < 4) { olcek = Math.min(1, olcek * (olcek < 0.8 ? 1.15 : 1.06)); ayarla(); } } }
     requestAnimationFrame(tik);
   }
   git(0); u.kare({ T: 0, ta: 0, adim: 0, bekleme: 0 }, {}); perde.classList.add('acik'); setTimeout(() => ipucu.classList.add('gizli'), 9000); requestAnimationFrame(t => { sonKare = t; tik(t); });
-  return Object.assign(u, { ileri, geri, git, durumVer: () => ({ T, ta, ix, durum, otomatik, olcek, w: motor.w, h: motor.h, el: { ...el }, iz: elIz.length }), otomatikAc: () => { otomatik = true; if (durum === 'durak') ileri(); }, ses, YAZILAR });
+  return Object.assign(u, { ileri, geri, git, durumVer: () => ({ T, ta, ix, durum, otomatik, olcek, w: motor.w, h: motor.h, el: { ...el }, iz: elIz.length }), otomatikAc: () => { ses?.uyandir?.(); otomatik = true; if (durum === 'durak') ileri(); }, ses, YAZILAR });
 }

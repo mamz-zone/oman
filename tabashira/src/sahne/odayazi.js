@@ -87,7 +87,7 @@ export async function kur(b) {
   const giyEsle = () => { for (const c of giy.children) { const o = c.userData.asil; let v = o.visible; for (let u = o.parent; u && u.parent && v; u = u.parent) v = u.visible; c.visible = v; } };   // sınıfta gizlenen eşya giydirilmez
 
   // --- toz
-  const toz = tozKur(b, sayfa, L, { akSon, ISIK, U }), ucusan = ucusanToz(b, sayfa, L, { akis, ISIK, U }), perde = perdeKur(b, { U }), zerre = zerreKur(b, { ISIK, U }); kok.add(toz.ag, ucusan.ag, perde.ag, zerre.ag); const sagV = new THREE.Vector3(), yukV = new THREE.Vector3(), farkV = new THREE.Vector3();
+  const az = b.kalite < 0.75, toz = tozKur(b, sayfa, L, { akSon, ISIK, U, ...(az ? { sayi: 350000 } : {}) }), ucusan = ucusanToz(b, sayfa, L, { akis, ISIK, U, ...(az ? { yazan: 50000, firtina: 90000 } : {}) }), perde = perdeKur(b, { U }), zerre = zerreKur(b, { ISIK, U }); kok.add(toz.ag, ucusan.ag, perde.ag, zerre.ag); const sagV = new THREE.Vector3(), yukV = new THREE.Vector3(), farkV = new THREE.Vector3();
 
   return { ad: 'odayazi', kok, sayfa, U, L, toz, ucusan, perde, tasma, ag, ya, etkin: T => T > Z('taskin', 4) && T < Z('arpa', 5),
     guncelle(T, ta, kam) { giydir(); if (giy && (giy.visible = T > Z('taskin', 6.5) && T < Z('arpa', 3.6))) giyEsle(); const [f, v] = akis(T), kar = karanlik(T), k = b.kalem; U.uAk.value.set(f, v); U.uKar.value = kar; U.uNef.value.y = ta; U.uYil.value = yum(Z('taskin', 8.8), Z('taskin', 10.2), T) * (1 - oran(DUR - 0.02, DUR + 0.05, T)); U.uSoru.value = yum(Z('taskin', 11.7), Z('taskin', 12.7), T) * (1 - yum(Z('arpa', 0.2), Z('arpa', 1.2), T)); U.uOrtu.value = yum(Z('arpa', 0.9), Z('arpa', 2.2), T) * (1 - yum(Z('arpa', 2.8), Z('arpa', 4.5), T));

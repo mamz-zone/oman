@@ -12,13 +12,15 @@ const { Z, yum } = plan;
 export const uzayPayi = T => T < Z('donus', 0) ? yum(Z('delik', 0.6), Z('delik', 3.6), T) : 1 - yum(Z('donus', 5.0), Z('donus', 7.6), T);
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
-export async function uygulama(moduller, { tuval = null, en = 1920, boy = 1080, msaa = 4, deneme = false } = {}) {
+export async function uygulama(moduller, { tuval = null, en = 1920, boy = 1080, msaa = 4, deneme = false, kalite = 1, ilerle = null } = {}) {
   tuval ||= document.body.appendChild(document.createElement('canvas'));
   const motor = new Motor(tuval, { msaa, en, boy }), r = motor.r, U = { uT: { value: 0 }, uTa: { value: 0 }, uKam: { value: new THREE.Vector3() }, uEkran: { value: new THREE.Vector2(en, boy) }, uPiksel: { value: 0.001 } };  // uPiksel: 1 m uzakta bir pikselin boyu (m)
-  const b = { THREE, r, motor, U, plan, yazi, sahne: new THREE.Scene(), uzay: new THREE.Scene(), isik: new Isik(r), isikGLSL, film: false, el: null, kalem: null, kalite: 1 }, kam = new THREE.PerspectiveCamera(34, 16 / 9, 0.05, 9000), uKam = new THREE.PerspectiveCamera(40, 16 / 9, 0.01, 1e5);
+  const b = { THREE, r, motor, U, plan, yazi, sahne: new THREE.Scene(), uzay: new THREE.Scene(), isik: new Isik(r), isikGLSL, film: false, el: null, kalem: null, kalite }, kam = new THREE.PerspectiveCamera(34, 16 / 9, 0.05, 9000), uKam = new THREE.PerspectiveCamera(40, 16 / 9, 0.01, 1e5);
   ucBagla(T => { const o = kalem(T, 0); return [o.p.x, o.p.y, o.p.z]; }, cizgiS); b.kam = kam; b.uKam = uKam; b.poz = {};
-  const M = []; for (const [ad, m] of Object.entries(moduller)) { const t0 = performance.now(), x = await m.kur(b); x.ad ||= ad; M.push(x); if (deneme) console.log(`${ad} kuruldu ${(performance.now() - t0).toFixed(0)} ms`); }
+  const M = []; for (const [ad, m] of Object.entries(moduller)) { const t0 = performance.now(), x = await m.kur(b); x.ad ||= ad; M.push(x); if (deneme) console.log(`${ad} kuruldu ${(performance.now() - t0).toFixed(0)} ms`); await ilerle?.(M.length, Object.keys(moduller).length + 1); }
   b.moduller = Object.fromEntries(M.map(m => [m.ad, m])); b.isik.yon(); if (b.isik.rt) { r.setRenderTarget(b.isik.rt); r.setClearColor(0xffffff, 1); r.clear(true, true, false); r.setRenderTarget(null); }   // gölge haritası hiç çizilmese de tanımlı olsun
+  // canlı açılış: gölgelendiriciler arka planda derlenir ki tarayıcı donmasın, sahne değişince takılmasın
+  if (ilerle) { const bek = ms => new Promise(c => setTimeout(c, ms)); for (const s of [b.sahne, b.uzay]) try { r.setRenderTarget(motor.ana); const p = r.compileAsync(s, kam); r.setRenderTarget(null); await Promise.race([p, bek(90000)]); } catch (e) { console.warn('on derleme:', e.message); } await ilerle(M.length + 1, M.length + 1); }
   const uzayli = M.some(m => m.kamera);
 
   const bakVars = { ...motor.bak };   // bakış ayarları her karede varsayılana döner; modüller kamera()/guncelle() içinde değiştirebilir

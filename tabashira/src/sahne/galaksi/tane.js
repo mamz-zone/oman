@@ -47,9 +47,11 @@ void main(){ vec2 q = gl_PointCoord*2.0 - 1.0; float d = length(q), a, s = 1.0;
   else { float an = atan(q.y, q.x), R = 0.76 + (1.0 - 0.55*vS.y)*(0.13*sin(an*2.0 + vS.x*7.0) + 0.09*sin(an*3.0 + vS.x*13.0) + 0.05*sin(an*7.0 + vS.x*5.0)), y = mix(0.10, 0.45, vS.y) + 0.8/vS.z; a = 1.0 - smoothstep(R - y, R + y*0.35, d); float k0 = dot(q, vec2(cos(vS.x), sin(vS.x))); s = vS.w > 1.5 ? mix(max(0.25, 0.55 + 1.9*k0*k0*sign(k0)), 1.0, vS.y*0.6) : mix(0.72 + 0.5*k0, 1.0, vS.y); }
   a *= vR.a; if(a < 0.001) discard; o = vec4(vR.rgb*s*a, vS.w > 0.5 && vS.w < 1.5 ? 0.0 : a); }`;
 
-export function taneKur(U) {
+/** seyrek: n tanede bir çizilir, kalanlar aynı ışığı versin diye irileşir */
+export function taneKur(U, seyrek = 1) {
+  const vs = seyrek === 1 ? VS : VS.replace('uint id = uint(gl_VertexID);', `uint id = uint(gl_VertexID)*${seyrek}u;`).replace('float px = mix(', `float px = ${Math.sqrt(seyrek).toFixed(3)}*mix(`);
   const ortak = { glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
-  const yap = (katman, gor, bas, n, sira) => { const g = new THREE.BufferGeometry(); g.setDrawRange(bas, n); const o = new THREE.Points(g, new THREE.ShaderMaterial({ ...ortak, uniforms: { ...U, uKatman: { value: katman }, uGor: { value: gor } }, vertexShader: VS, fragmentShader: FS })); o.frustumCulled = false; o.renderOrder = sira; return o; };
+  const yap = (katman, gor, bas, n, sira) => { const g = new THREE.BufferGeometry(); g.setDrawRange(bas, Math.floor(n / seyrek)); const o = new THREE.Points(g, new THREE.ShaderMaterial({ ...ortak, uniforms: { ...U, uKatman: { value: katman }, uGor: { value: gor } }, vertexShader: vs, fragmentShader: FS })); o.frustumCulled = false; o.renderOrder = sira; return o; };
   const ikinci = yap(0, 1, 0, 420000, 2), disk = yap(0, 0, 0, SAYI.ic + SAYI.dis, 3), hava = yap(1, 0, 0, SAYI.hava, 4), kirinti = yap(2, 0, 0, SAYI.kirinti, 14);
   // yıldızlar: sonsuzdaki taneler
   const gy = new THREE.BufferGeometry(); gy.setDrawRange(0, SAYI.yildiz * 2);

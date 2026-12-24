@@ -36,7 +36,7 @@ const yanan = T => T < Z('dere', 4.1) ? 1e3 : -30 - 470 * Math.min(1, (T - Z('de
 export async function kur(b) {
   const kok = new THREE.Group(); b.sahne.add(kok); const hac = hacimKur(b.r), isk = isikU(b), tablo = tabloKur();
   const m = govdeMalzemesi(b, hac, isk), o = new THREE.Mesh(KUTU, m); o.frustumCulled = false; o.renderOrder = 20; kok.add(o);
-  const gol = tebesirGolgesi(b, m.uniforms, isk), toz = tozKur(b, hac, tablo, isk), sil = silgiKur(b, hac, isk), olk = olukKur(b, hac, isk), iz = izKur(b, hac, isk), leke = lekeKur(b, hac, isk, kalemT(VURUS_T, 0).p.setZ(TAHTA.z), VURUS_T); for (const x of [leke.o, gol.o, ...toz.L, ...sil.L, ...olk.L]) kok.add(x);
+  const gol = tebesirGolgesi(b, m.uniforms, isk), toz = tozKur(b, hac, tablo, isk, b.kalite < 0.75 ? 0.4 : 1), sil = silgiKur(b, hac, isk), olk = olukKur(b, hac, isk), iz = izKur(b, hac, isk), leke = lekeKur(b, hac, isk, kalemT(VURUS_T, 0).p.setZ(TAHTA.z), VURUS_T); for (const x of [leke.o, gol.o, ...toz.L, ...sil.L, ...olk.L]) kok.add(x);
   // bulut ve iz: yumuşak oldukları için küçük hedefte çizilip sahneye tek örtüyle konur
   const elT = new ElTablosu(), elToz = tozKur(b, hac, elT, isk, 0.5); for (const x of elToz.L) kok.add(x);
   const kucuk = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), ayri = new THREE.Scene(); for (const x of [...toz.BL, ...elToz.BL, iz.o]) ayri.add(x);

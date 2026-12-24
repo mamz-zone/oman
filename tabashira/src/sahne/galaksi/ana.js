@@ -20,11 +20,11 @@ const pay = T => T < Z('donus', 0) ? yum(Z('delik', 0.6), Z('delik', 3.6), T) : 
 
 export async function kur(b) {
   const kok = new THREE.Group(); b.uzay.add(kok); const r = b.r, tab = isinTablosu(), ters = new TersTablo(tab), v = x => ({ value: x });
-  const U = { jTab: v(tab), tTers: v(ters.rt.texture), tDesen: v(desenDokusu(r)), tSat: v(satirDokusu(b.yazi.rastgele)), uPi: v(new THREE.Matrix4()), uKd: v(new THREE.Matrix3()), uC: v(V3(0, -2, 0.3)), uD: v(2), uRs: v(0.1), uAkis: v(0), uTeta: v(0), uSar: v(0), uBicim: v(1), uBulut: v(0), uKal: v(1), uDis: v(14), uUs: v(1.9), uX: v(1), uDop: v(3), uTahta: v(0), uSis: v(0), uAp: v(0.001),
+  const U = { jTab: v(tab), tTers: v(ters.rt.texture), tDesen: v(b.kalite < 0.75 ? desenDokusu(r, 2048, 1024) : desenDokusu(r)), tSat: v(satirDokusu(b.yazi.rastgele)), uPi: v(new THREE.Matrix4()), uKd: v(new THREE.Matrix3()), uC: v(V3(0, -2, 0.3)), uD: v(2), uRs: v(0.1), uAkis: v(0), uTeta: v(0), uSar: v(0), uBicim: v(1), uBulut: v(0), uKal: v(1), uDis: v(14), uUs: v(1.9), uX: v(1), uDop: v(3), uTahta: v(0), uSis: v(0), uAp: v(0.001),
     uIsikT: v(1), uTel: v(1.25), uYog: v(0.6), uCiz: v(1), uTane: v(0.45), uPar: v(0.07), uGol: v(new THREE.Vector4(0.5, 0.5, 0.1, 0.3)), tTahta: v(null), uTv: v(0), uGec: v(0), uDes: v(0), uKap: v(0), tIz: v(null), tIz2: v(null), uIzT: v(0), uT0: v(0), uDu: v(0), uLos: v(V3(2.9, 1.2, 0.02)), uPxF: v(1000), uAcik: v(0.01), uOdak: v(1.6), uEk: v(new THREE.Vector2(1, 0)), uYil: v(1), uH: v(1080) };
   const P = { lx: 0, us: 0, dop: 3, acik: 1, dis: 1, yil: 1, tel: 1.25, yog: 0.60, ciz: null, tane: 1, par: 0.07, hava: 0.35, kir: 1, yazi: 0.80, yazK: 0.22, keb: 1.9, du: 0.0165 };
   U.tIz.value = U.tIz2.value = izDokusu(r);
-  const disk = diskKur(U), t = taneKur(U); kok.add(disk, t.yildiz, t.ikinci, t.disk, t.hava, t.kirinti);
+  const disk = diskKur(U), t = taneKur(U, b.kalite < 0.75 ? 3 : 1); kok.add(disk, t.yildiz, t.ikinci, t.disk, t.hava, t.kirinti);
   // ışığın dağılması: diskin küçük kopyası
   const pr = new THREE.WebGLRenderTarget(480, 270, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), ps = new THREE.Scene(), pd = new THREE.Mesh(disk.geometry, disk.material), du = new THREE.WebGLRenderTarget(480, 270, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), ds = new THREE.Scene(), par = parKur(U, pr.texture, du.texture); ds.add(dumanKur(U)); pd.frustumCulled = false; ps.add(pd); kok.add(par);
 

@@ -1,0 +1,31 @@
+<style>
+body.bidaya{cursor:auto}body.bidaya #ipucu{display:none}
+#perde .lawh{display:grid;gap:22px;justify-items:center;text-align:center;padding:24px;max-width:34em}
+#perde h1{margin:0;font-size:clamp(34px,7vw,60px);font-weight:600;color:#f1ede0}#perde p{margin:0;color:#a9a594;font-size:16px;line-height:1.8}
+#perde .azrar{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+#perde button{font:inherit;cursor:pointer;color:#f1ede0;background:transparent;border:1.5px solid #6f6b5e;border-radius:10px;padding:14px 22px;min-width:12em}
+#perde button small{display:block;color:#a9a594;font-size:13px;margin-top:3px}#perde button:hover{border-color:#f1ede0}#perde button:focus-visible{outline:3px solid #f1ede0;outline-offset:3px}
+#perde button.muqtarah{background:#cfcabb;color:#10140f;border-color:#cfcabb}#perde button.muqtarah small{color:#45483d}
+#perde .tanbih{color:#ffd58a;border:1px solid #6b5426;border-radius:10px;padding:12px 16px}#perde [hidden]{display:none}
+#perde .khatt{width:240px;height:4px;border-radius:2px;background:#2a2f29;overflow:hidden}#perde .khatt b{display:block;height:100%;width:0;background:#cfcabb;transition:width .3s}
+</style>
+<div id="perde"><div class="lawh" id="ikhtiyar"><h1>طباشيرة</h1>
+<p class="tanbih" id="tanbih" hidden>تسريع الرسومات مطفأ في كروم، ولهذا سيعلّق العرض. فعّله من: الإعدادات ← النظام ← «استخدام تسريع الرسومات عند توفّره»، ثم أعد تشغيل كروم.</p>
+<div class="azrar"><button id="khafif">خفيفة<small>لمعظم الأجهزة</small></button><button id="aliya">عالية<small>كمبيوتر بكرت شاشة قوي</small></button></div>
+<p>التجهيز قد يأخذ دقيقة في أول مرة. اترك الصفحة مفتوحة.</p></div>
+<div class="lawh" id="tahmil" hidden role="status"><p id="nass">جارٍ التجهيز</p><div class="khatt"><b id="nisba"></b></div></div></div>
+<script>
+document.body.classList.add('bidaya');
+globalThis.BASLA = kur => new Promise((tamam, khata) => {
+  const $ = id => document.getElementById(id), hash = location.hash.slice(1); let ism = '';
+  try { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) { $('tanbih').hidden = false; } else { const e = gl.getExtension('WEBGL_debug_renderer_info'); ism = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext(); } } catch { }
+  const barmaji = /swiftshader|llvmpipe|basic render|software/i.test(ism), qawi = /nvidia|geforce|rtx|radeon rx|radeon pro|apple m\d/i.test(ism) && !/mobi|android|iphone/i.test(navigator.userAgent);
+  if (barmaji) $('tanbih').hidden = false; $(qawi ? 'aliya' : 'khafif').classList.add('muqtarah'); console.log('كرت الشاشة:', ism);
+  const ibda = hafif => { $('ikhtiyar').hidden = true; $('tahmil').hidden = false;
+    $('tuval').addEventListener('webglcontextlost', e => { e.preventDefault(); $('perde').classList.remove('acik'); document.body.classList.add('bidaya'); $('ikhtiyar').hidden = true; $('tahmil').hidden = false; $('nass').textContent = hafif ? 'ذاكرة كرت الشاشة لم تكفِ. أغلق التبويبات والبرامج الأخرى ثم أعد فتح الصفحة.' : 'ذاكرة كرت الشاشة لم تكفِ. أعد فتح الصفحة واختر «خفيفة».'; });
+    const rasm = () => new Promise(c => { const t = setTimeout(c, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); c(); }, 0)); });
+    const ilerle = async (i, n) => { $('nisba').style.width = Math.round(i / n * 100) + '%'; $('nass').textContent = i < n - 1 ? 'جارٍ التجهيز ' + Math.round(i / n * 100).toLocaleString('ar-EG') + '٪' : 'اللمسات الأخيرة. قد تتأخر قليلاً في أول مرة.'; await rasm(); };
+    ilerle(0, 11).then(() => kur({ hafif, ilerle })).then(u => { document.body.classList.remove('bidaya'); u.otomatikAc(); tamam(u); }, khata); };
+  $('khafif').onclick = () => ibda(true); $('aliya').onclick = () => ibda(false); if (hash === 'khafif') ibda(true); else if (hash === 'aliya') ibda(false);
+});
+</script>

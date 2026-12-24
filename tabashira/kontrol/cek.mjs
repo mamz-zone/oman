@@ -7,7 +7,7 @@ const sahne = arg('sahne', 'hepsi'), T = String(arg('T', '0')).split(',').map(Nu
 const cikti = path.resolve(KOK, arg('cikti', '_on/kare')); fs.mkdirSync(path.dirname(cikti), { recursive: true });
 const { MODULLER } = await import('../src/moduller.js'); const adlar = sahne === 'hepsi' ? Object.keys(MODULLER) : sahne.split(',');
 for (const a of adlar) if (!MODULLER[a]) { console.error('boyle modul yok:', a, '| var olanlar:', Object.keys(MODULLER).join(' ')); process.exit(2); }
-const giris = `import { uygulama } from './uygulama.js';\n${adlar.map((a, i) => `import * as m${i} from '${MODULLER[a]}';`).join('\n')}\nwindow.TEB = uygulama({ ${adlar.map((a, i) => `${JSON.stringify(a)}: m${i}`).join(', ')} }, { deneme: true, en: ${en}, boy: ${boy}, msaa: 4 });`;
+const giris = `import { uygulama } from './uygulama.js';\n${adlar.map((a, i) => `import * as m${i} from '${MODULLER[a]}';`).join('\n')}\nwindow.TEB = uygulama({ ${adlar.map((a, i) => `${JSON.stringify(a)}: m${i}`).join(', ')} }, { deneme: true, en: ${en}, boy: ${boy}, msaa: ${+arg('kalite', 1) < 0.75 ? 0 : 4}, kalite: ${+arg('kalite', 1)} });`;
 await kilitle('cek ' + sahne); const js = await derle(giris); const { t, s, hatalar } = await ac(js, { en, boy });
 const t0 = Date.now(); const ok = await s.evaluate(() => window.TEB.then(() => true).catch(e => String(e.stack || e))); if (ok !== true) { console.error('KURULUM HATASI', ok); await t.close(); process.exit(3); }
 console.log(`kurulum ${Date.now() - t0} ms, paket ${(js.length / 1e6).toFixed(1)} MB`);
