@@ -12,9 +12,10 @@ import { landmarks, RATE } from "../src/core/dsp.js";
 
 buildVideo();
 // Test recordings: 0.2 s of silence, a build, then a hit at 0.6 s.
-execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=1.5:r=44100:a=0.9:c=pink", "-af", "volume='if(lt(t,0.2),0,if(lt(t,0.6),0.08,if(lt(t,0.75),1,0.05)))':eval=frame", "-ac", "2", "-b:a", "128k", `${TMP}hit.mp3`]);
+// A fixed recording: noise would make the measured hit differ by chance from run to run.
+execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='if(lt(t,0.2),0,if(lt(t,0.6),0.05*sin(2*PI*700*t),0.9*exp(-(t-0.6)*9)*sin(2*PI*700*t)))':d=1.5:s=44100", "-ac", "2", "-b:a", "128k", `${TMP}impact.mp3`]);
 execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=14:r=48000:a=0.4:c=brown", "-ac", "2", "-b:a", "192k", `${TMP}music.mp3`]);
-const HIT = readFileSync(`${TMP}hit.mp3`), MUSIC = readFileSync(`${TMP}music.mp3`);
+const HIT = readFileSync(`${TMP}impact.mp3`), MUSIC = readFileSync(`${TMP}music.mp3`);
 const frameFile = async (frame, ext) => readFileSync(ext === "bmp" ? bmpPath(frame) : jpgPath(frame));
 
 const PLAN = {
