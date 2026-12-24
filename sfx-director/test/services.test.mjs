@@ -129,7 +129,7 @@ test("stored sounds are used instead of generating, and generated ones are store
   };
   const sound = (over) => ({ event_id: null, time: 2, sync: "start", category: "foley", label: "x", reason: "", library_id: null, library_query: "", reuse_key: over.prompt, duration: 1, gain: 0, pan: 0, pan_end: 0, preset: "none", intensity: 0, fade_in: 0, fade_out: 0, importance: 5, ...over });
   plan = { summary: "", scenes: [], music: [], sfx: [sound({ prompt: "slam", library_id: stored.id }), sound({ time: 5, prompt: "cloth movement", library_id: "F-invented" })] };
-  const session = new Session({ settings: { ...DEFAULT_SETTINGS, planner: "api", level: "simple", libraryFolder: `${host.home}/Sounds` }, keys: { eleven: "e", claude: "c" }, report() {}, isCancelled: () => false });
+  const session = new Session({ settings: { ...DEFAULT_SETTINGS, goal: "custom", planner: "api", level: "simple", libraryFolder: `${host.home}/Sounds` }, keys: { eleven: "e", claude: "c" }, report() {}, isCancelled: () => false });
   const go = async () => { const { timeline } = await Session.inspect(); await session.analyse({ timeline, voiceTracks: [], notes: "" }); const p = await session.plan(); return { p, r: await session.generate(p), placed: await session.place(p) }; };
   const first = await go();
   assert.match(brief, new RegExp(`${stored.id}: Hits: Deep metal slam`));
@@ -145,7 +145,7 @@ test("a large sound collection reaches Claude as a searchable file", async () =>
   host.dirs.add(`${host.home}/Sounds`);
   for (let i = 0; i < 300; i++) host.files.set(`${host.home}/Sounds/${i % 2 ? "انتقال سريع" : "Metal hit"} ${"abcdefghij"[i % 10]}${i}.wav`, new Uint8Array(SOUND));
   let stop = false;
-  const session = new Session({ settings: { ...DEFAULT_SETTINGS, level: "pro", libraryFolder: `${host.home}/Sounds` }, keys: { eleven: "e" }, report: (s) => { if (s === "waiting") stop = true; }, isCancelled: () => stop });
+  const session = new Session({ settings: { ...DEFAULT_SETTINGS, goal: "custom", level: "pro", libraryFolder: `${host.home}/Sounds` }, keys: { eleven: "e" }, report: (s) => { if (s === "waiting") stop = true; }, isCancelled: () => stop });
   const { timeline } = await Session.inspect();
   await session.analyse({ timeline, voiceTracks: [], notes: "" });
   await assert.rejects(session.plan(), /CANCELLED/);
@@ -184,5 +184,5 @@ test("settings from earlier versions move to the new kinds of video", async () =
   const { host } = setup();
   host.files.set(`${host.home}/data/settings.json`, new TextEncoder().encode(JSON.stringify({ version: 2, style: "documentary", level: "pro", power: "huge" })));
   const s = await loadSettings();
-  assert.deepEqual([s.version, s.type, s.power, s.style], [4, "documentary", "soft", undefined]);
+  assert.deepEqual([s.version, s.type, s.power, s.style], [5, "documentary", "soft", undefined]);
 });

@@ -53,7 +53,7 @@ function browserSetup(labels) {
     const times = [null, 3, 4.52, 10, 10];
     const plan = {
       summary: "إعلان قصير يبدأ هادئًا، ثم يتغير المشهد وتظهر أيقونة، وينتهي بكشف قوي عند الثانية 10.",
-      concept: "كل صوت مصنوع من معدن خفيف وهواء، يبدأ ناعمًا وينتهي بضربة واحدة عند الكشف.", scenes: [{ start: 0, end: 4, world: "calm", description: "لقطة هادئة تعرّف بالمكان", mood: "", energy: 3 }, { start: 4, end: 12, world: "motion", description: "أيقونات تظهر ثم الكشف النهائي", mood: "", energy: 7 }], sfx: labels.map(([label, category, reason], i) => ({ event_id: times[i] ? at(times[i]) : null, time: times[i] || 0, sync: ["start", "peak", "start", "end", "peak"][i], category, label, reason, prompt: ["Quiet modern room tone, soft air", "Deep cinematic impact, metallic transient, long sub decay", "Tiny bright UI pop, clean, very short", "Tense airy riser building fast", "Huge trailer hit, sub boom, large hall"][i], reuse_key: `k${i}`, duration: [6, 2, 0.6, 3, 3][i], gain: 0, pan: i === 2 ? -0.4 : 0, pan_end: 0, library_id: null, library_query: "cinematic hit", preset: ["none", "punch", "softUi", "riser", "trailer"][i], intensity: 60, fade_in: 0, fade_out: 0.2, importance: [4, 8, 5, 7, 9][i] })),
+      transitions: [], concept: "كل صوت مصنوع من معدن خفيف وهواء، يبدأ ناعمًا وينتهي بضربة واحدة عند الكشف.", scenes: [{ start: 0, end: 4, world: "calm", description: "لقطة هادئة تعرّف بالمكان", mood: "", energy: 3 }, { start: 4, end: 12, world: "motion", description: "أيقونات تظهر ثم الكشف النهائي", mood: "", energy: 7 }], sfx: labels.map(([label, category, reason], i) => ({ event_id: times[i] ? at(times[i]) : null, time: times[i] || 0, sync: ["start", "peak", "start", "end", "peak"][i], category, label, reason, prompt: ["Quiet modern room tone, soft air", "Deep cinematic impact, metallic transient, long sub decay", "Tiny bright UI pop, clean, very short", "Tense airy riser building fast", "Huge trailer hit, sub boom, large hall"][i], reuse_key: `k${i}`, duration: [6, 2, 0.6, 3, 3][i], gain: 0, pan: i === 2 ? -0.4 : 0, pan_end: 0, library_id: null, library_query: "cinematic hit", preset: ["none", "punch", "softUi", "riser", "trailer"][i], intensity: 60, fade_in: 0, fade_out: 0.2, importance: [4, 8, 5, 7, 9][i] })),
       music: [{ start: 0, end: 4, energy: 2, mood: "هادئ وغامض", styles: ["ambient piano", "soft pads"], transition: "crossfade", gain: 0 }, { start: 4, end: 9, energy: 6, mood: "تصاعد", styles: ["pulsing synths"], transition: "build", gain: 0 }, { start: 9, end: 12, energy: 9, mood: "حماسي", styles: ["epic drums"], transition: "drop", gain: 0 }],
     };
     return json({ stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: JSON.stringify(plan) }] });
@@ -123,6 +123,7 @@ try {
   await shot("2-settings", true); await noOverflow("settings");
 
   await click("الاستوديو");
+  await page.getByText("ماذا تريد الآن؟").waitFor();
   await click("ملكة وأعراس عمانية");
   await page.getByText("دون أي طابع عربي").waitFor();
   expect((await page.locator(".level").count()) === 0, "levels give way to the chosen kind");
@@ -131,6 +132,7 @@ try {
   await click("حفظ");
   await page.locator(".chip.on", { hasText: "ملكاتي" }).waitFor();
   await click("يحدده Claude");
+  await click("أختار بنفسي");
   await click("احترافي");
   await shot("3-setup", true);
   expect(/بدون مؤثرات/.test(await drag("أقصى عدد للمؤثرات", 0)), "no effects at zero");
@@ -161,6 +163,26 @@ try {
   const placed = await page.evaluate(() => window.__host.audio.map((t) => [t.name, ...t.items.map((i) => `${i.name.split("_")[0]}@${i.start.toFixed(2)}`)]));
   console.log(JSON.stringify(placed));
   expect(placed[0][1] === "voice over.wav@0.60", "voice track changed");
+
+  // The same video again, for transitions only: straight to the design, no scan.
+  const exported = await page.evaluate(() => window.__host.log.frames);
+  await click("تشغيل جديد");
+  await page.getByText("ولن يُفحص مرة أخرى").waitFor();
+  await click("انتقالات فقط (Riser + Whoosh)");
+  await page.getByText(/في هذا الفيديو/).waitFor();
+  await shot("15-transitions", true); await noOverflow("transitions");
+  await click("صمّم الأصوات");
+  await page.getByText(label("ولّد الأصوات")).waitFor({ timeout: 40000 });
+  expect((await page.evaluate(() => window.__host.log.frames)) - exported < 16, "no second scan");
+  await shot("16-transitions-review", true); await noOverflow("transitions review");
+  const music = () => page.evaluate(() => window.__host.audio.flatMap((t) => t.items).filter((i) => i.name.startsWith("music_")).length), had = await music();
+  await click("ولّد الأصوات");
+  await page.locator(".btn.primary", { hasText: "ضعها على التايملاين" }).waitFor({ timeout: 40000 });
+  await click("ضعها على التايملاين");
+  await page.getByText(label("انتهى")).waitFor({ timeout: 40000 });
+  await shot("17-transitions-done");
+  expect((await music()) === had && had > 0, "the music stays");
+  expect((await page.evaluate(() => window.__host.audio.flatMap((t) => t.items).filter((i) => /whoosh|riser/.test(i.name)).length)) >= 3, "transition sounds are placed");
 
   await page.evaluate(() => { const i = window.__host.audio.flatMap((t) => t.items).filter((x) => x.name.startsWith("sfx_")).pop(); i.selected = true; });
   await page.locator(".tab").nth(1).click();
@@ -194,8 +216,8 @@ try {
   await click("Claude app (your plan)");
   await click("Studio");
   if (await page.getByText("New run").count()) await click("New run");
-  await page.getByText("Analyse timeline").waitFor(); await shot("10-setup-en", true); await noOverflow("setup en");
-  await click("Analyse timeline");
+  await page.getByText("Design the sound").waitFor(); await shot("10-setup-en", true); await noOverflow("setup en");
+  await click("Design the sound");
   await page.getByText("Continue in the Claude app").waitFor({ timeout: 40000 }); await shot("11-claude-app");
   expect((await page.evaluate(() => window.__host.log.opened.filter((u) => u.includes("job%2Fplan.json")).length)) === 1, "the app opens by itself, once");
   await click("I prefer the terminal");

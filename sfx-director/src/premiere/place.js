@@ -12,10 +12,13 @@ const editorOf = (sequence) => ppro().SequenceEditor.getEditor(sequence);
  *
  * @param {{path:string,frame:number,lane:number}[]} clips
  * @param {(lane:number)=>string} laneName
+ * @param {()=>Promise<void>} [afterImport]
  */
-export async function placeClips(project, sequence, clips, laneName) {
+export async function placeClips(project, sequence, clips, laneName, afterImport = async () => {}) {
   if (!clips.length) return;
   const items = await importFiles(project, clips.map((c) => c.path));
+  // Everything new is in the project now; only then may earlier sounds make room.
+  await afterImport();
   const lanes = Math.max(...clips.map((c) => c.lane)) + 1;
   let tracks = await readAudioTracks(sequence);
   const target = tracks.filter((t) => t.clips.length === 0).map((t) => t.index).slice(0, lanes);
@@ -75,13 +78,13 @@ export async function replaceOnTrack(project, sequence, { path, frame, track }) 
   if ((await missingClips(sequence, [{ path }])).length) throw new AppError("PLACE_INCOMPLETE", "0/1");
 }
 
-/** Remove clips this plugin placed. Everything else on the timeline stays. */
-export async function removeOurs(project, sequence, library, kinds) {
+/** Remove clips this plugin placed, optionally only some of them. Everything else on the timeline stays. */
+export async function removeOurs(project, sequence, library, kinds, only = () => true) {
   const ours = [];
   for (const track of await readAudioTracks(sequence)) {
     for (const clip of track.clips) {
       const entry = library.find(clip.name) || library.find(`${clip.name}.wav`);
-      if (entry && kinds.includes(entry.kind)) ours.push(clip.item);
+      if (entry && kinds.includes(entry.kind) && only(entry, clip.name)) ours.push(clip.item);
     }
   }
   if (!ours.length) return 0;

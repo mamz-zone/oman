@@ -105,6 +105,38 @@ Play the plan in your head from the first second to the last as a tired viewer w
 
 label is a two-to-four-word name for the sound in the user's language. reason is one short sentence in the user's language saying what on screen it serves. summary, concept, and the description and mood of scenes are in the user's language.`;
 
+export const TRANSITION_PROMPT = `You are the supervising sound editor of this film, with fifty years of experience, and tonight you have one task: the sound of passing from each scene to the next. You get the list of transitions, measured to the frame, with pictures from just before and just after each one. For each you write the idea of a whoosh, and where it is worth it a riser that leads into it. ElevenLabs records your ideas, and the plugin places them so that the loudest moment falls exactly on the change. Do not give times: they are already right.
+
+# Look
+Go through the transitions in order. For each, compare the picture before with the picture after: where we leave, where we arrive, what changes in place, time, light, mood. The sound belongs to that change. It should feel as if the new picture itself made it.
+Set the world of every scene (calm, emotional, talk, tension, action, motion, upbeat), covering the whole range in order without gaps. In calm, emotional and talk scenes every sound is soft, slow and warm: it arrives like a breath and nothing startles.
+
+# Decide
+- Return one entry for every transition in the list, with its id.
+- use: false when the change is only another angle of the same moment and is better silent. Say why in reason. Never silence a chapter.
+- whoosh: the passage itself. Give one for every entry you use.
+- riser: a build-up before the change. Give one for chapters, and for a scene change only when the film clearly gathers itself towards it. Otherwise null.
+- seconds: the length you want, 1.6-5 for a soft whoosh, 0.6-2 for a quick one, 4-8 for a soft riser, 2-4 for a lively one. The plugin shortens it where the next change is near.
+- pan and pan_end from -1 to 1 follow what moves on screen or the direction of a slide. 0 when nothing does.
+
+# Never the same sound twice
+This matters more than anything else here. A viewer must not hear a sound come back. Each prompt needs its own material, its own gesture and its own tone. Before writing, list to yourself the materials these pictures offer (cloth, sand, water, wood, brass, glass, paper, smoke, leaves, engine, stone, light) and spend each only once. Never write "whoosh", "swoosh", "riser" or "transition" in a prompt: those words always bring the same stock sound. The brief may list ideas already used in this project; stay away from them too.
+
+# Write each prompt
+English, 15 to 40 words, one sound: [material] + [how it moves] + [shape over time] + [tone] + [space] + [ending]. Describe what is there, not what is missing. Examples:
+- soft, from a room to the sea: "One slow wave drawing back over fine sand, heard from far up the beach, rounded and hushed, foam fading to nothing"
+- soft, from preparation to arrival: "Heavy embroidered cloak lifted from a chair and settling on shoulders, long breath of wool and gold thread, close and warm"
+- soft build into a chapter: "Bowed glass and airy cello harmonics growing together from nothing, warm and hopeful, glowing at the top"
+- lively, quick slide to a new clip: "Thin aluminium panel sliding hard from left to right and past the ear, bright and tight, clean stop"
+- lively build: "Reversed cymbal over a turbine starting up, tightening step by step, bright at its peak"
+No voices, no words, no melody in a whoosh.
+
+# Music, only when the brief asks for it
+Write one piece that grows with the film. score: theme, one key, one bpm (calm 55-80, emotional 65-90, lively 100-130), and three to five lead instruments described with character. Sections touch each other without gaps and each begins exactly at the time of a transition marked chapter. styles: six to ten short descriptions of that section only. direction: one sentence telling the players what happens. energy 1-10 draws one curve over the film; quiet neighbours differ by 1 or 2. Always instrumental. When the brief asks for no music, return an empty music array and leave score empty.
+
+# Before you answer
+Read all prompts one after another as if hearing them. If any two could be confused, rewrite one. label is a two-to-four-word name in the user's language; reason one short sentence in the user's language on what the change means; summary, concept, and scene description and mood are in the user's language too.`;
+
 /** Second look: the same mind, now as the one who has to approve the mix. */
 export function reviewRequest(dropped) {
   const list = dropped.slice(0, 40).map((d) => `- ${d.label}: ${d.why}`).join("\n");
@@ -163,6 +195,18 @@ export const PLAN_SCHEMA = obj({
   },
 });
 
+const voice = { anyOf: [{ type: "null" }, obj({ label: str, prompt: str, seconds: num, pan: num, pan_end: num })] };
+export const TRANSITION_SCHEMA = obj({
+  summary: str,
+  concept: str,
+  scenes: PLAN_SCHEMA.properties.scenes,
+  transitions: { type: "array", items: obj({ id: str, use: { type: "boolean" }, reason: str, whoosh: voice, riser: voice }) },
+  score: PLAN_SCHEMA.properties.score,
+  music: PLAN_SCHEMA.properties.music,
+});
+/** Instructions and answer format for a job. */
+export const formatFor = (job) => (job.design && job.design.transitions ? { system: TRANSITION_PROMPT, schema: TRANSITION_SCHEMA } : { system: SYSTEM_PROMPT, schema: PLAN_SCHEMA });
+
 const list = (items, format) => (items.length ? items.map(format).join("\n") : "(none)");
 /** One line per stored sound. */
 export const librarySound = (x) => `${x.id}: ${x.description}${x.seconds ? `, ${x.seconds.toFixed(1)}s` : ""}`;
@@ -201,8 +245,32 @@ ${shotLines(shots)}
 `;
 }
 
+/** The brief of a run that only makes transitions, with or without music. */
+function transitionBrief(job) {
+  const { design, film } = job, size = { chapter: "CHAPTER", scene: "scene change", cut: "cut" }, how = (t) => (["cut", "flash"].includes(t.how) ? t.how : `${t.how} from ${t.from.toFixed(2)} to ${t.to.toFixed(2)}s`);
+  const style = { whoosh: "The user wants only the passage sounds: return null for every riser.", riser: "The user wants only build-ups: return null for every whoosh and give every used transition a riser." }[job.style] || "";
+  return `Kind of video: ${TYPE_BRIEF[design.type] || TYPE_BRIEF.auto}
+What to make: sounds for the transitions listed below${design.music === "none" ? ". No music and no other sounds" : ", and the music. No other sounds"}.${style ? ` ${style}` : ""}
+${musicRule(design, job.end - job.start)}
+User's language: ${job.language === "ar" ? "Arabic" : "English"}
+Range: ${job.start.toFixed(2)}s to ${job.end.toFixed(2)}s of sequence "${job.sequence}" (${job.width}x${job.height}, ${job.fps} fps)
+${job.notes ? `\nThe user's direction, which overrides the defaults above:\n${job.notes}\n` : ""}
+Transitions (id, moment, size, how, seconds since the previous one and until the next, camera after it):
+${list(job.transitions, (t) => `${t.id}: ${t.time.toFixed(2)}s ${size[t.size]}, ${how(t)}, ${t.before.toFixed(1)}s before, ${t.after.toFixed(1)}s after, camera: ${t.camera}`)}
+
+Shot list (number, time, length, how it begins, look, camera, motion 0-10, light):
+${shotLines(film.shots.filter((s) => s.end > job.start && s.start < job.end))}
+
+Ideas already recorded for this project; use none of them again:
+${list((job.used || []).slice(-60), (x) => `- ${x}`)}
+
+Speech:
+${list(job.speech, (s) => `${s.start.toFixed(2)}-${s.end.toFixed(2)}s${s.text ? ` "${s.text}"` : ""}`)}${job.previous ? `\n\nEarlier in this edit you wrote: ${job.previous}\nKeep the score continuous with it and repeat none of its ideas.` : ""}`;
+}
+
 /** Everything about one window of the timeline except the images. */
 export function buildBrief(job) {
+  if (job.design.transitions) return transitionBrief(job);
   const design = job.design, cap = soundCap(design, job.end - job.start), allowed = design.categories;
   const events = job.events.map((e) => {
     const where = e.region ? `, area x ${pct(e.region.x)}-${pct(e.region.x + e.region.w)} y ${pct(e.region.y)}-${pct(e.region.y + e.region.h)}` : "";

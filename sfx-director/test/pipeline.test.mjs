@@ -42,7 +42,7 @@ function setup(options = {}, settings = {}) {
     if (url.includes("anthropic")) return json({ stop_reason: "end_turn", usage: { input_tokens: 9 }, content: [{ type: "thinking", thinking: "" }, { type: "text", text: JSON.stringify(forEvents(session.scan.events)) }] });
     throw new Error(`Unexpected request ${url}`);
   };
-  const session = new Session({ settings: { ...DEFAULT_SETTINGS, level: "pro", planner: "api", bestOfTwo: false, ...settings }, keys: { claude: "ck", eleven: "ek" }, report: options.report || (() => {}), isCancelled: options.isCancelled || (() => false) });
+  const session = new Session({ settings: { ...DEFAULT_SETTINGS, goal: "custom", level: "pro", planner: "api", bestOfTwo: false, ...settings }, keys: { claude: "ck", eleven: "ek" }, report: options.report || (() => {}), isCancelled: options.isCancelled || (() => false) });
   return { host, session, requests };
 }
 export async function run(ctx, voiceTracks) {
@@ -82,7 +82,7 @@ test("requests match the providers' contracts", async () => {
   assert.ok(!("temperature" in claude.body) && claude.body.output_config.format.type === "json_schema");
   assert.equal(sfx.headers["xi-api-key"], "ek");
   assert.equal(sfx.body.model_id, "eleven_text_to_sound_v3");
-  assert.deepEqual(music.body.composition_plan.chunks.map((c) => c.duration_ms), [6440, 5560], "the score turns in the middle of the dissolve");
+  assert.deepEqual(music.body.composition_plan.chunks.map((c) => c.duration_ms), [6400, 5600], "the score turns in the middle of the dissolve");
 });
 
 test("a second run costs nothing and earlier sounds can be removed", async () => {

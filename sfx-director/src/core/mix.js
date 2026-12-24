@@ -1,6 +1,7 @@
 import { RATE, dbToGain, landmarks, limit, mapMoment, renderClip, FADE_CURVES } from "./dsp.js";
 import { POWER, TARGETS, loudness, matchLoudness, musicTarget } from "./loudness.js";
 import { ease, steady } from "./listen.js";
+import { climax } from "./sync.js";
 import { FINISH, GENTLE_FINISH } from "./production.js";
 import { presetFx } from "./presets.js";
 
@@ -31,6 +32,7 @@ export const productionOptions = (production, loop) => ({
  */
 export function renderSfx(recording, item, { rangeStart = 0, power = "strong", levelFinish = 1 } = {}) {
   const production = productionFor(item.category, power, levelFinish, item.gentle), stereo = prepareTake(recording, production), raw = landmarks(stereo);
+  if (item.transition && !raw.silent) raw.peak = climax(stereo, item.category);
   if (raw.silent) throw new Error("SILENT_AUDIO");
   const loop = item.category === "ambience" && item.duration > stereo[0].length / RATE + 0.05 ? item.duration : 0;
   const trimStart = item.trimStart ?? (item.category === "ambience" ? 0 : Math.max(0, raw.onset - (item.gentle ? 0.4 : 0.004)));
@@ -38,7 +40,13 @@ export function renderSfx(recording, item, { rangeStart = 0, power = "strong", l
   const { channels, duration } = renderClip(stereo, settings, presetFx(item.preset), productionOptions(production, loop));
   // Measured on the recording and mapped through the edits, because effects blur what they return.
   const offset = item.sync === "start" ? 0 : mapMoment(item.sync === "peak" ? raw.peak : raw.end, stereo[0].length / RATE, settings, presetFx(item.preset));
-  let start = item.time - offset + (item.nudge || 0), out = channels, lead = 0;
+  let start = item.time - offset + (item.nudge || 0);
+  if (item.transition) {
+    // Finishing and fades can move the loudest moment a little: aim with what will be heard.
+    const heard = climax(channels, item.category);
+    if (Math.abs(heard - offset) < 0.4) start = item.time - heard + (item.nudge || 0);
+  }
+  let out = channels, lead = 0;
   if (start < rangeStart) {
     // The build-up would begin before the sequence does: drop its beginning, keep the hit in place.
     const cut = Math.round((rangeStart - start) * RATE);

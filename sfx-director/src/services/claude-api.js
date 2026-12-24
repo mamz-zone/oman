@@ -1,4 +1,4 @@
-import { PLAN_SCHEMA, SYSTEM_PROMPT, buildBrief, reviewRequest } from "../core/prompts.js";
+import { buildBrief, formatFor, reviewRequest } from "../core/prompts.js";
 import { toBase64 } from "./bytes.js";
 import { AppError } from "./errors.js";
 import { readBytes } from "./files.js";
@@ -54,9 +54,9 @@ export async function planWithApi(job, { key, model, effort, isCancelled, check,
   const body = {
     model,
     max_tokens: 32000,
-    system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: formatFor(job).system, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content }],
-    output_config: { effort, format: { type: "json_schema", schema: PLAN_SCHEMA } },
+    output_config: { effort, format: { type: "json_schema", schema: formatFor(job).schema } },
     ...(fallback ? { fallbacks: "default" } : {}),
   };
   const ask = async () => {

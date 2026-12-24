@@ -52,6 +52,8 @@ const FIXES = {
   bass: "Light and airy, no low frequencies",
   several: "Exactly one single sound, played once",
   empty: "The sound fills the whole length",
+  early: "It keeps growing all the way and is loudest at the very end",
+  same: "A rare, unmistakable character of its own, unlike any stock sound",
   weak: "Clear and present, close to the microphone",
 };
 /** Ask again, naming what was wrong with the last recording. */

@@ -42,6 +42,14 @@ export const TYPES = {
 export const TYPE_IDS = Object.keys(TYPES);
 
 const ALL = [...SOUND_KINDS, "music"];
+/**
+ * What this run makes. The first three need no other choice; "custom" follows
+ * the chosen kinds of sound.
+ */
+export const GOALS = { transitions: ["transitions", "risers"], both: ["transitions", "risers", "music"], music: ["music"], custom: null };
+/** The goal that fits a kind of video: calm ones need only music and transitions. */
+export const goalFor = (kinds) => (kinds && kinds.every((k) => GOALS.both.includes(k)) ? "both" : "custom");
+
 /** Settings a level brings with it when no kind of video is chosen. */
 export const levelSettings = (level) => ({ level, type: "auto", kinds: LEVELS[level].music === "none" ? SOUND_KINDS : ALL, perMinute: LEVELS[level].perMinute, power: level === "pro" ? "strong" : "natural", musicPace: "medium", musicLevel: 0 });
 
@@ -53,17 +61,19 @@ export function typeSettings(id, custom = []) {
 }
 
 /** Controls a saved type remembers. */
-export const TYPE_FIELDS = ["level", "kinds", "perMinute", "power", "musicPace", "musicShape", "musicLevel", "bestOfTwo"];
+export const TYPE_FIELDS = ["goal", "coverage", "transitionStyle", "level", "kinds", "perMinute", "power", "musicPace", "musicShape", "musicLevel", "bestOfTwo"];
 
 /** Every rule a run must follow, worked out once from the settings. */
 export function resolveDesign(settings) {
   const level = LEVELS[settings.level] || LEVELS.medium, own = (settings.customTypes || []).find((c) => c.id === settings.type);
   const type = own ? own.base : settings.type || "auto", rules = TYPES[type] || TYPES.auto;
-  const kinds = settings.kinds || (level.music === "none" ? SOUND_KINDS : ALL), perMinute = Math.max(0, settings.perMinute ?? level.perMinute);
+  const goal = GOALS[settings.goal] ? settings.goal : null, kinds = goal ? GOALS[goal] : settings.kinds || (level.music === "none" ? SOUND_KINDS : ALL), perMinute = Math.max(0, settings.perMinute ?? level.perMinute);
   const categories = CATEGORIES.filter((c) => SOUND_KINDS.some((k) => kinds.includes(k) && KINDS[k].includes(c)));
   return {
     ...level,
     type,
+    // Transitions have their own designer: exact moments, and no idea used twice.
+    transitions: goal === "both" || goal === "transitions",
     calm: !!rules.calm,
     categories: perMinute > 0 ? categories : [],
     perMinute: categories.length ? perMinute : 0,

@@ -27,6 +27,9 @@ export async function openLibrary(project) {
     remember(path, entry) {
       registry.clips[basename(path)] = entry;
     },
+    /** Ideas and sound portraits of the transitions made so far, newest last. */
+    ideas: () => Object.values(registry.clips).map((c) => c.idea).filter(Boolean).slice(-120),
+    portraits: () => new Map(Object.entries(registry.clips).filter(([, c]) => c.print).slice(-120).map(([name, c]) => [name, c.print])),
     save: () => writeText(file, JSON.stringify(registry, null, 1)),
   };
 }

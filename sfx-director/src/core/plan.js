@@ -3,6 +3,7 @@ import { craftPrompt } from "./craft.js";
 import { paceWithin } from "./film.js";
 import { unifyScore } from "./score.js";
 import { resolveDesign, rulesAt } from "./types.js";
+import { transitionSounds } from "./transitions.js";
 import { WORLDS, settleWorld } from "./worlds.js";
 import { PRESETS } from "./presets.js";
 import { layerHeroMoments, varyRepeats } from "./production.js";
@@ -34,6 +35,7 @@ export function splitWindows(events, start, end, level, size = LEVELS[level].win
  * bounded numbers, times snapped to measured events, density capped.
  */
 export function normalizePlan(raw, ctx) {
+  if (raw && typeof raw === "object" && ctx.design && ctx.design.transitions) return normalizeTransitions(raw, ctx);
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.sfx)) throw new Error("PLAN_INVALID");
   const level = ctx.design || resolveDesign({ level: ctx.level }), byId = new Map(ctx.events.map((e) => [e.id, e])), film = ctx.film;
   const speaking = (t) => ctx.speech.some((s) => t >= s.start - 0.05 && t <= s.end + 0.05);
@@ -52,7 +54,7 @@ export function normalizePlan(raw, ctx) {
       if (!prompt) return null;
       let event = byId.get(item.event_id);
       const sync = SYNC.includes(item.sync) ? item.sync : "start";
-      let time = event ? event.time : num(item.time, NaN, -1e9, 1e9);
+      let time = event ? event.moment ?? event.time : num(item.time, NaN, -1e9, 1e9);
       if (!Number.isFinite(time)) return null;
       if (time < ctx.start - 0.01 || time > ctx.end + 0.01) return null;
       time = Math.round(Math.max(ctx.start, Math.min(ctx.end, time)) * ctx.fps) / ctx.fps;
@@ -140,6 +142,17 @@ export function normalizePlan(raw, ctx) {
     sfx,
     music,
     dropped,
+  };
+}
+
+/** The plan of a run that only makes scene transitions, with or without music. */
+function normalizeTransitions(raw, ctx) {
+  if (!Array.isArray(raw.transitions)) throw new Error("PLAN_INVALID: transitions must be an array");
+  const { design } = ctx, scenes = readScenes(raw.scenes, ctx, design), { sfx, dropped } = transitionSounds(raw.transitions, ctx, scenes);
+  return {
+    summary: text(raw.summary, 600), concept: text(raw.concept, 900), score: readScore(raw.score), scenes, dropped,
+    sfx: sfx.filter((x) => design.categories.includes(x.category)),
+    music: unifyScore(normalizeMusic(raw.music, ctx, scenes), readScore(raw.score), design.calm),
   };
 }
 
@@ -264,7 +277,7 @@ export function mergePlans(plans, level, design = resolveDesign({ level })) {
     const tail = music.pop();
     music[music.length - 1].end = tail.end;
   }
-  varyRepeats(sfx);
+  varyRepeats(sfx.filter((s) => !s.transition));
   sfx.forEach((s, i) => (s.id = `S${i + 1}`));
   music.forEach((m, i) => (m.id = `M${i + 1}`));
   return { summary: plans.map((p) => p.summary).filter(Boolean).join("\n"), concept: plans.map((p) => p.concept).find(Boolean) || "", dropped: plans.flatMap((p) => p.dropped || []), scenes: plans.flatMap((p) => p.scenes), sfx, music };
@@ -282,8 +295,8 @@ export function generationJobs(sfx, takes = 1) {
   for (const item of sfx.filter((s) => s.enabled && !s.libraryId)) {
     const loop = item.duration > MAX_GENERATED;
     const seconds = loop ? MAX_GENERATED : item.duration;
-    const key = `${item.reuseKey}|${item.prompt}|${loop}`;
-    const wanted = item.importance >= 8 && item.category !== "ambience" && !item.layer ? takes : 1;
+    const key = `${item.transition ? `${item.transition.id}|` : ""}${item.reuseKey}|${item.prompt}|${loop}`;
+    const wanted = item.importance >= 8 && !item.transition && item.category !== "ambience" && !item.layer ? takes : 1;
     const job = jobs.get(key);
     if (job) {
       job.seconds = Math.max(job.seconds, seconds);

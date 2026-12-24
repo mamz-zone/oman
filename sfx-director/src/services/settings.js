@@ -1,4 +1,4 @@
-import { typeSettings } from "../core/types.js";
+import { goalFor, typeSettings } from "../core/types.js";
 import { sleep, uxp } from "./host.js";
 import { fromUtf8 } from "./bytes.js";
 import { dataDir, join, readJson, writeText } from "./files.js";
@@ -15,6 +15,11 @@ export const DEFAULT_SETTINGS = {
   secondLook: true, // Claude API: let the planner review and correct its own plan
   level: "pro",
   type: "auto", // kind of video, or the id of a saved one
+  goal: "both", // what a run makes: "both", "music", "transitions" or "custom" (the kinds below)
+  coverage: "scenes", // transitions that get a sound: "chapters", "scenes" or every "cut"
+  transitionStyle: "both", // "both", "whoosh" or "riser"
+  syncMusic: true, // move notes onto the scene changes
+  replaceEarlier: true, // a new run replaces the same kind of sounds placed before
   kinds: null, // sounds the user wants; null follows the level
   perMinute: null, // most sounds a minute; null follows the level
   musicPace: "medium", // how often the score may change
@@ -54,7 +59,8 @@ export async function loadSettings() {
     // Each scene's own world now sets how much is heard, so "auto" starts from the full range.
     Object.assign(saved, typeSettings("auto"));
   }
-  return { ...DEFAULT_SETTINGS, ...saved, version: 4 };
+  if ((saved.version || 1) < 5) saved.goal = saved.kinds ? goalFor(saved.kinds) : "both";
+  return { ...DEFAULT_SETTINGS, ...saved, version: 5 };
 }
 export async function saveSettings(settings) {
   if (file) await writeText(file, JSON.stringify(settings, null, 2));

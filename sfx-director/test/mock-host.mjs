@@ -8,7 +8,7 @@ import { decodeWav } from "../src/core/wav.js";
 
 const utf8 = (s) => (typeof TextEncoder === "undefined" ? Uint8Array.from(unescape(encodeURIComponent(s)), (c) => c.charCodeAt(0)) : new TextEncoder().encode(s));
 
-export function createHost({ frameFile, fps = 25, duration = 12, windows = false, videoClips, audioTracks = 3, voice = null, inOut = null, transcript = null }) {
+export function createHost({ frameFile, fps = 25, duration = 12, windows = false, videoClips, audioTracks = 3, voice = null, videoTransitions = [], inOut = null, transcript = null }) {
   const sep = windows ? "\\" : "/", home = windows ? "C:\\Users\\me" : "/Users/me", files = new Map(), dirs = new Set();
   const log = { transactions: [], played: [], frames: 0, playhead: 0, clipboard: "", opened: [], sequences: [] };
   const norm = (p) => p.replace(/[\\/]+$/, "");
@@ -42,10 +42,11 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
   const root = bin("root");
   const makeTrack = (i, kind, items = []) => ({
     name: `${kind} ${i + 1}`, items,
-    getTrackItems(type) { return type === 1 ? this.items.slice() : []; },
+    getTrackItems(type) { return type === 1 ? this.items.slice() : (this.transitions || []).slice(); },
     createSetNameAction(n) { return action(() => (this.name = n)); },
   });
   const video = [makeTrack(0, "Video", (videoClips || [{ name: "Scene A.mp4", start: 0, end: 3 }, { name: "Scene B.mp4", start: 3, end: duration }]).map((c) => new Item(c)))];
+  video[0].transitions = videoTransitions.map((t) => new Item(t));
   const audio = Array.from({ length: audioTracks }, (_, i) => makeTrack(i, "Audio"));
   if (voice) audio[0].items.push(new Item({ ...voice, source: projectItem({ name: voice.name, path: voice.path || `${home}${sep}Movies${sep}${voice.name}` }) }));
   const markers = [];

@@ -20,9 +20,11 @@ export class FrameExporter {
     this.queue = Promise.resolve();
   }
 
-  async prepare() {
+  /** `edit` names the pictures, so those of an edit that was already read are used again. */
+  async prepare(edit = "x") {
+    this.edit = edit;
     this.dir = await ensureDir(join(await tempDir(), "frames"));
-    await clearGenerated(this.dir, /^(s|p)\d+\.(bmp|jpg)$/);
+    await clearGenerated(this.dir, new RegExp(`^(s\\d+\\.bmp|p\\d+\\.jpg|p_(?!${edit}_)[0-9a-z]+_\\d+\\.jpg)$`));
     // The exporter's folder argument is documented with a trailing separator.
     this.folder = this.dir + (isWindows() ? "\\" : "/");
   }
@@ -68,6 +70,7 @@ export class FrameExporter {
   }
 
   async picture(frame) {
-    return this.export(frame, `p${frame}.jpg`, this.planSize);
+    const name = `p_${this.edit}_${frame}.jpg`, path = join(this.dir, name);
+    return (await exists(path)) ? path : this.export(frame, name, this.planSize);
   }
 }

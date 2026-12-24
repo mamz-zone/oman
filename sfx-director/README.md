@@ -6,7 +6,7 @@
 
 <img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 1.4 يقرأ الفيلم لقطة لقطة، ويعامل كل مشهد حسب طابعه، ويفحص كل صوت بعد توليده. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
+> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 1.5 يضيف وضع الانتقالات (Riser + Whoosh)، ويحفظ تحليل الفيديو، ويضبط الأصوات ونوتات الموسيقى على لحظة تغيّر المشهد. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
@@ -43,6 +43,12 @@
 | ريلز سريع | كل ما سبق مع خلل رقمي، حتى 30 | كثيرة التغيّر |
 | تشويقي وتريلر | ضربات وتصاعد وأجواء وتفاصيل، حتى 24 | تتغير مع الفصول |
 | وثائقي وتعليق | أجواء وانتقالات خفيفة، حتى 6 | هادئة تحت الكلام |
+
+**ماذا تريد الآن؟** اختر: موسيقى وانتقالات، أو موسيقى فقط، أو انتقالات فقط، أو «أختار بنفسي». يمكنك توليد الموسيقى أولًا ثم الانتقالات لاحقًا: التحليل محفوظ، ولا يُفحص الفيديو مرة أخرى إلا إذا تغيّرت مقاطعه أو ضغطت «افحص من جديد».
+
+**الانتقالات:** تكتشف الإضافة القصّات والمزج والمرور بالأسود أو الأبيض والسحب والزوم. ذروة الـ Whoosh ونهاية الـ Riser تقعان على لحظة تغيّر المشهد. لكل انتقال مادة صوتية مختلفة، والتسجيل الذي يشبه صوتًا سابقًا في المشروع يُطلب من جديد.
+
+**الموسيقى:** تُحرَّك أقرب نوتة إلى كل تغيّر مشهد لتقع عليه، دون تغيير السرعة أكثر من 3%، ومع بقاء المقطع في مكانه وطوله.
 
 **كيف تعمل القراءة؟** تستخرج الإضافة قائمة اللقطات والمزج والتلاشي وحركة الكاميرا والإضاءة والأماكن المتكررة ومواضع انتقال الفصول، ثم يحدد Claude طابع كل مشهد: هادئ، عاطفي، كلام، ترقّب، أكشن، موشن، حماسي. لكل طابع قواعده:
 
@@ -86,7 +92,7 @@
 
 A Premiere Pro panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 1.4 reads the film shot by shot, treats each scene by its character, and checks every recording after it is generated. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
+**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 1.5 adds a transitions mode (riser + whoosh), keeps the reading of the video, and sets sounds and music notes on the moment the scene changes. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
 Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
 

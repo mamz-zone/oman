@@ -166,9 +166,12 @@ export async function readFilm({ events, samples, fps, start, end, pause = async
     return out;
   };
   // Shots end at cuts, flashes, and at the middle of a dissolve or fade.
+  const settled = (a, b) => { const inside = samples.filter((s) => time(s) >= a && time(s) <= b); return inside.length ? lookOf(inside) : null; };
+  const samePlace = (e) => { const a = settled(e.time - 1, e.time), b = settled(e.endTime, e.endTime + 1); return a && b && lookDistance(a, b) < 14; };
   const joins = events
+    .filter((e) => e.gradual !== "effect" || e.source === "timeline" || !samePlace(e))
     .filter((e) => (e.abrupt && e.type !== "element") || e.gradual)
-    .map((e) => ({ time: e.abrupt ? e.time : (e.time + e.endTime) / 2, how: e.abrupt ? (e.type === "flash" ? "flash" : "cut") : e.gradual, event: e.id }))
+    .map((e) => ({ time: e.moment ?? (e.abrupt ? e.time : (e.time + e.endTime) / 2), how: e.abrupt ? (e.type === "flash" ? "flash" : "cut") : e.gradual, event: e.id, from: e.time, to: e.endTime }))
     .filter((j) => j.time > start + 0.1 && j.time < end - 0.1);
   const edges = [{ time: start, how: "opening", event: null }];
   for (const j of joins) if (j.time - edges[edges.length - 1].time > 0.12) edges.push(j);
@@ -202,7 +205,7 @@ export async function readFilm({ events, samples, fps, start, end, pause = async
     let id = looks.findIndex((l) => lookDistance(l.look, look) < 15);
     if (id < 0) id = looks.push({ look }) - 1;
     shots.push({
-      n: i + 1, start: round(edge.time, 3), end: round(to, 3), length: round(to - edge.time, 2), how: edge.how, event: edge.event,
+      n: i + 1, start: round(edge.time, 3), end: round(to, 3), length: round(to - edge.time, 2), how: edge.how, event: edge.event, from: round(edge.from ?? edge.time, 3), to: round(edge.to ?? edge.time, 3),
       camera: describeCamera(moves), motion: round(liveliness(moves, inside) ?? clamp(mean(changes) / 9, 0, 10), 1), light: describeLight(t, inside[inside.length - 1].luma - inside[0].luma), look: letter(id), tone: t,
     });
   }
@@ -253,7 +256,7 @@ function findTurns(film, start, end) {
     const before = between(s.start - reach, s.start), after = between(s.start, s.start + reach), old = new Set(before.map((x) => x.look));
     const fresh = after.reduce((n, x) => n + (old.has(x.look) ? 0 : Math.min(x.length, reach)), 0) / Math.max(1, after.reduce((n, x) => n + Math.min(x.length, reach), 0));
     let score = fresh * 1.5;
-    if (["dissolve", "fade in", "fade out"].includes(s.how)) score += 1.2;
+    if (!["cut", "flash", "opening"].includes(s.how)) score += 1.2;
     if (s.how === "flash") score += 0.4;
     if (!shots.slice(0, i).some((x) => x.look === s.look)) score += 0.5;
     const a = mean(before.map((x) => x.length)), b = mean(after.map((x) => x.length));
@@ -273,6 +276,27 @@ function findTurns(film, start, end) {
 /** The shot list as text, one line per shot. */
 export const shotLines = (shots) =>
   shots.map((s) => `#${s.n} ${s.start.toFixed(2)}-${s.end.toFixed(2)} (${s.length.toFixed(1)}s) ${s.how}${s.event ? ` ${s.event}` : ""} | look ${s.look} | ${s.camera} | motion ${s.motion} | ${s.light}`).join("\n");
+
+/** Part of a film, for working on a range of an edit that was already read. */
+export function cropFilm(film, start, end) {
+  const shots = film.shots.filter((s) => s.end > start + 0.05 && s.start < end - 0.05).map((s) => ({ ...s, start: Math.max(s.start, start), end: Math.min(s.end, end) }));
+  if (shots.length) shots[0] = { ...shots[0], how: "opening" };
+  return { ...film, shots, turns: film.turns.filter((t) => t.time > start + 0.1 && t.time < end - 0.1) };
+}
+
+/** Pictures of every transition: just before, inside when it is gradual, just after, and the middle of each scene. */
+export function framesForTransitions(map, film, fps, budget) {
+  const picked = new Map(), first = film.shots[0].start, last = film.shots[film.shots.length - 1].end, add = (t, label) => {
+    const f = Math.round(Math.max(first, Math.min(last - 1 / fps, t)) * fps);
+    if (picked.has(f)) picked.set(f, `${picked.get(f)}, ${label}`);
+    else if (picked.size < budget) picked.set(f, label);
+  };
+  for (const t of map) { add(t.from - 0.12, `before ${t.id}`); add(t.to + 0.12, `after ${t.id}`); }
+  for (const t of map) if (t.to - t.from > 0.15) add(t.time, `inside ${t.id}`);
+  const marks = [first, ...map.map((t) => t.time), last];
+  marks.slice(1).forEach((to, i) => { if (to - marks[i] > 2.5) add((marks[i] + to) / 2, `scene ${i + 1}`); });
+  return [...picked.entries()].sort((a, b) => a[0] - b[0]).map(([frame, label]) => ({ frame, time: round(frame / fps, 3), label }));
+}
 
 /**
  * Frames for the planner: every shot is seen, long shots at their start and end

@@ -2,6 +2,7 @@ import { decodeAudio } from "../core/decode.js";
 import { encodeWav } from "../core/wav.js";
 import { DEFAULT_CLIP, RATE, landmarks, mapMoment, renderClip, toStereo48k } from "../core/dsp.js";
 import { alignToFrames, prepareTake, productionOptions } from "../core/mix.js";
+import { climax } from "../core/sync.js";
 import { presetFx } from "../core/presets.js";
 import { AppError } from "../services/errors.js";
 import { cleanPath, readBytes, writeBytes } from "../services/files.js";
@@ -76,7 +77,7 @@ export function renderEdit(clip, settings) {
 function moment(clip, settings) {
   const sync = clip.entry.sync || "start";
   if (sync === "start") return 0;
-  clip.marks = clip.marks || landmarks(clip.stereo);
+  clip.marks = clip.marks || { ...landmarks(clip.stereo), ...(clip.entry.moment ? { peak: climax(clip.stereo, clip.entry.moment) } : {}) };
   return mapMoment(sync === "peak" ? clip.marks.peak : clip.marks.end, clip.stereo[0].length / RATE, settings, presetFx(settings.preset));
 }
 
