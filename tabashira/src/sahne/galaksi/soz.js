@@ -37,7 +37,7 @@ const ETIKET = K.map((k, s) => par(sigdir(k.soz, { x: yansi(X0 + SUT - 0.004), y
 const RAKAM = K.map((k, s) => { const d = sigdir(AR ? rakamAr(k.n) : String(k.n), { x: yansi(X0), y: SATIR[s] + 0.002, boy: 0.094, sure: [0.55, 0.42, 0.42][s] || 0.4, tohum: 331 + s }, SUT - 0.045); return par(d, kumeSon[s] - 0.10, 0.0112); });
 export const CIZIKLER = { vurus: V_CIZ, kutu: kutuBul(V_CIZ), T0: 0, kalin: 0.0041 };
 export const BASLIK = par(sigdir(MASAL.baslik, { satirAra: 2.35, x: yansi(X0), y: SATIR[0] + dilde(0.268, 0.268, 0.322), boy: dilde(0.0610, 0.0760, 0.0720), sure: 1.30, tohum: 311 }, dilde(1.12, 1.12, 0.86)), Z('masal', 0.55), 0.0082);
-export const ALT = par(sigdir(MASAL.alt, { x: yansi(X0), y: SATIR[K.length - 1] - 0.118, boy: 0.0345, sure: 0.85, tohum: 341 }, 1.02), Z('masal', 8.25), 0.0050);
+export const ALT = par(sigdir(MASAL.alt, { x: yansi(X0), y: SATIR[K.length - 1] - 0.118, boy: 0.0345, sure: 0.85, tohum: 341 }, dilde(1.02, 1.02, 0.86)), Z('masal', 8.25), 0.0050);
 export const BASLIK_SON = [Z('donus', 0), Z('donus', 0.32)];
 export const DONUP = par(sigdir(dilde('Dönüp arkamıza baktık.', 'Then we looked back.', UZAY_AR.donup), { x: yansi(X0), y: SATIR[0] + 0.268, boy: dilde(0.0610, 0.0650, 0.0720), sure: dilde(1.85, 1.75), tohum: 351 }, dilde(1.22, 1.22, 0.86)), Z('donus', 0.32), 0.0082);
 export const DONUP_SON = [Z('donus', 3.7), Z('donus', 4.6)];

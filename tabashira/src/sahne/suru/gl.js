@@ -111,7 +111,7 @@ export const yuzeyMal = (u, derin) => new THREE.ShaderMaterial({ glslVersion: TH
 
 // ---- suya yansıma: aynalanmış çizimin dokusu, dalga eğimiyle dikeyde yayılarak su düzlemine eklenir
 export const yansimaMal = (u, gokGLSL = '') => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-  vertexShader: `out vec3 wp; void main(){ vec4 w = modelMatrix*vec4(position,1.0); wp = w.xyz; vec4 c = projectionMatrix*viewMatrix*w; float z = -c.w*0.997; c.z = (projectionMatrix[2][2]*z + projectionMatrix[3][2])/(-z)*c.w; gl_Position = c; }`,
+  vertexShader: `out vec3 wp; void main(){ vec4 w = modelMatrix*vec4(position,1.0); wp = w.xyz; vec4 c = projectionMatrix*viewMatrix*w; float z = -c.w*0.982; c.z = (projectionMatrix[2][2]*z + projectionMatrix[3][2])/(-z)*c.w; gl_Position = c; }`,
   fragmentShader: /* glsl */`precision highp float; precision highp int; in vec3 wp; out vec4 o; uniform sampler2D tYan; uniform vec3 uKam; uniform vec2 uBoy; uniform float uPiksel, uTa, uGuc; ${G.gurultu}
   void main(){ vec3 v = wp - uKam; float L = length(v); vec3 d = v/L; float al = max(-d.y, 0.004), f = 1.0/uPiksel, ayak = L*uPiksel/al; vec2 ile = normalize(d.xz), yan = vec2(-ile.y,ile.x), e = vec2(0.0); float kalan = 0.00006;
     float lam = 62.0, amp = 0.0075; for(int i=0;i<6;i++){ float r = smoothstep(ayak*0.9, ayak*3.5, lam); if(r > 0.01){ vec2 q = wp.xz/lam + vec2(0.31,-0.23)*float(i) + uTa*vec2(0.55,0.35)*(i%2==0?1.0:-1.0)/sqrt(lam); e += r*amp*vec2(eg2(q), eg2(q.yx+31.7))*1.6; } kalan += (1.0-r)*amp*amp*0.5; lam *= 0.42; amp *= 1.35; }

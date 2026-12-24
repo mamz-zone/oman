@@ -27,7 +27,7 @@ const BESK = [-0.80, 2.085, 0.80, 2.255];
 
 const VS = /* glsl */`out vec3 wp; void main(){ wp = position; gl_Position = projectionMatrix*viewMatrix*vec4(position, 1.0); }`;
 const FS = b => /* glsl */`precision highp float; precision highp int; precision highp sampler2D; in vec3 wp; out vec4 o;
-uniform sampler2D rt, yak, yuz, mik, bes; uniform float uSolma; uniform vec4 yakP, uKalem; uniform vec3 kAy; uniform float yakVar, uT, uKar, uSoru, uFilm, gal, uDok; uniform vec3 uKam;
+uniform sampler2D rt, yak, yuz, mik, bes; uniform float uSolma, uTemiz, uSwirl; uniform vec4 yakP, uKalem; uniform vec3 kAy; uniform float yakVar, uT, uKar, uSoru, uFilm, gal, uDok; uniform vec3 uKam;
 ${b.isikGLSL} ${G.gurultu} ${G.isik} ${dokumGLSL}
 const vec2 ORG = vec2(${F(PEN[0])}, ${F(PEN[1])}), BOY = vec2(${F(W)}, ${F(H)}); 
 vec2 QX, QY; float px, K, kab;
@@ -52,7 +52,7 @@ void main(){
   // yazı toza dönüşürken
   if(uDok > 0.5){ float td = dokumAni(m) + 0.22*(mix(mk.a*mk.a, 0.5, K) - 0.5), gon = smoothstep(td - mix(0.015, 0.11, K), td + mix(0.03, 0.12, K), uT); float perde = 0.0, kol = dg2(vec2(m.x*330.0, 1.0))*0.6 + dg2(vec2(m.x*90.0, 5.0))*0.4, ser = fract(eleman() + uT*613.7), hz = 1.6 + 5.0*kol; for(int i=0;i<16;i++){ float ge = (float(i) + ser)/16.0*0.62, de = 0.5*hz*ge*ge + 0.05*ge; vec2 m2 = m + vec2((dg2(vec2(m.x*120.0, m.y*3.0 + ge)) - 0.5)*0.03*ge, de); if(m2.y > ${F(PEN[3])}) break; float a = uT - ge - dokumAni(m2); perde += textureLod(rt, (m2 - ORG)/BOY, 1.0).r*smoothstep(0.0, 0.02, a)*exp(-max(a, 0.0)/0.05)*(1.0 - 0.9*ge); }   // ge sn önce kopan tane şimdi buradan geçiyor
     iz = vec2(iz.r*(1.0 - gon), mix(iz.g, iz.g*0.10 + iz.r*0.016*(0.15 + 2.2*smoothstep(0.35, 0.78, dg2(m*vec2(4.1,5.3)+3.0)*0.55 + dg2(m*vec2(13.0,17.0))*0.45)), gon) + perde*0.16*(0.15 + 1.7*smoothstep(0.3, 0.8, dg2(m*vec2(760.0, 90.0))))); }
-  ${AR ? `iz.r *= 1.0 - uSolma*(1.0 - step(abs(m.y - 1.50), 0.007)); { vec2 k = (m - vec2(${F(BESK[0])}, ${F(BESK[1])}))/vec2(${F(BESK[2] - BESK[0])}, ${F(BESK[3] - BESK[1])}); if(k.x > 0.0 && k.x < 1.0 && k.y > 0.0 && k.y < 1.0) iz.r = max(iz.r, texture(bes, k).r); }` : ''}
+  ${AR ? `if(uTemiz > 1.5) iz.r = 0.0; else if(uTemiz > 0.0 && m.x > -2.08 && m.x < -0.12 && m.y > 0.96 && m.y < 2.08) iz.r *= 1.0 - uTemiz; iz.r *= 1.0 - uSolma*(1.0 - step(abs(m.y - 1.50), 0.007)); { vec2 k = (m - vec2(${F(BESK[0])}, ${F(BESK[1])}))/vec2(${F(BESK[2] - BESK[0])}, ${F(BESK[3] - BESK[1])}); if(k.x > 0.0 && k.x < 1.0 && k.y > 0.0 && k.y < 1.0) iz.r = max(iz.r, texture(bes, k).r); }` : ''}
   // panel ek yeri: 1,4 metrede bir ince yarık
   float ek = min(abs(m.x + 0.70), abs(m.x - 0.70)), yarik = ${AR ? '0.0*' : ''}smoothstep(0.0010 + px*0.5, 0.0004, ek), dudak = exp(-pow((ek - 0.0018)/0.0009, 2.0)); ${AR ? '' : 'iz.r *= 1.0 - 0.9*smoothstep(0.0012, 0.0005, ek);'}
   float cB = ortme(iz.r, mk.r);
@@ -83,10 +83,11 @@ void main(){
     L += c*E*(cB*1.35 + 0.30*cD); }
   ${AR ? /* glsl */`{ // سبورة بيضاء وحبر أحمر يضيء ما حوله
     float hb = smoothstep(0.09, 0.30, iz.r), gg = uDok > 0.5 ? 0.0 : 1.0, hl = (0.55*textureLod(rt, q, 3.6).r + 0.75*textureLod(rt, q, 4.8).r + 0.80*textureLod(rt, q, 5.9).r)*gg*(1.0 - uSolma)*(1.0 - 0.75*gal), ds = clamp(eski*0.35 + iz.g, 0.0, 1.0)*mix(0.10, 0.0, uKar);
-    float gz = gal > 0.5 ? clamp(eski*1.5, 0.0, 0.88) : 0.0; vec3 w = vec3(0.690, 0.690, 0.668)*(0.985 + 0.03*yz.a); w = mix(w, vec3(0.62,0.34,0.33), ds); w = mix(w, ${HIBR}, gz); vec3 hr = ${HIBR}; vec3 k = mix(w, hr, hb);
+    float gz = gal > 0.5 ? clamp(iz.g*1.35, 0.0, 0.80)*uSwirl : 0.0; if(gal > 0.5) ds *= uSwirl; vec3 w = vec3(0.690, 0.690, 0.668)*(0.985 + 0.03*yz.a); w = mix(w, vec3(0.62,0.34,0.33), ds); w = mix(w, ${HIBR}, gz); vec3 hr = ${HIBR}; vec3 k = mix(w, hr, hb);
     float isg = max(gYon.z, 0.0); vec3 Lw = k*(oi/(1.0 + 0.0) + gRenk*gGun*gs*isg*0.3183*0.86); Lw += (1.0 - hb)*koseAO*0.010*ortam(P, reflect(-v, vec3(0.0,0.0,1.0)));
     float ay = dot(oi + gRenk*gGun*gs*isg*0.3183, vec3(0.3,0.6,0.1)); Lw *= mix(vec3(1.0), vec3(1.0,0.60,0.56), clamp(hl*0.55, 0.0, 0.60)*(1.0 - hb)); Lw += ${NAR}*(hb*(0.10 + 0.10*ay) + (1.0 - hb)*hl*0.035);
     if(uKar > 0.0){ vec3 e = P - uKam; float ta = (4.2 - uKam.z)/e.z, ka = 1.0; if(uSoru > 0.0 && ta > 0.0 && ta < 1.0){ vec2 z = ((uKam + e*ta).xy - vec2(0.0,1.64))/vec2(1.72,0.50); ka = mix(1.0, mix(0.03, 0.55, smoothstep(0.5, 3.4, dot(z,z))), uSoru); } Lw += uKar*ka*(mix(${NAR}, ${NAR_AC}, 0.35)*hb*0.95 + ${NAR}*hl*(1.0 - hb)*0.16 + vec3(0.030,0.022,0.024)*w); }
+    Lw *= 1.0 - 0.985*uSoru*step(0.001, uKar);
     o = vec4(min(Lw, vec3(60.0)), 1.0); }` : 'o = vec4(L, 1.0);'} }`;
 
 export async function kur(b) {
@@ -116,7 +117,9 @@ export async function kur(b) {
 
   // ---- birikim dokusunun durumu
   const D = { faz: -1, T: -1e9, el: [], sildi: false }; let mipKirli = true;
-  const filmParca = (Ta, Tb) => { if (D.faz === SON && AR && Tb > SIL_T[1] && Ta < SIL_T[1]) { filmParca_(Ta, SIL_T[1]); Ta = SIL_T[1]; } filmParca_(Ta, Tb); };
+  /** النسخة العربية: تبييض موضع الآيتين تماماً قبل كتابتهما */
+  const temizle = () => { const x = Math.floor((-2.08 - PEN[0]) / tek), y = Math.floor((0.96 - PEN[1]) / tek), x1 = Math.ceil((-0.12 - PEN[0]) / tek), y1 = Math.min(py, Math.ceil((2.08 - PEN[1]) / tek)); rt.scissor.set(Math.max(0, x), Math.max(0, y), x1 - Math.max(0, x), y1 - Math.max(0, y)); rt.scissorTest = true; r.setRenderTarget(rt); r.setClearColor(0, 0); r.clear(true, false, false); rt.scissorTest = false; mipKirli = true; };
+  const filmParca = (Ta, Tb) => { if (D.faz === SON && AR && Tb > SIL_T[1] && Ta < SIL_T[1]) { filmParca_(Ta, SIL_T[1]); Ta = SIL_T[1]; temizle(); } filmParca_(Ta, Tb); };
   const filmParca_ = (Ta, Tb) => { let n = V[D.faz].ciz(r, rt, bos, PEN, tek, Ta, Tb); if (D.faz === SON && !b.elSildi && Tb > SIL_T[0]) { const i0 = silme.n; for (const s of SB) if (s[0] > Ta && s[0] <= Tb) silme.ekle(s[1], s[2], s[3], s[4], s[5], 1); if (silme.n > i0) { silme.ciz(r, rt, i0, silme.n); n++; } } if (n) mipKirli = true; };
   /** Sunanın eliyle eklenen parça. d: { e, say, s, x, y, aci, bitti } */
   const elParca = (d, bitti) => {
@@ -157,14 +160,14 @@ export async function kur(b) {
   }
 
   // ---- yüzey
-  const u = { bes: { value: besRT?.texture ?? null }, uSolma: { value: 0 }, rt: { value: rt.texture }, yak: { value: yak.texture }, yuz: { value: yuzey.texture }, mik: { value: mikro.texture }, yakP: { value: new THREE.Vector4() }, yakVar: { value: 0 }, uT: b.U.uT, uKam: b.U.uKam, uKar: { value: 0 }, uSoru: { value: 0 }, uFilm: { value: 0 }, uYeni: { value: 0 }, uKalem: { value: new THREE.Vector4() }, kAy: { value: new THREE.Vector3(0.60, 3.4, 1.1) }, uDok: { value: 0 }, gal: { value: 0 }, ...b.isik.U };
+  const u = { bes: { value: besRT?.texture ?? null }, uSolma: { value: 0 }, uTemiz: { value: 0 }, uSwirl: { value: 1 }, rt: { value: rt.texture }, yak: { value: yak.texture }, yuz: { value: yuzey.texture }, mik: { value: mikro.texture }, yakP: { value: new THREE.Vector4() }, yakVar: { value: 0 }, uT: b.U.uT, uKam: b.U.uKam, uKar: { value: 0 }, uSoru: { value: 0 }, uFilm: { value: 0 }, uYeni: { value: 0 }, uKalem: { value: new THREE.Vector4() }, kAy: { value: new THREE.Vector3(0.60, 3.4, 1.1) }, uDok: { value: 0 }, gal: { value: 0 }, ...b.isik.U };
   const pl = new THREE.PlaneGeometry(W, H); pl.translate((TAHTA.x0 + TAHTA.x1) / 2, (TAHTA.y0 + TAHTA.y1) / 2, TAHTA.z);
   const yuz = new THREE.Mesh(pl, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, vertexShader: VS, fragmentShader: FS(b) })); yuz.frustumCulled = false; kok.add(yuz);
   for (const o of cerceveKur(b, u)) kok.add(o);
   const dok = dokulKur(b, V[0], u); kok.add(dok);
   return { ad: 'tahta', kok, rt, yuzey, mikro, etkin: T => T < Z('dere', 3) || T > Z('donus', 3),
     guncelle(T) {
-      u.uKar.value = karanlik(T); u.uSoru.value = T < Z('arpa', 3) ? yum(Z('taskin', 11.7), Z('taskin', 12.7), T) * (1 - yum(Z('arpa', 0.2), Z('arpa', 1.2), T)) : 0; u.uFilm.value = b.film ? 1 : 0; u.gal.value = FAZ(T) === SON ? 1 : 0; u.uSolma.value = AR ? yum(Z('az', 0.1), Z('az', 0.58), T) * (T < Z('az', 0.6) ? 1 : 0) : 0; u.uDok.value = T > DOKUM[0] - 0.4 && T < DOKUM[1] ? 1 : 0; dok.visible = T > DOKUM[0] - 0.2 && T < Z('arpa', 6.5);
+      u.uKar.value = karanlik(T); u.uSoru.value = T < Z('arpa', 3) ? yum(Z('taskin', 11.7), Z('taskin', 12.7), T) * (1 - yum(Z('arpa', 0.2), Z('arpa', 1.2), T)) : 0; if (AR) { u.uTemiz.value = T > Z('arpa', 0.05) && T < Z('arpa', 2.52) && FAZ(T) === 0 ? 2 : T < SIL_T[1] ? yum(SIL_T[1] - 1.1, SIL_T[1] - 0.02, T) : 0; u.uSwirl.value = 1 - yum(SIL_T[1] - 0.6, SIL_T[1] + 0.8, T); if (T > Z('arpa', 0) && T < Z('arpa', 3)) u.uSoru.value = 1 - yum(Z('arpa', 0.85), Z('arpa', 1.5), T); } u.uFilm.value = b.film ? 1 : 0; u.gal.value = FAZ(T) === SON ? 1 : 0; u.uSolma.value = AR ? yum(Z('az', 0.1), Z('az', 0.58), T) * (T < Z('az', 0.6) ? 1 : 0) : 0; u.uDok.value = T > DOKUM[0] - 0.4 && T < DOKUM[1] ? 1 : 0; dok.visible = T > DOKUM[0] - 0.2 && T < Z('arpa', 6.5);
       const oy = b.moduller?.odayazi, k = b.kalem; if (oy?.U?.aTaban) u.kAy.value.set(oy.U.aTaban.value, oy.U.aIz.value, oy.U.aKalem.value);   // karanlıkta yazının ışığı: oda ile aynı ayar
       if (k) u.uKalem.value.set(k.p.x, k.p.y, k.p.z, u.uKar.value);
       u.uYeni.value = T < Z('donus', 0) ? yum(Z('arpa', 1.0), Z('arpa', 2.6), T) : 0.4 + 0.6 * yum(Z('sil', 1.2), Z('sil', 4.0), T);

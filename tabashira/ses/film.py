@@ -10,7 +10,7 @@ HEDEF_LUFS, TEPE = -15.0, -1.0
 GECIS_CIK, YATAK_GIR = 1.0, 2.5            # yatak yeni adımda 1 sn'de kapanır, durakta 2.5 sn'de açılır (adimlar.py GIR/CIK ile aynı)
 VAR = os.path.join(KOK, 'varlik', 'ses' + EK); PAY = 0.25   # döngülerin iki ucuna eklenen dairesel pay (sn): AAC gecikmesi ne olursa olsun dikiş duyulmaz
 # Duvar saati ayrı bir katman: adımlar arasında hiç atlamaz. ad: [(adım içi sn, kazanç), ...]; son değer durakta sürer
-SAAT = {'bos': [(0, 1)], 'soru': [(0, 1), (1.2, .55), (4, .7), (9, 1)], 'varmis': [(0, 1), (3.6, 1.25)], 'yokmus': [(0, 1.1), (7, 1)], 'taskin': [(0, 1), (8, 1), (11.38, .8), (11.40, 0), (99, 0)], 'arpa': [(0, 0), (4.2, 0), (5.6, 1)], 'az': [(0, 1), (4.5, .7)], 'uz': [(0, .7), (4, .35), (8, .2)], 'dere': [(0, .2), (1.2, 0)], 'karsi': [(0, 0)], 'kendi': [(0, 0)], 'suru': [(0, 0)], 'delik': [(0, 0)], 'masal': [(0, 0)], 'donus': [(0, 0), (5.2, 0), (6.6, 1)], 'silgi': [(0, 1)], 'sil': [(0, 1)], 'zil': [(0, 1), (3.1, 1), (3.2, 0)]}
+SAAT = {'bos': [(0, 1)], 'soru': [(0, 1), (1.2, .55), (4, .7), (9, 1)], 'varmis': [(0, 1), (3.6, 1.25)], 'yokmus': [(0, 1.1), (7, 1)], 'taskin': [(0, 1), (8, 1), (11.38, .8), (11.40, 0), (99, 0)], 'arpa': [(0, 0), (4.2, 0), (5.6, 1)], 'az': [(0, 1), (4.5, .7)], 'uz': [(0, .7), (4, .35), (8, .2)], 'dere': [(0, .2), (1.2, 0)], 'karsi': [(0, 0)], 'kendi': [(0, 0)], 'suru': [(0, 0)], 'delik': [(0, 0)], 'masal': [(0, 0)], 'donus': [(0, 0), (5.2, 0), (6.6, 1)], 'silgi': [(0, 1)], 'sil': [(0, 1)], 'ayet': [(0, 1), (3, .5)], 'zil': [(0, 1), (3.1, 1), (3.2, 0)]}
 SAAT_G = db(-33.5)
 
 @njit(cache=True)

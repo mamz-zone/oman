@@ -55,7 +55,7 @@ const HIZ = (() => { const n = 400, v = []; let t = 0; for (let i = 0; i <= n; i
 const hizli = u => { const x = kis(u) * (HIZ.length - 1), i = Math.min(HIZ.length - 2, Math.floor(x)); return HIZ[i] + (HIZ[i + 1] - HIZ[i]) * (x - i); };
 export const CIZGI = { arpa: [Z('arpa', 5.75), Z('arpa', 6.15)], az: [Z('az', 0.55), Z('az', 2.3)], uz: [Z('uz', 0.5), Z('uz', 5.4)], dere: [Z('dere', 0.9), Z('dere', 8.4)], karsi: [Z('karsi', 0.7), Z('karsi', 5.0)] };
 // الطريق العماني: سرعة مختلفة لكل معلم، وأبطؤها عند قرية الأبيض. [ثانية من بداية الخطوة، المسافة بالمتر]
-const YOL_AR = [[1.1, 12.08], [2.9, 48], [7.0, 158], [9.6, 212], [12.2, 268], [14.6, 322], [20.6, 432], [22.4, 480]];
+const YOL_AR = [[1.1, 12.08], [2.9, 48], [8.2, 158], [10.6, 212], [12.9, 268], [15.0, 322], [20.6, 432], [22.4, 480]];
 const yolAr = t => { const K = YOL_AR, n = K.length; if (t <= K[0][0]) return K[0][1]; if (t >= K[n - 1][0]) return K[n - 1][1]; let i = 0; while (K[i + 1][0] < t) i++; const h = j => (K[j + 1][1] - K[j][1]) / (K[j + 1][0] - K[j][0]), m = j => j === 0 || j === n - 1 ? 0 : 2 / (1 / h(j - 1) + 1 / h(j)), d = K[i + 1][0] - K[i][0], u = (t - K[i][0]) / d, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * K[i][1] + (u3 - 2 * u2 + u) * d * m(i) + (3 * u2 - 2 * u3) * K[i + 1][1] + (u3 - u2) * d * m(i + 1); };
 export function cizgiS(T) {
   const C = CIZGI; if (T < C.arpa[0]) return 0;

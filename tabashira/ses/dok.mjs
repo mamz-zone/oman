@@ -4,7 +4,7 @@
 //   node ses/dok.mjs
 // Uzay sahnesinin zamanları (çetele, uzaydaki sözler) galaksi.js / suru.js dışarı veriyorsa oradan okunur; vermiyorsa ses/zaman.json kullanılır.
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url'; import * as esbuild from 'esbuild';
-const BU = path.dirname(fileURLToPath(import.meta.url)), KOK = path.resolve(BU, '..'), ARA = path.join(BU, process.env.TEB_DIL === 'en' ? '_ara-en' : '_ara'); fs.mkdirSync(ARA, { recursive: true });
+const BU = path.dirname(fileURLToPath(import.meta.url)), KOK = path.resolve(BU, '..'), ARA = path.join(BU, ({ en: '_ara-en', ar: '_ara-ar' })[process.env.TEB_DIL] || '_ara'); fs.mkdirSync(ARA, { recursive: true });
 // Sınama: TEB_PLAN='dere=14,suru=18' adım sürelerini yalnız bu döküm için değiştirir (kaynak dosyaya dokunmaz)
 const degis = Object.fromEntries((process.env.TEB_PLAN || '').split(',').filter(Boolean).map(a => a.split('='))), eklenti = { name: 'plan', setup(b) { b.onLoad({ filter: /cekirdek\/plan\.js$/ }, a => { let k = fs.readFileSync(a.path, 'utf8'); for (const [ad, v] of Object.entries(degis)) k = k.replace(new RegExp(`(ad: '${ad}',\\s*sure: )[\\d.]+`), `$1${v}`); return { contents: k, loader: 'js' }; }); } };
 /** Kaynak modülü node için derleyip yükler (ikili varlık içe aktarmaları dahil). */
@@ -49,7 +49,7 @@ D.uzay = {}; try {
 } catch (e) { D.uzay.hata = String(e.message || e).slice(0, 300); }
 
 // 7) Sürüdeki çizimlerin doğum anları (suru/dev.js içinde yazılı; dışarı verilmediği için metinden okunur)
-D.suru = {}; try { const k = fs.readFileSync(path.join(KOK, 'src/sahne/suru/dev.js'), 'utf8'), al = re => [...k.matchAll(re)].map(m => +m[1]); D.suru = { nesne: al(/kur: SE\.\w+, Tb: ([\d.]+)/g), nesneAd: [...k.matchAll(/kur: SE\.(\w+), Tb:/g)].map(m => m[1]), bilinmez: al(/dog: ([\d.]+)/g) }; } catch { }
+D.suru = {}; try { const k = fs.readFileSync(path.join(KOK, 'src/sahne/suru/dev.js'), 'utf8'), al = re => [...k.matchAll(re)].map(m => +m[1]); D.suru = { nesne: al(process.env.TEB_DIL === 'ar' ? /kur: UM\.\w+, Tb: ([\d.]+)/g : /kur: SE\.\w+, Tb: ([\d.]+)/g), nesneAd: [...k.matchAll(/kur: SE\.(\w+), Tb:/g)].map(m => m[1]), bilinmez: al(/dog: ([\d.]+)/g) }; } catch { }
 // 7b) kendi: tebeşirin tebeşir çizişi (suru/cizim.js): birincinin vuruşları, ikincinin tek çizgisi ve sarmalı, canlanma anları
 try {
   const m = await yukle('src/sahne/suru/cizim.js', 'cizim'), K = {}, mt = t => y3(m.mutlak(t)), v2 = v => ({ t: Array.from(v.t, mt), p: Array.from(v.x, (x, i) => [y3(x), y3(v.y[i]), 0]), b: Array.from(v.b || v.p || v.x, q => 0.9) });
@@ -61,6 +61,7 @@ try { const m = await yukle('src/sahne/suru/cogalma.js', 'cogalma'); if (m.siraT
 try { const m = await yukle('src/sahne/sokak/yol.js', 'yol'), k = fs.readFileSync(path.join(KOK, 'src/sahne/sokak/kurulum.js'), 'utf8'), a = k.match(/let s = ([\d.]+); s < (\d+); s \+= ([\d.]+), i\+\+\) \{ const o = yer\(s, -\(YG/), b = k.match(/for \(let s = ([\d.]+); s < (\d+); s \+= ([\d.]+)\) \{ const b = sira/), L = []; if (a) for (let s = +a[1]; s < +a[2]; s += +a[3]) { const p = m.yer(s, -3.0, 5.7); L.push([...p.map(y3), 1]); } if (b) for (let s = +b[1]; s < +b[2]; s += +b[3]) { const p = m.yer(s, 4.6, 3.4); L.push([...p.map(y3), 0.5]); } D.lamba = L;
   let y = ''; for (const f of ['sokak.js', '_sokak_dev.js']) { try { const q = fs.readFileSync(path.join(KOK, 'src/sahne', f), 'utf8'); if (/uDalga\.value/.test(q)) { y = q; break; } } catch { } } const d = y.match(/uDalga\.value = T < Z\('dere', ([\d.]+)\)[^:]*: (-?[\d.]+) - ([\d.]+) \* Math\.min\(1, \(T - Z\('dere', [\d.]+\)\) \/ ([\d.]+)\)/); if (d) D.lambaDalga = { t0: +d[1], x0: +d[2], yol: +d[3], sure: +d[4] };
 } catch (e) { D.lambaHata = String(e.message || e).slice(0, 200); }
+if (process.env.TEB_DIL === 'ar') { D.lamba = []; delete D.lambaDalga; }   // الطريق العماني له مصابيحه الخاصة
 // 7e) duvar saati: filmde zil çalarken tam 16.00 (sinif.js); tık anlarının ta içindeki kesri
 { let z = 0.2; try { const m = fs.readFileSync(path.join(KOK, 'src/sahne/sinif.js'), 'utf8').match(/filmSaniyesi\(Z\('zil', ([\d.]+)\)\)/); if (m) z = +m[1]; } catch { } D.zil = z; D.saatFaz = y3(((plan.filmSaniyesi(Z('zil', z)) % 1) + 1) % 1); D.zilFilm = y3(plan.filmSaniyesi(Z('zil', z))); }
 

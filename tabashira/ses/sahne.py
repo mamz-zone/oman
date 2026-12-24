@@ -4,7 +4,7 @@ from dsp import *
 import tebesir as T
 from ortam import oda
 # Adım düzeyleri (dB): film.wav'da her adımın en yüksek anlık yüksekliği hedefe otursun diye ölçülerek ayarlandı
-DUZEY = dict(soru=-0.5, varmis=2.0, yokmus=0.5, taskin=5.6, arpa=-2.0, az=0.0, uz=-0.7, dere=1.8, karsi=-3.5, kendi=-1.0, suru=0.3, delik=-1.0, masal=0.0, donus=0.5, silgi=3.5, sil=-3.0, zil=-2.0)
+DUZEY = dict(soru=-0.5, varmis=2.0, yokmus=0.5, taskin=5.6, arpa=-2.0, az=0.0, uz=-0.7, dere=1.8, karsi=-3.5, kendi=-1.0, suru=0.3, delik=-1.0, masal=0.0, donus=0.5, silgi=3.5, sil=-3.0, ayet=0.0, zil=-2.0)
 _D = None
 def dok():
     global _D

@@ -10,6 +10,7 @@ from ortam import *
 from yay import tel, SRO, ince, CALGI, fmaks
 from olc import lufs_egri
 HV = db(-1.0)                                          # ortam seslerinin ortak kazancı
+AR = os.environ.get('TEB_DIL') == 'ar'
 GIR, CIK = 1.0, 2.5                                   # sürekli katmanlar: geçiş başında açılma, durakta yatağa devretme (sn)
 _Z = json.load(open(os.path.join(KOK, 'ses', 'zaman.json')))
 def zam(ad, k, v=None): return _Z.get(ad, {}).get(k, v)
@@ -143,32 +144,33 @@ def uz():
 AKOR = [(38, [62, 69, 74, 77]), (40, [64, 67, 72, 76]), (41, [65, 69, 72, 77]), (43, [67, 70, 74, 79]), (45, [69, 74, 77, 81]), (46, [70, 74, 77, 82]), (48, [72, 76, 79, 84]), (49, [73, 76, 81, 85])]     # Dm C/E F Gm Dm/A Bb C A/C#  -> D
 def dere():
     s = Sahne('dere', 6.0); D = s.D; v = D['izv']; a, b = [x - s.T0 for x in D['cizgi']['dere']]; q = R(1000); t = s.t; S = s.sure + 3.5
-    w = np.array([1.18, 1.10, 1.03, .97, .92, .88, .88, 1.04]); B = a + np.concatenate([[0], np.cumsum(w / w.sum())]) * (b - a); bir = lambda i, e: B[i] + (B[i + 1] - B[i]) * e / 7; guc = lambda i: .42 + .075 * i
+    NB = 16 if AR else 8; w = np.interp(np.linspace(0, 7, NB), np.arange(8), [1.18, 1.10, 1.03, .97, .92, .88, .88, 1.04]); B = a + np.concatenate([[0], np.cumsum(w / w.sum())]) * (b - a); bir = lambda i, e: B[i] + (B[i + 1] - B[i]) * e / 7; gi = lambda i: i * 7 / (NB - 1) if AR else i; guc = lambda i: .42 + .075 * gi(i)
     ost, vla, vc, cb, ust, kt, pr = [], [], [], [], [], [], []
-    for i, (bas, ak) in enumerate(AKOR):
-        for e, k in enumerate((0, 1, 2, 1, 3, 2, 1)): vurgu = e in (0, 2, 4); ost.append(Nota(bir(i, e), bir(i, e + 1 if e < 6 else 7) - bir(i, e), ak[k], guc(i) + (.30 if vurgu else -.17), 'spi')); vla.append(Nota(bir(i, e), bir(i, e + 1 if e < 6 else 7) - bir(i, e), ak[0] - 12 + (0 if e not in (4,) else 7 if i not in (0, 4) else 7), guc(i) + (.26 if vurgu else -.20), 'spi'))
+    for i, (bas, ak) in enumerate(AKOR * (NB // 8)):
+        for e, k in enumerate((0, 1, 2, 1, 3, 2, 1)): vurgu = e in (0, 2, 4); ost.append(Nota(bir(i, e), bir(i, e + 1 if e < 6 else 7) - bir(i, e), ak[k], guc(i) + (.30 if vurgu else -.17), 'spi')); vla.append(Nota(bir(i, e), bir(i, e + 1 if e < 6 else 7) - bir(i, e), ak[0] - 12 + (0 if e not in (4,) else 7), guc(i) + (.26 if vurgu else -.20), 'spi'))
         for e, d, o in ((0, 2, 0), (2, 2, 0), (4, 3, 12)): vc.append(Nota(bir(i, e), (bir(i, min(7, e + d)) - bir(i, e)) * .52, bas + o, guc(i) + .25, 'det', atak=.022)); 
         for e in (0, 4): cb.append(Nota(bir(i, e), (bir(i, min(7, e + 3)) - bir(i, e)) * .62, bas, guc(i) + .28, 'det', atak=.028))
     ez = [(1, 0, 76), (2, 0, 77), (2, 4, 79), (3, 0, 79), (3, 4, 82), (4, 0, 81), (4, 4, 77), (5, 0, 82), (5, 4, 81), (6, 0, 84), (6, 4, 88), (7, 0, 85), (7, 4, 88)]
-    for k, (i, e, m) in enumerate(ez): t0 = bir(i, e); t1 = bir(*ez[k + 1][:2]) if k + 1 < len(ez) else B[8]; ust.append(Nota(t0, t1 - t0, m, .45 + .04 * k, 'yum' if k == 0 else 'leg', .06, atak=.5))
+    if AR: ez = [(i, e, m - 12) for i, e, m in ez] + [(8, 0, 74)] + [(i + 8, e, m) for i, e, m in ez]
+    for k, (i, e, m) in enumerate(ez): t0 = bir(i, e); t1 = bir(*ez[k + 1][:2]) if k + 1 < len(ez) else B[NB]; ust.append(Nota(t0, t1 - t0, m, .45 + .04 * k * 13 / len(ez), 'yum' if k == 0 else 'leg', .06, atak=.5))
     var = b; ust.append(Nota(var, 3.4, 86, (.95, .12), 'leg', .05)); ost.append(Nota(var, 3.2, 81, (.8, .1), 'det')); vla.append(Nota(var, 3.4, 69, (.8, .12), 'det')); vc.append(Nota(var, 3.6, 50, (.95, .15), 'det')); cb.append(Nota(var, 3.6, 38, (1.0, .15), 'det'))
     y = kesim('keman', ost, S, 6, 1010, .95) + kesim('viyola', vla, S, 5, 1020, .95) + kesim('cello', vc, S, 5, 1030, 1.15) + kesim('bas', cb, S, 3, 1040, 1.0) + kesim('keman', ust, S, 7, 1050, .72, (-.55, .1)); y = np.pad(y, ((0, 0), (0, max(0, s.n - y.shape[1]))))[:, :s.n]; s.yatay(sev(y, -14.5) * db(ara(t, [(0, 0), (var + .4, 0), (s.sure, -7), (s.sure + 3, -10)])), 1.0, salon=.30); s.olc('yaylilar')
     # atlayıştan önceki soluk: yaylılar geriye doğru kabarır
     r = kesim('viyola', [Nota(0, 1.0, 62, (.1, .6), 'tre'), Nota(0, 1.0, 57, (.1, .6), 'tre')], 1.05, 5, 1060); r = r * np.linspace(0, 1, r.shape[1]) ** 2.2; s.koy(sev(r, -25), max(0, a - 1.0), 1, 0, salon=.5)
     # vurmalı tebeşir: bütün vurmalılar sınıftan (tahta paneli, sıra kapağı, tebeşir)
     ir = T.ir_izgara(); h1 = T.suz('tahta', .055)[0]
-    for i in range(8):
+    for i in range(NB):
         for e in range(7):
-            x = bir(i, e); vr = e in (0, 2, 4); z = evris(evris(T.darbe(q.uniform(.00022, .0004)), ir[int(q.integers(0, 18))][2]), h1)[:7000]; s.koy(z, x + q.normal(0, .002), (.95 if e == 0 else .74 if vr else .26) * (.72 + .055 * i), .35 * (-1) ** e * .7, acik=.45)
-            if i >= 3: z = evris(evris(T.darbe(.0002), ir[int(q.integers(0, 18))][2]), h1)[:3500]; s.koy(z, x + (bir(i, 1) - bir(i, 0)) / 2, .14 + .018 * i, q.uniform(-.6, .6), acik=.4)
-        for e, g, f in ((0, 1.0, 62), (4, .72, 70)) + (((2, .45, 78),) if i > 3 else ()): s.koy(panel_davul(1, f, .42, 1070 + i * 3 + e, .35), bir(i, e), .60 * g * (.65 + .05 * i), 0, acik=.25, salon=.12)
-        for e in (2, 5): s.koy(tahta_tik(1, .5, 1090 + i, 290, .07), bir(i, e), .26 * (.8 + .05 * i), .4, acik=.4)
+            x = bir(i, e); vr = e in (0, 2, 4); z = evris(evris(T.darbe(q.uniform(.00022, .0004)), ir[int(q.integers(0, 18))][2]), h1)[:7000]; s.koy(z, x + q.normal(0, .002), (.95 if e == 0 else .74 if vr else .26) * (.72 + .055 * gi(i)), .35 * (-1) ** e * .7, acik=.45)
+            if i >= NB * 3 // 8: z = evris(evris(T.darbe(.0002), ir[int(q.integers(0, 18))][2]), h1)[:3500]; s.koy(z, x + (bir(i, 1) - bir(i, 0)) / 2, .14 + .018 * gi(i), q.uniform(-.6, .6), acik=.4)
+        for e, g, f in ((0, 1.0, 62), (4, .72, 70)) + (((2, .45, 78),) if i >= NB // 2 else ()): s.koy(panel_davul(1, f, .42, 1070 + i * 3 + e, .35), bir(i, e), .60 * g * (.65 + .05 * gi(i)), 0, acik=.25, salon=.12)
+        for e in (2, 5): s.koy(tahta_tik(1, .5, 1090 + i, 290, .07), bir(i, e), .26 * (.8 + .05 * gi(i)), .4, acik=.4)
     s.koy(panel_davul(1, 48, .95, 1099, .25), var, .52, 0, acik=.2, salon=.25)
     s.olc('vurmali')
     # tarihler yola düşer: her ölçümde bir damga
     for o in D.get('olcum', []):
         x = o['T'] - s.T0
-        if a + .3 < x < b - .1: s.koy(evris(evris(T.darbe(.0005), ir[4][2]), h1)[:9000], x, .30, .2, acik=.6); s.koy(cubuk_vur(86 if x < 4 else 93, 1, .5, 1110, .6), x, .030, .2, acik=.5, salon=.4)
+        if not AR and a + .3 < x < b - .1: s.koy(evris(evris(T.darbe(.0005), ir[4][2]), h1)[:9000], x, .30, .2, acik=.6); s.koy(cubuk_vur(86 if x < 4 else 93, 1, .5, 1110, .6), x, .030, .2, acik=.5, salon=.4)
     cizgi(s, 'dere', .055, us=.12, tur='siva', oda_=0.0)
     s.olc('tarih+cizgi')
     # rüzgar ve hız: kameranın kendi hızından
@@ -178,8 +180,10 @@ def dere():
     s.olc('ruzgar+lamba')
     # gündüzden geceye: çıkışta kuşlar, sonda cırcır ve su
     s.ort += HV * (avlu(s.n, 1130, 1.6, False) * (yum(.3, 1.2, t) * (1 - yum(2.6, 4.2, t))) * db(6) + sinif_havasi(s.n, 1131, .9) * np.sin(np.clip(t, 0, 1) * np.pi / 2) * (1 - yum(.9, 2.0, t))); s.ort += HV * gece_kiyi(s.n, 1140, False) * yum(var - 1.2, var + 1.2, t) * np.cos(np.clip((t - s.sure) / CIK, 0, 1) * np.pi / 2)
-    s.olc('ortam'); s.koy(vapur(2.7, 146.83, 3), zam('dere', 'vapur', 9.35), .020, .35, su=.8); s.koy(marti(7, 5, 900), zam('dere', 'marti', 10.75), .0075, -.55, su=.7)
-    s.olc('vapur+marti'); s.yazi(['dere', 'dere2', 'dere3'], g=.12, tur='gok', giy=0, oda=0, surt=.8, gonder={'su': .30}, sabit=(1.4, 0.0), tohum=2); gok_cin(s, ['dere', 'dere2', 'dere3']); s.olc('yazi')
+    if AR:   # ماء وادي الأبيض وطيور النخيل
+        su_ = sipirti(s.n, 1151, .9, False); s.ort += (sev(su_, -30) if np.abs(su_).max() > 0 else 0) * yum(13.6, 16.0, t) * (1 - yum(19.8, 22.4, t)); s.ort += HV * avlu(s.n, 1152, 1.4, False) * yum(11.8, 13.4, t) * (1 - yum(19, 21.5, t)) * db(4)
+    s.olc('ortam'); s.koy(vapur(2.7, 146.83, 3), zam('dere', 'vapur', 24.4 if AR else 9.35), .020, .35, su=.8); s.koy(marti(7, 5, 900), zam('dere', 'marti', 22.6 if AR else 10.75), .0075, -.55, su=.7)
+    s.olc('vapur+marti'); dr_ = ['dere', 'dere2', 'dere3'] + (['belde'] if AR else []); s.yazi(dr_, g=.12, tur='gok', giy=0, oda=0, surt=.8, gonder={'su': .30}, sabit=(1.4, 0.0), tohum=2); gok_cin(s, dr_); s.olc('yazi')
     return s.karistir(), yatak_kiyi()
 def lambalar(s):
     """Sokak lambalarının (sokak/kurulum.js) yanından geçiş anları: (t, en yakın uzaklık, hız, yatay yer)"""
@@ -338,7 +342,7 @@ def suru():
     s.olc('doruk')
     # "Tekillik." altında tek uzun ses: titremesiz bir re, bin sesten geriye kalan
     tek = np.pad(solo('keman', [Nota(dor + .15, s.n / SR - dor - .3, 74, .34, 'yum', vib=.12, atak=1.1)], s.n / SR, 1790, 1, 0, 0, vibd=.12, gur=.10), ((0, 0), (0, 9)))[:, :s.n]; s.yatay(sev(tek, -27.5) * np.cos(np.clip((t - s.sure) / 4.0, 0, 1) * np.pi / 2), 1.0, salon=.55, uzay=.35)
-    s.yazi(['tekillik'], g=.17, surt=.75, tur='gok', giy=0, oda=0, gonder={'salon': .35, 'uzay': .15}, sabit=(1.2, 0.0), tohum=6); s.ort += HV * (gece_kiyi(s.n, 1795, False) * db(-13)) * pencere(s.n, s.sure) * (1 - .8 * yum(4, 8, t)); s.olc('tek+yazi'); return s.karistir(), yatak_tek()
+    s.yazi(['tekillik'] + (['faraz'] if AR else []), g=.17, surt=.75, tur='gok', giy=0, oda=0, gonder={'salon': .35, 'uzay': .15}, sabit=(1.2, 0.0), tohum=6); s.ort += HV * (gece_kiyi(s.n, 1795, False) * db(-13)) * pencere(s.n, s.sure) * (1 - .8 * yum(4, 8, t)); s.olc('tek+yazi'); return s.karistir(), yatak_tek()
 def yatak_tek(Y=14.0):
     L = Y + 3.2; z = solo('keman', [Nota(0, L, 74, .26, 'yum', vib=.1, atak=2)], L, 1796, 1, 0, 0, vibd=.1, gur=.10, nefes=[(0, .8), (4, 1), (8, .7), (12, 1), (L, .8)]) + .35 * solo('viyola', [Nota(0, L, 62, .2, 'yum', vib=.1, atak=2)], L, 1797, 1, .1, 1, vibd=.1); n = int(Y * SR); hv = np.stack([sekilli(n, [(25, -12), (70, 0), (160, -4), (400, -14), (1200, -27), (4000, -42)], 1798 + c) for c in (0, 1)]) * db(-55); return hv + dongule(sev(oda_karis(oda_karis(z, 'salon', .6), 'uzay', .4), -40.5), Y, 3.0)
 
@@ -419,11 +423,14 @@ def sil():
     for k in np.where(np.diff(d2) != 0)[0]: s.koy(alcak(evris(T.darbe(.0018), ir[int(q.integers(0, 18))][2]), 1100, 2), a + k / SR, .035, pn[min(k, m - 1)], oda=.3)
     s.koy(tahta_tik(1, .3, 2310, 330, .06), .07, .050, .35, oda=.3); s.koy(tahta_tik(1, .35, 2311, 300, .07), 5.93, .11, .35, oda=.3); s.koy(tahta_tik(1, .5, 2312, 520, .04), 5.985, .035, .35, oda=.3)
     y = kum(5.5, lambda x: 160 * yum(.2, 1.5, x) * np.exp(-np.clip(x - 4, 0, 9) / .5), lambda x: 0 * x + 1, 2320); s.koy(sev(y, -43), a, 1, .1, oda=.4); return s.karistir(), yatak_sinif('sil', 12, 1.0, .4)
+def ayet():
+    # الآيتان ورسم الجامع: صوت القلم وهدوء الفصل فقط، بلا موسيقى
+    s = Sahne('ayet', 3.0); hava(s, .8, .30); s.yazi(['ayet1', 'ayet1k', 'ayet2', 'ayet2k'], g=.36, giy=.0, us=.45, tohum=12); s.yazi(['cami'], g=.26, giy=.0, us=.45, tohum=13, surt=.9); return s.karistir(), yatak_sinif('ayet', 12, .8, .30)
 def zil_():
     s = Sahne('zil', 3.0); t = s.t; bz, sz, isik = s.D.get('zil', .2), zam('zil', 'sure', 1.6), zam('zil', 'isik', 3.2); hv = sinif_havasi(s.n, 2401, 1.0) + avlu(s.n, 2402, .5, False); s.ort += HV * hv * np.sin(np.clip(t / GIR, 0, 1) * np.pi / 2) * (1 - yum(isik + .01, isik + .9, t))
     z = zil(sz, 2410, 2.6); z = raf(z, 5200, -5); h = oda('koridor'); w = np.stack([evris(z, h[c])[:z.size + SR] for c in (0, 1)]); z = np.stack([np.pad(z, (0, SR)) * .70, np.pad(z, (0, SR)) * .92]) + .8 * w; s.koy(sev(z, -17), bz, 1, 0, oda=.30)      # koridordan, kapının üstünden (sağ)
     s.koy(dugme(2420), isik - .055, .30, .45, oda=.30); y = s.karistir(); return y * (1 - yum(isik + 1.0, isik + 2.2, t)), np.zeros((2, 8 * SR))
-ADIM_ = dict(bos=bos, soru=soru, varmis=varmis, yokmus=yokmus, taskin=taskin, arpa=arpa, az=az, uz=uz, dere=dere, karsi=karsi, kendi=kendi, suru=suru, delik=delik, masal=masal, donus=donus, silgi=silgi, sil=sil, zil=zil_)
+ADIM_ = dict(bos=bos, soru=soru, varmis=varmis, yokmus=yokmus, taskin=taskin, arpa=arpa, az=az, uz=uz, dere=dere, karsi=karsi, kendi=kendi, suru=suru, delik=delik, masal=masal, donus=donus, silgi=silgi, sil=sil, ayet=ayet, zil=zil_)
 def _temiz(x): return None if x is None else np.stack([ss_yuksek(c) for c in x])
 def ss_yuksek(c): return yuksek(c, 17, 1)
 ADIM = {k: (lambda f: lambda: tuple(_temiz(x) if i == 0 else x for i, x in enumerate(f())))(f) for k, f in ADIM_.items()}

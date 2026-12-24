@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Z, ADIM, kis, yum, yum5, oran, kar } from './plan.js';
 import { yolda, KIYI, DENIZ_Y, YOL, SINIF, PENCERE } from './dunya.js';
-import { dilde, ayna } from './dil.js';
+import { AR, dilde, ayna } from './dil.js';
 // anahtar: { T, p, h (bakılan), o (odak noktası, yoksa h), fov, a (mercek çapı m), e (pozlama EV), el (titreme), dur }
 // p, h, o sabit [x,y,z] ya da (T) => [x,y,z] olabilir. Aradaki yol kübik; dur:1 olan anahtarda hız sıfır.
 let uc = () => [0, 1.5, 0], cizgiS = () => 0; export const ucBagla = (f, s) => { uc = f; cizgiS = s; };
@@ -27,6 +27,7 @@ export const DURAK = {   // adım sonu kareleri: yazılar buna göre yerleşir
   kendi: { p: [KIYI.x - 470, 150, -860], h: [KIYI.x - 560, 330, 0], fov: 38, a: 0.0016, e: 1.35, od: 0.42 },
   suru: { p: [KIYI.x - 890, 60, -1155], h: [KIYI.x - 640, 342, 300], fov: 50, a: 0.0006, e: 1.2, od: 0.9 },
   donus: { p: [0.35, 1.55, 3.1], h: [0.10, 1.55, 0], fov: 34, a: 0.012, e:0.35 },
+  ayet: { p: [-0.55, 1.55, 2.80], h: [-0.66, 1.55, 0], fov: 34, a: 0.012, e: 0.35 },
   silgi: { p: [0.40, 1.54, 2.05], h: [0.35, 1.55, 0], fov: 34, a: 0.012, e:0.35 },
   sil: { p: [0.02, 1.53, 3.55], h: [-0.02, 1.54, 0], fov: 34, a: 0.012, e:0.35 },
   zil: { p: [0.75, 1.42, 6.6], h: [0.05, 1.45, 0], fov: 36, a: 0.012, e:0.35 },
@@ -52,9 +53,10 @@ function kur() {
     D('karsi'),
   ];
   // الكاميرا تتبع القلم على الطريق العماني وتلتفت لكل معلم (الثواني من بداية الخطوة)
-  const u = (t, geri, yan, yuk, on, yb, h, fov = 58, e = 0.1) => ({ T: ADIM.dere.T0 + t, p: geriden(geri, yan, yuk), h: bak(on, yb, h), o: bak(4, 0, 0.5), fov, a: 0.004, e, el: 1.2 });
+  const E0 = [0, 2.9, 7.0, 9.6, 12.2, 14.6, 20.6, 30], E1 = [0, 2.9, 8.2, 10.6, 12.9, 15.0, 20.6, 30], es = t => { let i = 0; while (E0[i + 1] < t) i++; return E1[i] + (E1[i + 1] - E1[i]) * (t - E0[i]) / (E0[i + 1] - E0[i]); };
+  const u = (t, geri, yan, yuk, on, yb, h, fov = 58, e = 0.1) => ({ T: ADIM.dere.T0 + es(t), p: geriden(geri, yan, yuk), h: bak(on, yb, h), o: bak(4, 0, 0.5), fov, a: 0.004, e, el: 1.2 });
   const UMAN_YOL = [
-    u(3.0, 6.0, 0, 2.3, 13, 0, 1.4, 56, -0.35), u(3.9, 7.5, -0.6, 2.6, 15, 4.5, 4.2, 60, -0.15), u(4.6, 8.0, -1.6, 2.6, 15, 8.0, 7.6, 62, -0.1), u(5.5, 8.0, 1.4, 2.6, 16, -7.5, 4.4, 62, -0.1), u(6.6, 7.5, 0.4, 2.4, 18, 1.5, 3.6, 60, -0.1), u(7.9, 7.0, -1.4, 2.2, 15, 6.0, 5.0, 62, -0.1), u(9.2, 5.5, 0, 1.9, 13, 0, 2.2, 60, -0.05),
+    u(3.0, 6.0, 0, 2.3, 13, 0, 1.4, 56, -0.35), u(3.9, 7.5, -0.6, 2.6, 15, 4.5, 4.2, 60, -0.15), u(4.6, 8.0, -1.6, 2.6, 15, 8.0, 7.6, 62, -0.1), u(5.3, 8.5, 2.2, 2.6, 16, -9.0, 4.8, 62, -0.1), u(5.9, 8.5, 2.4, 2.6, 13, -9.5, 4.8, 62, -0.1), u(6.6, 7.5, 0.4, 2.4, 18, 1.5, 3.6, 60, -0.1), u(7.9, 7.0, -1.4, 2.2, 15, 6.0, 5.0, 62, -0.1), u(9.2, 5.5, 0, 1.9, 13, 0, 2.2, 60, -0.05),
     u(10.6, 4.4, 0.3, 1.55, 11, 0, 1.25, 62, 0.2), u(12.0, 4.4, -0.3, 1.5, 11, 0, 1.2, 61, 0.15), u(13.4, 4.4, -0.2, 1.45, 11, 0.3, 1.3, 60, 0), u(14.7, 5.0, 0, 1.7, 14, 0, 1.4, 60, -0.1),
     u(15.9, 10.0, -1.0, 5.6, 26, 3.5, 2.4, 62, -0.15), u(17.4, 12.0, 1.4, 7.0, 28, -5.0, 3.6, 62, -0.15), u(18.9, 12.0, -0.8, 6.2, 30, 3.0, 3.0, 62, -0.1), u(20.3, 8.0, 0, 3.4, 24, 0, 1.6, 59, 0.1), u(21.5, 5.2, 0.4, 2.0, 16, 0, 1.3, 55, 0.7),
     D('dere', { T: ADIM.dere.T0 + 23.3, el: 0.8 }), D('dere', { el: 0.8 }),
@@ -109,7 +111,7 @@ function kur() {
     { T: Z('suru', 13.0), ...DURAK.suru, p: SK(250.007, 97.992, 1155.04), el: 0.4 },
     D('suru', { el: 0.4 }), { T: Z('delik', 3.8), ...DURAK.suru, p: SK(249.86, 98.16, 1154.18), dur: 1, el: 0.5 },
     { T: Z('donus', 0), p: [0.35, 1.555, 2.75], h: [0.10, 1.555, 0], fov: 34, a: 0.012, e: 0.35, el: 1, dur: 1 },   // uzaydan devralırken tahtanın önünde
-    D('donus'), D('silgi'), D('sil'), D('zil'),
+    D('donus'), D('silgi'), D('sil'), ...(AR ? [{ T: Z('ayet', 1.5), ...DURAK.ayet, dur: 1 }, D('ayet', { p: [-0.55, 1.54, 2.62], dur: 1 })] : []), D('zil'),
   ];
   for (const k of K) { const f = v => typeof v === 'function' ? v : () => v; k.P = f(k.p); k.H = f(k.h); k.O = k.o ? f(k.o) : null; k.a ??= 0.01; k.e ??= 0; k.el ??= 1; }
 }
