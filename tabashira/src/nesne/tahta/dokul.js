@@ -1,5 +1,6 @@
 // Yazının toza dönüşüp dökülmesi. Çözülme anı tahtanın her noktası için aynı fonksiyondan gelir: gölgelendirici çizgiyi o anda siler,
 // aynı noktadan doğan tanecik o anda düşmeye başlar. Kapalı formda: yerçekimi, sürtünme, hafif savrulma.
+import { AKC } from '../../cekirdek/tema.js';
 import * as THREE from 'three';
 import * as G from '../../cekirdek/glsl.js';
 import { TAHTA, OLUK } from '../../cekirdek/dunya.js';
@@ -29,7 +30,7 @@ export function dokulKur(b, vuruslar, U, { n = 90000 } = {}) {
       vec2 o = v*position.x*ys + u*(position.y*(ys + hb*0.5)); vec2 or = (e0 + e1)*0.5; gl_Position = vec4((or + o/vec2(oran,1.0))*s0.w, s0.z, s0.w);
       float sol = exp(-max(t - 0.5, 0.0)*mix(0.9, 0.25, iri)), alf = min(1.0, cap*cap/(4.0*yc*yc))*ys/(ys + hb*0.5)*sol;
       vec3 E = ortam(p, vec3(0,0,1)) + gRenk*gGun*gunesGorur(p + vec3(0,0,0.004))*0.24; vec3 y = vec3(0.0,1.7,4.6) - p; float dd = dot(y,y); E += vec3(0.93,1.0,0.95)*uKar*0.55/(1.0+0.045*dd);
-      r = vec4(vec3(0.86,0.85,0.80)*E, alf*0.95); }`,
+      r = vec4(${AKC}*E, alf*0.95); }`,
     fragmentShader: `precision highp float; in vec2 q; in vec4 r; out vec4 o; void main(){ float a = r.a*smoothstep(1.0, 0.45, length(q)); if(a < 0.002) discard; o = vec4(r.rgb, a); }` });
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 8; return o;
 }

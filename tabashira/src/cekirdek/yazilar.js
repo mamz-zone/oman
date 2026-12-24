@@ -4,9 +4,10 @@ import { Z, ADIM, oran, yum, yum5, cikis, kis, kar } from './plan.js';
 import { TAHTA, SINIF, YOL, S_PENCERE, S_KIYI, S_KARSI } from './dunya.js';
 import { ekranDuzlemi } from './kamera.js';
 import { diz } from '../yazi/yazi.js';
-import { DIL, dilde } from './dil.js';
+import { DIL, AR, dilde } from './dil.js';
 import { YAZI_EN, MASAL_EN } from './ingilizce.js';
-import { YAZI_AR, MASAL_AR } from './arapca.js';
+import { YAZI_AR, MASAL_AR, EK_YAZI_AR } from './arapca.js';
+import { camiCiz } from '../yazi/cami.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const DUZLEM = {
   tahta: { o: V(0, 0, TAHTA.z), u: V(1, 0, 0), v: V(0, 1, 0), n: V(0, 0, 1), H: 1 },
@@ -39,9 +40,9 @@ const TABAN = [
   { id: 'tekillik', yer: 'gokSuru', metin: 'Tekillik.', x: 0, y: -0.06, boy: 0.165, hizala: 'orta', T: Z('suru', 13.2), sure: 1.9, kalin: 0.0115, son: Z('delik', 0.6), titreme: 0 },
   { id: 'silgi', yer: 'tahta', metin: 'Silgi\nhala\nsende.', x: 0.34, y: 1.659, boy: 0.072, satirAra: 2.2, hizala: 'orta', T: Z('silgi', 0.9), sure: 3.6, kalin: 0.0080, son: 1e9, titreme: 1 },
 ];
-export const YAZILAR = DIL === 'tr' ? TABAN : TABAN.map(y => ({ ...y, ...(DIL === 'en' ? YAZI_EN : YAZI_AR)[y.id] }));
+export const YAZILAR = DIL === 'tr' ? TABAN : TABAN.map(y => ({ ...y, ...(DIL === 'en' ? YAZI_EN : YAZI_AR)[y.id] })).concat(AR ? EK_YAZI_AR : []);
 YAZILAR.forEach((y, i) => {
-  const d = y.d = DUZLEM[y.yer], H = d.H; y.dizi = diz(y.metin, { x: y.x * H, y: y.y * H, boy: y.boy * H, hizala: y.hizala, sure: y.sure, tohum: 11 + i * 7, satirAra: y.satirAra, titreme: y.titreme });
+  const d = y.d = DUZLEM[y.yer], H = d.H; y.dizi = y.cizim ? camiCiz({ x: y.x * H, y: y.y * H, boy: y.boy * H, sure: y.sure }) : diz(y.metin, { x: y.x * H, y: y.y * H, boy: y.boy * H, hizala: y.hizala, sure: y.sure, tohum: 11 + i * 7, satirAra: y.satirAra, titreme: y.titreme });
   if (y.hizlan) { const s = y.sure, k = y.hizlan, f = t => s * (1 - Math.pow(1 - t / s, 1 / k)); void f; for (const v of y.dizi.vurus) for (let j = 0; j < v.t.length; j++) v.t[j] = s * Math.pow(v.t[j] / s, 1 / k); const eski = y.dizi.uc; y.dizi.uc = t => { const o = eski(s * Math.pow(kis(t / s), k)); o.hiz *= k * Math.pow(Math.max(1e-3, kis(t / s)), k - 1); return o; }; }
   y.T1 = y.T + y.sure; y.son ??= 1e9;
 });
@@ -53,11 +54,15 @@ export const YAZI = Object.fromEntries(YAZILAR.map(y => [y.id, y]));
 const HIZ = (() => { const n = 400, v = []; let t = 0; for (let i = 0; i <= n; i++) { const u = i / n; t += (0.012 + Math.pow(u, 1.7)) * (1 - 0.985 * yum(0.80, 1, u)); v.push(t); } return v.map(x => (x - v[0]) / (t - v[0])); })();
 const hizli = u => { const x = kis(u) * (HIZ.length - 1), i = Math.min(HIZ.length - 2, Math.floor(x)); return HIZ[i] + (HIZ[i + 1] - HIZ[i]) * (x - i); };
 export const CIZGI = { arpa: [Z('arpa', 5.75), Z('arpa', 6.15)], az: [Z('az', 0.55), Z('az', 2.3)], uz: [Z('uz', 0.5), Z('uz', 5.4)], dere: [Z('dere', 0.9), Z('dere', 8.4)], karsi: [Z('karsi', 0.7), Z('karsi', 5.0)] };
+// الطريق العماني: سرعة مختلفة لكل معلم، وأبطؤها عند قرية الأبيض. [ثانية من بداية الخطوة، المسافة بالمتر]
+const YOL_AR = [[1.1, 12.08], [2.9, 48], [7.0, 158], [9.6, 212], [12.2, 268], [14.6, 322], [20.6, 432], [22.4, 480]];
+const yolAr = t => { const K = YOL_AR, n = K.length; if (t <= K[0][0]) return K[0][1]; if (t >= K[n - 1][0]) return K[n - 1][1]; let i = 0; while (K[i + 1][0] < t) i++; const h = j => (K[j + 1][1] - K[j][1]) / (K[j + 1][0] - K[j][0]), m = j => j === 0 || j === n - 1 ? 0 : 2 / (1 / h(j - 1) + 1 / h(j)), d = K[i + 1][0] - K[i][0], u = (t - K[i][0]) / d, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * K[i][1] + (u3 - 2 * u2 + u) * d * m(i) + (3 * u2 - 2 * u3) * K[i + 1][1] + (u3 - u2) * d * m(i + 1); };
 export function cizgiS(T) {
   const C = CIZGI; if (T < C.arpa[0]) return 0;
   if (T < C.az[0]) return 0.0108 * yum(...C.arpa, T);
   if (T < C.uz[0]) return kar(0.0108, 0.7975, yum(...C.az, T));
   if (T < C.dere[0]) return kar(0.7975, S_PENCERE, yum(...C.uz, T));
+  if (AR && T < C.karsi[0]) return yolAr(T - ADIM.dere.T0);
   if (T < C.karsi[0]) return kar(S_PENCERE, S_KIYI, hizli(oran(...C.dere, T)));
   return kar(S_KIYI, S_KARSI, yum(...C.karsi, T));
 }

@@ -6,6 +6,8 @@ import { rastgele, oku, egri, ornekle, yan, ara, RD, nrm, kis } from './egri.js'
 import * as G from '../cekirdek/glsl.js';
 import { DIL, dilde } from '../cekirdek/dil.js';
 import { arapca, arapcaHam } from './arapca.js';
+import { NAR, NAR_AC } from '../cekirdek/tema.js';
+const AR = DIL === 'ar';
 export { rastgele };
 
 const ARA = 0.46, ARA_BAG = 0.52, ARA_KELIME = dilde(1.0, 1.24), EN_AZ = 0.21;          // optik boşluk hedefleri (x-yüksekliği)
@@ -103,9 +105,9 @@ export function diz(metin, { x = 0, y = 0, boy = 0.1, hizala = 'sol', sure = nul
 }
 
 /** Zaman: vuruşlar arasına kalkış yayları koyar, toplamı süreye oturtur, ucun yerini veren uc(t)'yi kurar. */
-function bitir(vurus, { sure, hiz, metin, boy, kutu, x, y, tit, dugum }) {
+export function bitir(vurus, { sure, hiz, metin, boy, kutu, x, y, tit, dugum, kisa = 1 }) {
   const kalkis = []; let t = 0; const yonu = (v, i, j) => { const dx = v.x[j] - v.x[i], dy = v.y[j] - v.y[i], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
-  vurus.forEach((v, i) => { const n = v.x.length; if (i) { const o = vurus[i - 1], m = o.x.length - 1, d = Math.hypot(v.x[0] - o.x[m], v.y[0] - o.y[m]) / boy, s = 0.42 + 0.42 * Math.pow(d, 0.8) + (d > 0.95 ? 0.35 : 0), e = Math.min(0.9, 0.25 + 0.5 * d) * boy; kalkis.push({ a: t, b: t + s, p: [o.x[m], o.y[m]], q: [v.x[0], v.y[0]], u: yonu(o, Math.max(0, m - 2), m).map(c => c * e), w: yonu(v, 0, Math.min(2, n - 1)).map(c => c * e), h: Math.min(0.36, 0.09 + 0.13 * d) }); t += s; } for (let j = 0; j < n; j++) v.t[j] += t; t = v.t[n - 1]; });
+  vurus.forEach((v, i) => { const n = v.x.length; if (i) { const o = vurus[i - 1], m = o.x.length - 1, d = Math.hypot(v.x[0] - o.x[m], v.y[0] - o.y[m]) / boy, s = (0.42 + 0.42 * Math.pow(d, 0.8) + (d > 0.95 ? 0.35 : 0)) * kisa, e = Math.min(0.9, 0.25 + 0.5 * d) * boy; kalkis.push({ a: t, b: t + s, p: [o.x[m], o.y[m]], q: [v.x[0], v.y[0]], u: yonu(o, Math.max(0, m - 2), m).map(c => c * e), w: yonu(v, 0, Math.min(2, n - 1)).map(c => c * e), h: Math.min(0.36, 0.09 + 0.13 * d) }); t += s; } for (let j = 0; j < n; j++) v.t[j] += t; t = v.t[n - 1]; });
   { const m = Math.min(1, tit), top = Math.max(1e-6, t), IS = 0.055, F = u => u + 0.9 * m * IS * (1 - Math.exp(-u / IS)); for (const v of vurus) for (let i = 0; i < v.t.length; i++) v.t[i] = F(v.t[i] / top) * top; for (const k of kalkis) { k.a = F(k.a / top) * top; k.b = F(k.b / top) * top; } t = F(1) * top; }   // ısınma: el cümleye yavaş girer
   const hedef = sure ?? [...metin.replace(/\s/g, '')].length / hiz, o = hedef / Math.max(1e-6, t); for (const v of vurus) for (let i = 0; i < v.t.length; i++) v.t[i] *= o; for (const k of kalkis) { k.a *= o; k.b *= o; }
   const Z = vurus.map(v => Float32Array.from(v.t)), kesik = Z.map(z => z[0]);   // uc() kendi zaman kopyasını kullanır: dışarıda v.t değiştirilse de tutarlı kalır
@@ -150,15 +152,16 @@ const BOSKAM = new THREE.Camera();
 export class Levha {
   constructor(liste, duzlem, { pay = 0.04, pm = 1100, parlak = 1, isikli = null, enCok = 4096 } = {}) {
     const k = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; for (const l of liste) { k.x0 = Math.min(k.x0, l.kutu.x0); k.y0 = Math.min(k.y0, l.kutu.y0); k.x1 = Math.max(k.x1, l.kutu.x1); k.y1 = Math.max(k.y1, l.kutu.y1); }
-    pay = Math.max(pay, ...liste.map(l => (l.kalin || 0) * 0.9)); k.x0 -= pay; k.y0 -= pay; k.x1 += pay; k.y1 += pay; const w = k.x1 - k.x0, h = k.y1 - k.y0, o = Math.min(pm, enCok / Math.max(w, h)); this.kutu = k; this.pen = [k.x0, k.y0, k.x1, k.y1]; this.son = NaN; this.t0 = 1e9; this.t1 = -1e9; for (const l of liste) for (const v of l.vurus) { this.t0 = Math.min(this.t0, (l.T0 || 0) + v.t[0]); this.t1 = Math.max(this.t1, (l.T0 || 0) + v.t[v.t.length - 1]); }
+    pay = Math.max(pay, ...liste.map(l => (l.kalin || 0) * (AR ? 5 : 0.9))); k.x0 -= pay; k.y0 -= pay; k.x1 += pay; k.y1 += pay; const w = k.x1 - k.x0, h = k.y1 - k.y0, o = Math.min(pm, enCok / Math.max(w, h)); this.kutu = k; this.pen = [k.x0, k.y0, k.x1, k.y1]; this.son = NaN; this.t0 = 1e9; this.t1 = -1e9; for (const l of liste) for (const v of l.vurus) { this.t0 = Math.min(this.t0, (l.T0 || 0) + v.t[0]); this.t1 = Math.max(this.t1, (l.T0 || 0) + v.t[v.t.length - 1]); }
     this.rt = new THREE.WebGLRenderTarget(Math.ceil(w * o), Math.ceil(h * o), { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }); this.ag = new VurusAgi(liste);
     const g = new THREE.BufferGeometry(), P = [], U = []; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const p = duzlem.o.clone().addScaledVector(duzlem.u, k.x0 + a * w).addScaledVector(duzlem.v, k.y0 + b * h); P.push(p.x, p.y, p.z); U.push(k.x0 + a * w, k.y0 + b * h, a, b); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('kd', new THREE.Float32BufferAttribute(U, 4));
-    this.u = { t: { value: this.rt.texture }, sol: { value: 0 }, renk: { value: new THREE.Vector3(0.86, 0.85, 0.80).multiplyScalar(parlak) }, dus: { value: 0 }, ...(isikli?.U || {}) };   // sol: 0 görünür, 1 kayboldu
+    this.u = { t: { value: this.rt.texture }, sol: { value: 0 }, renk: { value: AR ? new THREE.Vector3(1, 1, 1).multiplyScalar(0.55 + 0.45 * Math.min(1, parlak)) : new THREE.Vector3(0.86, 0.85, 0.80).multiplyScalar(parlak) }, dus: { value: 0 }, ...(isikli?.U || {}) };   // sol: 0 görünür, 1 kayboldu
     this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       vertexShader: `in vec4 kd; out vec4 k; out vec3 wp; void main(){ k = kd; vec4 w = modelMatrix*vec4(position,1.0); wp = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
       fragmentShader: `precision highp float; precision highp int; in vec4 k; in vec3 wp; uniform sampler2D t; uniform vec3 renk; uniform float sol; ${isikli?.glsl || ''} out vec4 o; ${G.gurultu} ${G.tebesir}
-        void main(){ float b = texture(t, k.zw).r, pk = max(length(dFdx(k.xy)), length(dFdy(k.xy))); if(b < 0.012) discard;
+        ${AR ? `float hale(vec2 u){ float m = log2(float(textureSize(t,0).x)); return 0.55*textureLod(t, u, 3.6).r + 0.60*textureLod(t, u, 4.8).r + 0.55*textureLod(t, u, 5.8).r; }` : ''}
+        void main(){ float b = texture(t, k.zw).r, pk = max(length(dFdx(k.xy)), length(dFdy(k.xy))); ${AR ? `{ float g = max(pk*0.7, 1e-6), a = smoothstep(0.16, 0.46, b), h = hale(k.zw), s = 1.0 - smoothstep(sol*1.2 - 0.2, sol*1.2 + 0.001, 1.0 - 0.0*g); s = 1.0 - sol; float ha = clamp(h*0.42, 0.0, 0.62)*(1.0 - a), A = (a + ha)*s; if(A < 0.004) discard; vec3 C = mix(${NAR}*1.25, ${NAR_AC}*1.55, smoothstep(0.55, 1.0, b)); o = vec4((C*a + ${NAR}*0.95*ha)/max(a + ha, 1e-4)*renk, A); return; }` : ''} if(b < 0.012) discard;
           float u = clamp(pk*900.0, 0.0, 1.0), esik = mix(tahtaPuruz(k.xy), 0.5, u), g = mix(0.10, 0.42, u), a = smoothstep(esik-g, esik+g, b*1.15-0.10)*smoothstep(0.0, 0.08, b);   // tebesirOrt ile aynı, piksel boyu dışarıdan
           if(sol > 0.0) a *= smoothstep(sol*1.3-0.3, sol*1.3, 0.001+dg2(k.xy*90.0)*0.5+dg2(k.xy*700.0)*0.5);
           if(a < 0.003) discard;

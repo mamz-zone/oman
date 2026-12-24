@@ -4,12 +4,22 @@ import { Z, ADIM, yum, yum5, kis, kar, oran } from '../../cekirdek/plan.js';
 import { KIYI, KARSI_X, DENIZ_Y } from '../../cekirdek/dunya.js';
 import * as SE from './sekiller.js';
 import * as BI from './bilinmez.js';
+import * as UM from './umani.js';
+import { AR } from '../../cekirdek/dil.js';
 import { m4 } from './kit.js';
 import { EKSEN, SAHNE, sahnede, OZ } from './yol.js';
 import { PARCA, parcaGeo, yuzeyGeo, cizgiMal, ucMal, yuzeyMal, yansimaMal, tozMal } from './gl.js';
 const S = t => Z('suru', t), { sin, cos, exp, min, max, PI } = Math;
 // Tb: çizilmeye başladığı an (suru içi sn), D: çizilme süresi. Her biri bir öncekinden hızlı, ince ve ayrıntılı.
-const TANIDIK = [
+const UMANI = [
+  { kur: UM.dalla, Tb: 1.84, D: 1.06, tane: 1.0, kal: 1.0, leke: .46, uc: 1.0, ucBoy: 11, yer: () => m4.zin(m4.tas(-205, 0, 390), m4.dy(.30)) },
+  { kur: UM.ghanja, Tb: 2.62, D: 1.10, tane: .9, kal: 1.0, leke: .62, uc: .8, ucBoy: 9, yer: () => m4.tas(-78, 0, 90) },
+  { kur: UM.qala, Tb: 3.46, D: 1.02, tane: .8, kal: 1.05, leke: .50, uc: .5, ucBoy: 9, yer: () => m4.zin(m4.tas(215, 0, -300), m4.dy(-.05), m4.olc(1.10)) },
+  { kur: UM.khanjar, Tb: 4.22, D: .94, tane: .55, kal: .95, leke: .46, uc: .5, ucBoy: 8, yer: () => m4.zin(m4.tas(365, 330, 40), m4.dy(-.30), m4.dz(-.16), m4.olc(1.05)) },
+  { kur: UM.majmar, Tb: 4.90, D: .80, tane: .35, kal: .95, leke: .60, uc: .7, ucBoy: 8, yer: () => m4.zin(m4.tas(-470, 0, -240), m4.olc(1.05)) },
+  { kur: UM.sahwa, Tb: 5.50, D: .75, tane: .25, kal: .95, leke: .60, uc: .5, ucBoy: 8, yer: () => m4.zin(m4.tas(600, 0, -80), m4.dy(.3)) },
+];
+const TANIDIK = AR ? UMANI : [
   { kur: SE.tekerlek, Tb: 1.84, D: 1.06, tane: 1.0, kal: 1.0, leke: .46, uc: 1.0, ucBoy: 11, yer: s => m4.zin(m4.tas(-205, 0, 390), m4.dy(.46)) },
   { kur: SE.yelkenli, Tb: 2.62, D: 1.10, tane: .9, kal: 1.0, leke: .62, uc: .8, ucBoy: 9, yer: s => m4.tas(-78, 0, 90) },
   { kur: SE.kopru, Tb: 3.46, D: 1.02, tane: .8, kal: 1.05, leke: .50, uc: .5, ucBoy: 9, yer: s => m4.zin(m4.tas(175, 0, -330), m4.dy(-.05), m4.olc(1.14)) },

@@ -1,6 +1,7 @@
 // Filmin planı. Tek kaynak burası: adımlar, süreler, metinler.
 // T  : canlandırma zamanı (sn). Sadece geçişlerde akar, duraklarda donar, geri de sarabilir.
 // ta : ortam zamanı (sn). Hep akar: toz, el titremesi, dalga, ışık kırpışması.
+import { AR } from './dil.js';
 export const ADIMLAR = [
   //  ad          sure   bekle (yalnız filmde ve kendi kendine oynatmada)
   { ad: 'bos',    sure: 0,    bekle: 0 },     // boş sınıf, tebeşir sunanın elinde
@@ -22,11 +23,16 @@ export const ADIMLAR = [
   { ad: 'sil',    sure: 8.2,  bekle: 1.6 },   // silgi iş başında
   { ad: 'zil',    sure: 4.0,  bekle: 0.4 },   // zil çalar, ışık söner
 ];
+// النسخة العمانية: جمل أطول وطريق أطول، وخطوة أخيرة للآيتين ورسم الجامع
+if (AR) { const S = { varmis: [4.0, 2.0], yokmus: [8.6, 2.2], arpa: [12.5, 3.6], az: [6.6, 2.6], uz: [9.6, 2.6], dere: [28.0, 4.5], karsi: [8.8, 3.4], suru: [17.0, 2.4], masal: [11.5, 4.0], sil: [8.2, 0.9] }; for (const a of ADIMLAR) if (S[a.ad]) [a.sure, a.bekle] = S[a.ad]; ADIMLAR.splice(ADIMLAR.length - 1, 0, { ad: 'ayet', sure: 25.0, bekle: 5.0 }); }
 { let t = 0; ADIMLAR.forEach((a, i) => { a.i = i; a.T0 = t; t += a.sure; a.T1 = t; }); }
 export const TSON = ADIMLAR[ADIMLAR.length - 1].T1;
 export const ADIM = Object.fromEntries(ADIMLAR.map(a => [a.ad, a]));
 /** Bir adımın içindeki yerel saniyeyi T'ye çevirir: Z('soru', 1.6) */
-export const Z = (ad, t = 0) => ADIM[ad].T0 + t;
+// dere adımı Arapçada uzar: yerel saniyeler bu eğriden geçer, kamera/ışık/ses anahtarlarının hepsi birlikte esner
+const ES = [[0, 0], [1.9, 2.4], [8.4, 22.4], [8.9, 23.4], [12, 28]];
+export const esnet = t => { if (t <= 0) return t; for (let i = 1; i < ES.length; i++) if (t <= ES[i][0]) { const [a, c] = ES[i - 1], [b, d] = ES[i]; return c + (d - c) * (t - a) / (b - a); } return 28 + t - 12; };
+export const Z = (ad, t = 0) => ADIM[ad].T0 + (AR && ad === 'dere' ? esnet(t) : t);
 /** T'deki adım (geçişi süren ya da bitmiş) */
 export function adimBul(T) { for (let i = ADIMLAR.length - 1; i > 0; i--) if (T > ADIMLAR[i].T0 + 1e-6) return ADIMLAR[i]; return ADIMLAR[0]; }
 

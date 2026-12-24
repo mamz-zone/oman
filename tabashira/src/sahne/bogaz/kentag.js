@@ -5,6 +5,7 @@ import * as G from '../../cekirdek/glsl.js';
 import { gokGLSL } from '../gok.js';
 import { IZ, YUK, KIYI_IZ, yolUzak, rast } from './arazi.js';
 import { YAPI, ISIK, ISIK_YAKIN, harita } from './kent.js';
+import { AR } from '../../cekirdek/dil.js';
 
 export const AYNA_VS = /* glsl */`uniform float uAyna; vec4 perde(vec3 w){ if(uAyna > 0.5) w.y = ${(2 * DENIZ_Y).toFixed(1)} - w.y; return projectionMatrix*viewMatrix*vec4(w, 1.0); }`;
 export const AYNA_FS = /* glsl */`uniform float uAyna; void sualti(float y){ if(uAyna > 0.5 && y < ${(DENIZ_Y + 0.05).toFixed(2)}) discard; }`;
@@ -31,7 +32,7 @@ export function kentKur(b, ortak, simgeIsik) {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: ortak, vertexShader: `${AYNA_VS} out vec3 wp, nn; void main(){ wp = position; nn = normal; gl_Position = perde(wp); }`,
       fragmentShader: /* glsl */`precision highp float; precision highp int; in vec3 wp, nn; out vec4 o; uniform vec3 uKam; uniform highp sampler2D uBulut; ${gokGLSL} ${AYNA_FS} ${KENT_GLSL}
         void main(){ sualti(wp.y); vec3 n = normalize(nn); vec4 h = kentH(wp.xz, 0.0), h4 = kentH(wp.xz, 4.0); float n1 = bn(wp.xz/210.0), n2 = texture(uBulut, wp.xz/37.0).a; n = normalize(n + vec3(n1 - 0.5, 0.0, n2 - 0.5)*0.5);
-          vec3 c = mix(vec3(0.115, 0.098, 0.066), vec3(0.070, 0.075, 0.040), smoothstep(0.35, 0.65, n1)); c = mix(c, vec3(0.030, 0.038, 0.020)*(0.6 + 0.9*n2), h.b); c = mix(c, vec3(0.085, 0.080, 0.075), h.g); c *= 1.0 - 0.55*h.a; float kiyi = 1.0 - smoothstep(0.6, 1.6, wp.y - ${DENIZ_Y.toFixed(1)}); c = mix(c, vec3(0.10, 0.095, 0.085), kiyi);
+          vec3 c = ${AR ? 'mix(vec3(0.24, 0.175, 0.12), vec3(0.17, 0.12, 0.085), smoothstep(0.35, 0.65, n1))' : 'mix(vec3(0.115, 0.098, 0.066), vec3(0.070, 0.075, 0.040), smoothstep(0.35, 0.65, n1))'}; c = mix(c, vec3(0.030, 0.038, 0.020)*(0.6 + 0.9*n2), h.b); c = mix(c, vec3(0.085, 0.080, 0.075), h.g); c *= 1.0 - 0.55*h.a; float kiyi = 1.0 - smoothstep(0.6, 1.6, wp.y - ${DENIZ_Y.toFixed(1)}); c = mix(c, vec3(0.10, 0.095, 0.085), kiyi);
           float gol = mix(0.55, 0.10, smoothstep(0.05, 0.5, h4.a + h4.b*0.8)); vec3 L = gokOrtami(n)*(1.0 - 0.45*h4.a) + gunesIsigi()*max(dot(n, uGunes), 0.0)*gol*0.32;
           vec3 e = SODYUM*isikH(h.r)*yanik()*(0.034 + 0.120*h.g)*(0.65 + 0.7*n2) + SODYUM*isikH(h4.r)*yanik()*0.014;
           o = vec4(sis(c*L + e, uGoz, wp), 1.0); }` })); m.frustumCulled = false; kok.add(m); }
@@ -51,8 +52,8 @@ export function kentKur(b, ortak, simgeIsik) {
       fragmentShader: /* glsl */`precision highp float; precision highp int; in vec3 wp, nn; in vec2 fc; flat in vec4 ek; flat in vec4 bo; out vec4 o; uniform vec3 uKam; uniform highp sampler2D uBulut; ${gokGLSL} ${AYNA_FS} ${KENT_GLSL} ${G.gurultu}
         float tren(float x, float d, float w){ w = max(w, 1e-3); float a = x - 0.5*w, c = x + 0.5*w; return clamp(((floor(c)*d + min(fract(c), d)) - (floor(a)*d + min(fract(a), d)))/w, 0.0, 1.0); }   // kutu süzgeçli darbe dizisi
         void main(){ sualti(wp.y); vec3 n = normalize(nn), v = normalize(uGoz - wp); bool cati = bo.w > 3.5; float r = ek.x; vec3 c; float cam = 0.0;
-          float k = fract(r*7.13); vec3 dv = k < 0.22 ? vec3(0.56, 0.49, 0.39) : k < 0.40 ? vec3(0.60, 0.55, 0.47) : k < 0.55 ? vec3(0.50, 0.36, 0.26) : k < 0.70 ? vec3(0.43, 0.41, 0.38) : k < 0.84 ? vec3(0.58, 0.45, 0.31) : vec3(0.36, 0.30, 0.26); dv *= 0.72 + 0.5*fract(r*31.7);
-          if(cati){ c = bo.z > 0.0 ? mix(vec3(0.27, 0.105, 0.056), vec3(0.21, 0.115, 0.075), fract(r*13.1))*(0.75 + 0.5*fract(r*5.3)) : vec3(0.17, 0.165, 0.155)*(0.7 + 0.6*fract(r*17.0)); float w = fwidth(fc.y); c *= mix(1.0, 0.72 + 0.42*tren(fc.y/0.34, 0.7, w/0.34), step(0.001, bo.z)); c *= 0.80 + 0.45*texture(uBulut, wp.xz/9.0).b; }
+          float k = fract(r*7.13); vec3 dv = k < 0.22 ? vec3(0.56, 0.49, 0.39) : k < 0.40 ? vec3(0.60, 0.55, 0.47) : k < 0.55 ? vec3(0.50, 0.36, 0.26) : k < 0.70 ? vec3(0.43, 0.41, 0.38) : k < 0.84 ? vec3(0.58, 0.45, 0.31) : vec3(0.36, 0.30, 0.26); dv *= 0.72 + 0.5*fract(r*31.7); ${AR ? 'dv = mix(vec3(0.80,0.77,0.70), vec3(0.66,0.55,0.41), step(0.7, k))*(0.85 + 0.2*fract(r*31.7));' : ''}
+          if(cati){ c = bo.z > 0.0 ? mix(vec3(0.27, 0.105, 0.056), vec3(0.21, 0.115, 0.075), fract(r*13.1))*(0.75 + 0.5*fract(r*5.3)) : vec3(${AR ? '0.42, 0.37, 0.30' : '0.17, 0.165, 0.155'})*(0.7 + 0.6*fract(r*17.0)); float w = fwidth(fc.y); c *= mix(1.0, 0.72 + 0.42*tren(fc.y/0.34, 0.7, w/0.34), step(0.001, bo.z)); c *= 0.80 + 0.45*texture(uBulut, wp.xz/9.0).b; }
           else { c = dv*(0.80 + 0.40*texture(uBulut, vec2(fc.x/14.0 + r*9.0, fc.y/8.0)).b); float ak = max(2.0, floor((bo.x - 1.0)/2.7)), ge = (bo.x - 1.0)/ak, tab = bo.y - ek.z*3.05; vec2 q = vec2((fc.x - 0.5)/ge, (fc.y - tab)/3.05); vec2 w = fwidth(q); float ic = step(0.5, fc.x)*step(fc.x, bo.x - 0.5)*step(tab, fc.y);
             float dis = tren(q.x + 0.255, 0.51, w.x)*tren(q.y - 0.255, 0.56, w.y)*ic; cam = tren(q.x + 0.205, 0.41, w.x)*tren(q.y - 0.29, 0.49, w.y)*ic; float ks = tren(q.x + 0.016, 0.032, w.x) + tren(q.y - 0.60, 0.030, w.y); cam *= 1.0 - 0.85*min(ks, 1.0);
             c = mix(c, vec3(0.60, 0.57, 0.50)*(0.6 + 0.5*fract(r*23.0)), clamp(dis - cam, 0.0, 1.0)*0.75); c *= 1.0 - 0.30*tren(q.y + 0.02, 0.035, w.y)*step(0.5, fract(r*41.0));      // çerçeve, kayıt, kat silmesi

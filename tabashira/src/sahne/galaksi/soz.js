@@ -4,7 +4,7 @@ import { MASAL } from '../../cekirdek/yazilar.js';
 import { MERKEZ } from '../../cekirdek/desen.js';
 import { diz, rastgele } from '../../yazi/yazi.js';
 import { dilde, AR } from '../../cekirdek/dil.js';
-import { rakamAr } from '../../cekirdek/arapca.js';
+import { rakamAr, UZAY_AR } from '../../cekirdek/arapca.js';
 
 /** Metni istenen genişliği aşmayacak x-yüksekliğiyle dizer */
 const sigdir = (metin, s, enCok) => { let d = diz(metin, s); if (d.en > enCok) d = diz(metin, { ...s, boy: s.boy * enCok / d.en }); return d; };
@@ -14,7 +14,7 @@ const par = (d, T0, kalin) => ({ vurus: d.vurus, kutu: d.kutu, T0, kalin, uc: d.
 export const YUK = 0.96;
 const px = (x, y) => [(x - 960) / 1080 * YUK, (540 - y) / 1080 * YUK], B = n => n / 1080 * YUK;
 export const OTESI = (() => { const [x, y1] = px(112, 226), [, y2] = px(112, 378); const T1 = Z('delik', 8.9), T2 = Z('delik', dilde(9.95, 10.3));
-  const sag = x + B(560), xs = AR ? sag : x, a = sigdir(dilde('Ötesini', "We can't see", 'لا نرى'), { x: xs, y: y1, boy: B(dilde(72, 76, 82)), sure: dilde(0.95, 1.25), tohum: 301 }, B(dilde(640, 800))), c = diz(dilde('göremiyoruz.', 'past it.', 'ما بعده.'), { x: xs, y: y2, boy: a.boy, sure: dilde(1.45, 0.95), tohum: 302 }); return [par(a, T1, B(9.6)), par(c, T2, B(9.6))]; })();
+  const sag = x + B(560), xs = AR ? sag : x, a = sigdir(dilde('Ötesini', "We can't see", UZAY_AR.otesi[0]), { x: xs, y: y1, boy: B(dilde(72, 76, 82)), sure: dilde(0.95, 1.25), tohum: 301 }, B(dilde(640, 800))), c = diz(dilde('göremiyoruz.', 'past it.', UZAY_AR.otesi[1]), { x: xs, y: y2, boy: a.boy, sure: dilde(1.45, 0.95), tohum: 302 }); return [par(a, T1, B(9.6)), par(c, T2, B(9.6))]; })();
 export const OTESI_SON = [Z('masal', 0), Z('masal', 0.75)];
 
 // ---- masal: çetele. Tahtadaki yeri x0..x1; satırlar yukarıdan aşağı.
@@ -36,10 +36,10 @@ const V_CIZ = CETELE.map(cizgi), kumeSon = K.map((_, s) => Math.max(...CETELE.fi
 const ETIKET = K.map((k, s) => par(sigdir(k.soz, { x: yansi(X0 + SUT - 0.004), y: SATIR[s] + BOYU + 0.036, boy: 0.0385, sure: [0.85, 0.55, 0.50][s] || 0.5, tohum: 321 + s }, 0.62), kumeBas[s] + (s ? -0.16 : 0.05), 0.0052));
 const RAKAM = K.map((k, s) => { const d = sigdir(AR ? rakamAr(k.n) : String(k.n), { x: yansi(X0), y: SATIR[s] + 0.002, boy: 0.094, sure: [0.55, 0.42, 0.42][s] || 0.4, tohum: 331 + s }, SUT - 0.045); return par(d, kumeSon[s] - 0.10, 0.0112); });
 export const CIZIKLER = { vurus: V_CIZ, kutu: kutuBul(V_CIZ), T0: 0, kalin: 0.0041 };
-export const BASLIK = par(sigdir(MASAL.baslik, { x: yansi(X0), y: SATIR[0] + 0.268, boy: dilde(0.0610, 0.0760, 0.0720), sure: 1.30, tohum: 311 }, dilde(1.12, 1.12, 0.86)), Z('masal', 0.55), 0.0082);
+export const BASLIK = par(sigdir(MASAL.baslik, { satirAra: 2.35, x: yansi(X0), y: SATIR[0] + dilde(0.268, 0.268, 0.322), boy: dilde(0.0610, 0.0760, 0.0720), sure: 1.30, tohum: 311 }, dilde(1.12, 1.12, 0.86)), Z('masal', 0.55), 0.0082);
 export const ALT = par(sigdir(MASAL.alt, { x: yansi(X0), y: SATIR[K.length - 1] - 0.118, boy: 0.0345, sure: 0.85, tohum: 341 }, 1.02), Z('masal', 8.25), 0.0050);
 export const BASLIK_SON = [Z('donus', 0), Z('donus', 0.32)];
-export const DONUP = par(sigdir(dilde('Dönüp arkamıza baktık.', 'Then we looked back.', 'التفتنا إلى الوراء.'), { x: yansi(X0), y: SATIR[0] + 0.268, boy: dilde(0.0610, 0.0650, 0.0720), sure: dilde(1.85, 1.75), tohum: 351 }, dilde(1.22, 1.22, 0.86)), Z('donus', 0.32), 0.0082);
+export const DONUP = par(sigdir(dilde('Dönüp arkamıza baktık.', 'Then we looked back.', UZAY_AR.donup), { x: yansi(X0), y: SATIR[0] + 0.268, boy: dilde(0.0610, 0.0650, 0.0720), sure: dilde(1.85, 1.75), tohum: 351 }, dilde(1.22, 1.22, 0.86)), Z('donus', 0.32), 0.0082);
 export const DONUP_SON = [Z('donus', 3.7), Z('donus', 4.6)];
 /** Uzayda duran çetele takımı (başlık ve alt satır ayrı, onlar tahtaya kalmaz) */
 export const TAKIM = [CIZIKLER, ...ETIKET, ...RAKAM];

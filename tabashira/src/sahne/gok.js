@@ -2,12 +2,13 @@
 //   gokGLSL : gokRengi(d) bulutsuz gök ışıması, sis(c, kam, p) hava perspektifi, gunesIsigi() güneş ışınımı, gokOrtami(n) gölgede kalan yüzeye düşen gök ışığı
 //   b.gok   : { uGece (0 altın saat .. 1 gece), uGunes (güneşe doğru birim yön; gece indikçe alçalır), uBulut (döşenebilir gürültü dokusu) }
 import * as THREE from 'three';
-import { Z, yum } from '../cekirdek/plan.js';
+import { Z, ADIM, yum } from '../cekirdek/plan.js';
+import { AR } from '../cekirdek/dil.js';
 import { GUNES, SINIF, PENCERE } from '../cekirdek/dunya.js';
 import { Gecis } from '../cekirdek/motor.js';
 
 /** 0 altın saat, 1 tam gece. Güneş sokakta koşarken batar; rıhtıma varınca ufukta son bir bakır çizgi kalır, yazı yazılırken o da söner. */
-export const geceT = T => T < Z('donus', 0) ? 0.80 * yum(Z('dere', 2.0), Z('dere', 7.8), T) + 0.20 * yum(Z('dere', 7.6), Z('dere', 11.6), T) : 0;
+export const geceT = T => AR && T < Z('donus', 0) ? (t => 0.07 * yum(6, 14, t) + 0.10 * yum(14, 19.5, t) + 0.63 * yum(19.6, 23.0, t) + 0.20 * yum(22.8, 26.5, t))(T - ADIM.dere.T0) : T < Z('donus', 0) ? 0.80 * yum(Z('dere', 2.0), Z('dere', 7.8), T) + 0.20 * yum(Z('dere', 7.6), Z('dere', 11.6), T) : 0;
 /** Güneşin yönü: g=0'da sınıfın ışığıyla aynı, sonra sağa kayarak batar. */
 const _az0 = Math.atan2(GUNES.z, -GUNES.x), _yk0 = Math.asin(GUNES.y);
 export const gunesYonu = (g, o = new THREE.Vector3()) => { const yk = _yk0 - g * 22.5 * Math.PI / 180, az = _az0 - g * 10 * Math.PI / 180; return o.set(-Math.cos(az) * Math.cos(yk), Math.sin(yk), Math.sin(az) * Math.cos(yk)); };

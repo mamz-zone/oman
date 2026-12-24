@@ -8,12 +8,14 @@ import { IZ, KIYI_IZ } from './bogaz/arazi.js';
 import { kentKur } from './bogaz/kentag.js';
 import { simgeKur } from './bogaz/simgeag.js';
 import { tekneKur } from './bogaz/tekne.js';
+import { kubraKur } from './oman/kubra.js';
+import { AR } from '../cekirdek/dil.js';
 import { Dalga, Ayna, suMalzemesi, SU_Y } from './bogaz/su.js';
 
 export async function kur(b) {
   const kok = new THREE.Group(); b.sahne.add(kok);
   const ortak = { ...b.gok, uKam: b.U.uKam, uTa: b.U.uTa, uPiksel: b.U.uPiksel, uAyna: { value: 0 }, uGoz: { value: new THREE.Vector3() }, uPikselB: { value: 0.001 }, uOlc: { value: 1 }, uKat: { value: 1 } }; Object.defineProperty(ortak, 'isikU', { value: ortak, enumerable: false });
-  const yans = new THREE.Group(); kok.add(yans); const simge = simgeKur(b, ortak), kent = kentKur(b, ortak, simge.isik), tekne = tekneKur(b, ortak); yans.add(kent, simge.kok, tekne.kok);
+  const yans = new THREE.Group(); kok.add(yans); const simge = simgeKur(b, ortak), kent = kentKur(b, ortak, simge.isik), tekne = tekneKur(b, ortak); yans.add(kent, simge.kok, tekne.kok); if (AR) yans.add(kubraKur(b, ortak));
   // kıyıya uzaklık dokusu (su için)
   const h = new Uint16Array(KIYI_IZ.length); for (let i = 0; i < h.length; i++) h[i] = THREE.DataUtils.toHalfFloat(Math.max(-4000, Math.min(4000, KIYI_IZ[i]))); const sd = new THREE.DataTexture(h, IZ.nx, IZ.nz, THREE.RedFormat, THREE.HalfFloatType); sd.minFilter = sd.magFilter = THREE.LinearFilter; sd.needsUpdate = true;
   const dalga = new Dalga(b.r), ayna = new Ayna(b.r), su = suMalzemesi(b, ortak, dalga, ayna, { doku: sd, k: new THREE.Vector4(IZ.x0 - IZ.a / 2, IZ.z0 - IZ.a / 2, 1 / (IZ.nx * IZ.a), 1 / (IZ.nz * IZ.a)) });

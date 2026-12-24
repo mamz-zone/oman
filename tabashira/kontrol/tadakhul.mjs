@@ -1,0 +1,14 @@
+#!/usr/bin/env node
+// يفحص تداخل الجمل: لكل جملتين تظهران معاً على نفس السطح، أقرب مسافة بين حبريهما، وخروج أي جملة عن السبورة أو الشاشة.
+//   node kontrol/tadakhul.mjs
+import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url'; process.env.TEB_DIL = 'ar';
+const K = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..') + '/src/', al = f => import(pathToFileURL(K + f));
+const { YAZILAR } = await al('cekirdek/yazilar.js'), { BESMELE } = await al('cekirdek/arapca.js'), { diz } = await al('yazi/yazi.js'), { Z } = await al('cekirdek/plan.js'), S = await al('sahne/galaksi/soz.js'), { TAHTA } = await al('cekirdek/dunya.js');
+const nok = V => V.flatMap(v => Array.from(v.x, (x, i) => [x, v.y[i]])), L = YAZILAR.map(y => ({ id: y.id, yer: y.yer, a: y.T, b: y.yer === 'tahta' && y.id.startsWith('arpa') || y.id === 'uc' ? Z('az', 0.6) : y.son, P: nok(y.dizi.vurus), k: y.kalin, H: y.d.H }));
+L.push({ id: 'besmele', yer: 'tahta', a: -9, b: 1e9, P: nok(diz(BESMELE.metin, { ...BESMELE, sure: 1, tohum: 9, titreme: 0.6 }).vurus), k: BESMELE.kalin, H: 1 });
+for (const y of L) if (y.yer === 'tahta' && y.a < Z('arpa', 0) && y.id !== 'besmele') y.b = Z('arpa', 1.2);
+for (const y of L) if (y.yer === 'tahta' && y.b > 1e8 && y.a > 0 && y.a < Z('donus', 0)) y.b = Z('donus', 0);
+const uz = (id, o, a, b) => L.push({ id, yer: 'uzay', a, b, P: nok(o.vurus), k: o.kalin, H: 1 }); S.TAKIM.forEach((o, i) => uz(i ? 'takim' + i : 'cetele', o, Z('masal', 0), Z('sil', 6))); uz('baslik', S.BASLIK, Z('masal', 0), Z('donus', 0)); uz('alt', S.ALT, Z('masal', 0), Z('donus', 0)); uz('donup', S.DONUP, Z('donus', 0.4), Z('donus', 4));
+let hata = 0; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const A = L[i], B = L[j]; if (A.yer !== B.yer || A.a >= B.b || B.a >= A.b) continue; let m = 1e9; for (const p of A.P) for (const q of B.P) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < m) m = d; } const bos = m - (A.k + B.k) / 2; const sinir = Math.max(A.k, B.k) * 0.8; if (bos < sinir) { hata++; console.log(bos < 0 ? 'تداخل ' : 'ضيق   ', A.id, '×', B.id, 'المسافة', (bos * 100 / A.H).toFixed(2)); } }
+for (const y of L) { const X = y.P.map(p => p[0]), Y = y.P.map(p => p[1]), k = [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)]; if (y.yer === 'tahta' && (k[0] < TAHTA.x0 + 0.03 || k[1] > TAHTA.x1 - 0.03 || k[2] < TAHTA.y0 || k[3] > TAHTA.y1) && y.id !== 'evvel') { hata++; console.log('خارج السبورة', y.id, k.map(v => v.toFixed(2)).join(' ')); } if (y.yer.startsWith('gok') && (k[0] / y.H < -0.86 || k[1] / y.H > 0.86 || k[3] / y.H > 0.488 || k[2] / y.H < -0.47)) { hata++; console.log('خارج الشاشة', y.id, k.map(v => (v / y.H).toFixed(2)).join(' ')); } }
+console.log(hata ? hata + ' ملاحظة' : 'لا يوجد تداخل'); process.exitCode = hata ? 1 : 0;

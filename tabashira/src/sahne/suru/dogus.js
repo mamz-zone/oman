@@ -4,6 +4,7 @@ import { Z, yum, yum5, kis, kar, oran } from '../../cekirdek/plan.js';
 import { ekranDuzlemi, titre } from '../../cekirdek/kamera.js';
 import * as G from '../../cekirdek/glsl.js';
 import * as C from './cizim.js';
+import { AR } from '../../cekirdek/dil.js';
 import { kalkis, KALKIS } from './yol.js';
 const { sin, cos, exp, min, max, PI, floor } = Math, TAU = 2 * PI, V3 = a => new THREE.Vector3(...a);
 const PRE = { transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
@@ -15,7 +16,7 @@ vec3 geceIsik(vec3 n, vec3 v){ float nl = dot(n,LK), nv = max(dot(n,v),0.0); vec
 /** Tebeşir gövdesi: y ekseni uçtan (0) arkaya (L); yan yüz, yuvarlatılmış kenar, iki kapak */
 export function govdeGeo(L, R, kenar = 0.0008, n = 96) { const P = []; const kav = (y0, yon) => { for (let i = 0; i <= 6; i++) { const a = i / 6 * PI / 2; P.push([y0 + yon * (kenar - kenar * cos(a)) * 1, 0, a, yon]); } }; void kav;
   const prof = [[0, 0, 0, -1], [0, (R - kenar) * .5, 0, -1], [0, R - kenar, 0, -1]]; for (let i = 1; i <= 6; i++) { const a = i / 6 * PI / 2; prof.push([kenar - kenar * cos(a), R - kenar + kenar * sin(a), sin(a), -cos(a)]); } for (let i = 1; i < 40; i++) prof.push([kar(kenar, L - kenar, i / 40), R, 1, 0]); for (let i = 0; i <= 6; i++) { const a = i / 6 * PI / 2; prof.push([L - kenar + kenar * sin(a), R - kenar + kenar * cos(a), cos(a), sin(a)]); } prof.push([L, (R - kenar) * .5, 0, 1], [L, 0, 0, 1]); void P;
-  const p = [], q = [], s = [], ix = [], m = prof.length; for (let i = 0; i < m; i++) for (let j = 0; j <= n; j++) { const f = j / n * TAU, [y, r, nr, ny] = prof[i]; p.push(r * cos(f), r * sin(f), y); q.push(nr * cos(f), nr * sin(f), ny); s.push(y / L, f, r / R); } for (let i = 0; i < m - 1; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j, b = a + n + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
+  const p = [], q = [], s = [], ix = [], m = prof.length; for (let i = 0; i < m; i++) for (let j = 0; j <= n; j++) { const f = j / n * TAU, [y, r, nr, ny] = prof[i]; const z_ = y / L, r_ = AR ? r * (z_ < .03 ? .30 : z_ < .10 ? kar(.34, .62, (z_ - .03) / .07) : z_ < .13 ? kar(.62, 1, (z_ - .10) / .03) : z_ > .735 ? 1.08 : 1) : r; p.push(r_ * cos(f), r_ * sin(f), y); q.push(nr * cos(f), nr * sin(f), ny); s.push(y / L, f, r / R); } for (let i = 0; i < m - 1; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j, b = a + n + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('nrm', new THREE.Float32BufferAttribute(q, 3)); g.setAttribute('sf', new THREE.Float32BufferAttribute(s, 3)); g.setIndex(ix); return g; }
 
 export function dogusKur(b) {
@@ -50,7 +51,7 @@ export function dogusKur(b) {
           // katı hal: ince taneli, saten yüzey
           float ti = dg2(ms*vec2(2600.0,2600.0))*0.6 + dg2(ms*vec2(900.0,5200.0)+7.0)*0.4, bu = dg2(ms*vec2(240.0,420.0)+3.0); vec2 e2 = vec2(0.0003,0.0); float h0 = dg2(ms*1900.0)*0.6 + dg2(vec2(ms.x*260.0, ms.y*3400.0))*0.4, hx = dg2((ms+e2.xy)*1900.0)*0.6 + dg2(vec2((ms.x+e2.x)*260.0, ms.y*3400.0))*0.4, hy = dg2((ms+e2.yx)*1900.0)*0.6 + dg2(vec2(ms.x*260.0, (ms.y+e2.x)*3400.0))*0.4;
           vec3 T1 = normalize(cross(N, vec3(0.13,0.2,0.97))), T2 = cross(N,T1); vec3 n = normalize(N - (T1*(hx-h0) + T2*(hy-h0))*0.42*uPur*clamp(1.0 - fwidth(ms.x)*900.0, 0.0, 1.0));
-          vec3 alb = vec3(0.90,0.892,0.858)*(1.0 - 0.10*uPur*ti - 0.05*uPur*bu); if(kap > 0.0 && abs(N.x)+abs(N.y)+abs(N.z) > 0.0){ vec2 kp = vF*vS.z*uR; float go = dg2(kp*1300.0+5.0)*0.5 + dg2(kp*3400.0)*0.5, iz2 = 0.5+0.5*sin(length(kp - vec2(0.0007,-0.0004))*9000.0 + 2.0*dg2(kp*700.0)); alb *= mix(1.0, 0.80 + 0.17*smoothstep(0.18,0.55,go) + 0.05*iz2, kap*step(vS.z,0.985)); }
+          vec3 alb = vec3(0.90,0.892,0.858)*(1.0 - 0.10*uPur*ti - 0.05*uPur*bu); ${AR ? 'alb = vec3(0.86,0.86,0.84); { float z_ = vS.x; vec3 kz = vec3(0.62,0.02,0.02); alb = mix(alb, kz, max(step(z_, 0.045), max(step(0.735, z_), step(0.64, z_)*step(z_, 0.665)))); }' : ''} if(kap > 0.0 && abs(N.x)+abs(N.y)+abs(N.z) > 0.0){ vec2 kp = vF*vS.z*uR; float go = dg2(kp*1300.0+5.0)*0.5 + dg2(kp*3400.0)*0.5, iz2 = 0.5+0.5*sin(length(kp - vec2(0.0007,-0.0004))*9000.0 + 2.0*dg2(kp*700.0)); alb *= mix(1.0, 0.80 + 0.17*smoothstep(0.18,0.55,go) + 0.05*iz2, kap*step(vS.z,0.985)); }
           vec3 kati = alb*geceIsik(n, v); { vec3 h = normalize(LK+v); float nh = max(dot(n,h),0.0), p2 = mix(0.13, 0.30, uPur); kati += vec3(0.95,1.0,0.96)*D_ggx(nh,p2)*V_smith(max(dot(n,v),1e-3),max(dot(n,LK),1e-3),p2)*max(dot(n,LK),0.0)*mix(0.16, 0.06, uPur); }
           kati += vec3(0.90,0.91,0.86)*uSicak*(0.55 + 0.45*pow(1.0-max(dot(n,v),0.0),1.5)); vec3 cizgi = vec3(0.86,0.85,0.80)*${tip === 2 ? '0.74' : '1.35'}; float pay = max(smoothstep(0.05,0.6,bd)*(1.0-smoothstep(0.35,1.0,dd)), 1.0-smoothstep(0.0,0.10,dd)); vec3 c = mix(kati, cizgi, pay); a *= uSon; o = vec4(c*a, a); }` }), sira);
     return { o, u, G: G0 }; };

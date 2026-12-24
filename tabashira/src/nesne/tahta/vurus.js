@@ -3,12 +3,14 @@
 //  r: birikim (basınç x temas; 0..1)   g: çizginin çevresine saçılan ince toz
 import * as THREE from 'three';
 import * as G from '../../cekirdek/glsl.js';
+import { AR } from '../../cekirdek/dil.js';
 
 export const izGLSL = /* glsl */`
 // Tebeşirin bıraktığı iz. sx: vuruş boyunca (m), dy: enine (m), dist: eksene uzaklık, tek: teksel boyu (m)
 const vec2 YATIK = vec2(0.8497,-0.5273);                                   // elde tutulan tebeşirin tahtadaki izdüşümü
 float bant(float tek, float dalga){ return 1.0 - smoothstep(0.30, 0.85, tek/dalga); }
 float tebesirIzi(vec2 m, vec2 t, float s, float dy, float dist, float kal, float p, float toh, float tek){
+  ${AR ? 'return (1.0 - smoothstep(0.84, 1.0, dist/(0.5*kal*(0.90 + 0.10*p) + 0.0002*(dg2(m*900.0) - 0.5))))*0.9;' : ''}
   vec2 n = vec2(-t.y, t.x); float c = dot(t, YATIK), yan = dot(n, YATIK), taraf = dy > 0.0 ? 3.7 : 19.3;
   float w = 0.5*kal*mix(1.08, 0.80, c*c)*(0.86 + 0.20*p);                  // eğik aşınmış uç: kalınlık yöne göre değişir
   float k1 = dg2(vec2(s*70.0/(kal*90.0+0.1), toh*31.7+taraf)), k2 = dg2(vec2(s*310.0, toh*11.3+taraf)), k3 = dg2(vec2(s*1100.0, toh*5.1+taraf));

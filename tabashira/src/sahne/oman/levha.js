@@ -1,0 +1,12 @@
+// اللوحات المكتوبة على الطريق والسوق: تُرسم مرة على قماشة واحدة.
+export const YAZI = { // نص: [سطر, خلفية, لون, شكل]
+  sahwa: [['برج الصحوة'], '#7a4a1e', '#fff'], majmar: [['دوار المجمر'], '#7a4a1e', '#fff'], nizwa: [['قلعة نزوى'], '#7a4a1e', '#fff'], hajra: [['ممشى حجرة الشيخ', 'وادي المعاول'], '#7a4a1e', '#fff'], abyad: [['قرية الأبيض', 'ولاية نخل'], '#7a4a1e', '#fff'],
+  y1: [['مطرح', '↑'], '#0d6b3c', '#fff'], y2: [['نزوى ١٦٠ كم', '↑'], '#0d6b3c', '#fff'], y3: [['نخل ٩٠ كم', '↑'], '#0d6b3c', '#fff'], y4: [['شارع السلطان قابوس', '↑'], '#0d4f8b', '#fff'], y5: [['مسقط الكبرى', '↑'], '#0d6b3c', '#fff'],
+  suq: [['سوق مطرح'], '#5b3417', '#f3d58a'], d1: [['حلوى عمانية'], '#7d1f1c', '#f7e2b0'], d2: [['لبان ظفاري'], '#23523c', '#f4ead0'], d3: [['خناجر وفضيات'], '#2b2a33', '#e9d9a6'], d4: [['بخور وعطور'], '#5a2348', '#f3dcc0'], d5: [['كميم ومصار'], '#1f4668', '#f2efe4'], d6: [['بهارات'], '#a8551a', '#fff2d8'], d7: [['قهوة عمانية'], '#3b2416', '#f1d9a8'], d8: [['فخار بهلا'], '#8a4a2a', '#fbead0'], d9: [['تمور وعسل'], '#6b4a14', '#fdf0cc'],
+  mdrs: [['مدرسة عمان'], '#f4efe2', '#8a1d1a'],
+};
+export function levhaYap(THREE) {
+  const W = 2048, H = 2048, S = 4, ad = Object.keys(YAZI), R = Math.ceil(ad.length / S), cw = W / S, ch = Math.floor(H / Math.max(R, 7)), cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H }), g = cv.getContext('2d'), yer = {};
+  ad.forEach((k, i) => { const [L, b, c] = YAZI[k], x = (i % S) * cw, y = Math.floor(i / S) * ch; g.fillStyle = b; g.fillRect(x, y, cw, ch); g.strokeStyle = c; g.lineWidth = 6; g.globalAlpha = 0.85; g.strokeRect(x + 14, y + 14, cw - 28, ch - 28); g.globalAlpha = 1; g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; const n = L.length; L.forEach((t, j) => { let f = n > 1 ? (j ? ch * 0.27 : ch * 0.36) : ch * 0.46; do { g.font = `bold ${f}px "Noto Naskh Arabic","Geeza Pro","Segoe UI","DejaVu Sans",Tahoma,sans-serif`; f *= 0.94; } while (g.measureText(t).width > cw - 64); g.fillText(t, x + cw / 2, y + ch * (n > 1 ? (j ? 0.74 : 0.34) : 0.52)); }); yer[k] = [(x + 4) / W, (y + 4) / H, (x + cw - 4) / W, (y + ch - 4) / H]; });
+  const t = new THREE.CanvasTexture(cv); t.flipY = false; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return { t, yer };
+}

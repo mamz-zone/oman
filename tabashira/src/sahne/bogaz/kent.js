@@ -1,20 +1,22 @@
+import { AR } from '../../cekirdek/dil.js';
 // Kent üreteci: arazinin eğimini izleyen sokaklar, sokağa dizilen yapılar, lambalar, yanan pencereler, korular. Saf JS, tek tohum.
 import { kis, kar, yum, rast, eg, fbm, IZ, kiyi, yaka, yerH, yolUzak, KIYI_K, KIYI_B } from './arazi.js';
 import { KIYI, KARSI_X, DENIZ_Y } from '../../cekirdek/dunya.js';
 
 // ---- simge yapıların yerleri ----
-export const CAMI = [ // x, z, boy (ana kubbe yarıçapı m), minare sayısı, dönme
+export const CAMI = AR ? [] : [ // x, z, boy (ana kubbe yarıçapı m), minare sayısı, dönme
   { x: -2150, z: -395, r: 14, m: 2, a: 0.35, h: 70 }, { x: -2150, z: 345, r: 14.5, m: 4, a: -0.25, h: 63 }, { x: -2060, z: 1100, r: 12, m: 2, a: 0.1, h: 56 }, { x: -372, z: 742, r: 12.5, m: 2, a: 0.25, h: 60 },
   { x: -2560, z: 1560, r: 9, m: 2, a: 0.5, h: 46 }, { x: -350, z: 2010, r: 10, m: 2, a: -0.3, h: 48 }, { x: -2360, z: -1400, r: 10, m: 2, a: 0.2, h: 50 }, { x: -2900, z: -330, r: 10, m: 2, a: 0.9, h: 50 }, { x: -2036, z: 58, r: 6, m: 1, a: 0.0, h: 32 }, { x: -470, z: 1520, r: 6, m: 1, a: 0.4, h: 30 }];
 export const MEYDAN = [{ x: KARSI_X - 30, z: 0, r: 46, g: 1.0 }, { x: -2010, z: 1010, r: 30, g: 0.45 }, { x: -498, z: 640, r: 38, g: 0.7 }, { x: -2130, z: -520, r: 34, g: 0.6 }];
-export const KOPRU = [ // ana köprü (yukarıdan) ve haliç köprüsü (rıhtımdan)
+export const KOPRU = AR ? [] : [ // ana köprü (yukarıdan) ve haliç köprüsü (rıhtımdan)
   { x0: -548, z0: 1650, x1: -1846, z1: 1692, tz: [0.085, 0.915], y: 58, kule: 150, sarkma: 78, ad: 'ana' }, { x0: -2232, z0: -520, x1: -2252, z1: -1206, tz: [0.165, 0.835], y: 42, kule: 104, sarkma: 50, ad: 'halic' }];
-export const SARAY = [ // kıyı sarayları: denize bakan uzun, aydınlık cepheler
+export const SARAY = AR ? [] : [ // kıyı sarayları: denize bakan uzun, aydınlık cepheler
   { x: -2004, z: 205, a: -Math.PI / 2 + 0.05, L: 118, d: 17, h: 12 }, { x: -1935, z: 640, a: -Math.PI / 2 - 0.02, L: 150, d: 18, h: 13 }, { x: -1996, z: -168, a: -Math.PI / 2 - 0.05, L: 86, d: 15, h: 11 }, { x: -521, z: 760, a: Math.PI / 2 - 0.45, L: 92, d: 15, h: 11 }, { x: -1795, z: 1500, a: -Math.PI / 2 - 0.12, L: 96, d: 15, h: 11 }, { x: -2520, z: -628, a: Math.PI - 0.04, L: 100, d: 15, h: 11 }];
 const KORU = [{ x: -2130, z: 610, a: 130, b: 150 }, { x: -2060, z: 1500, a: 170, b: 130 }, { x: -2330, z: 1240, a: 170, b: 150 }, { x: -2350, z: -330, a: 120, b: 100 }, { x: -2200, z: 2500, a: 260, b: 240 }, { x: -2480, z: 300, a: 130, b: 220 }, { x: -2300, z: -1330, a: 120, b: 110 }, { x: -300, z: 470, a: 130, b: 105 }, { x: -330, z: 1240, a: 150, b: 130 }, { x: -470, z: 1880, a: 120, b: 150 }, { x: -90, z: 880, a: 210, b: 150 }, { x: -640, z: 2680, a: 230, b: 260 }, { x: -260, z: -330, a: 120, b: 130 }];
 /** 0..1 koruluk */
-export function koru(x, z) { let k = yum(0.20, 0.34, fbm(x / 430 + 7, z / 430, 3, 610)); for (const q of KORU) { const d = ((x - q.x) / q.a) ** 2 + ((z - q.z) / q.b) ** 2; if (d < 2.2) k = Math.max(k, 1 - yum(0.72, 1.25, d + 0.35 * fbm(x / 60, z / 60, 2, 620))); } return k; }
-const bolge = (x, z) => { const s = kiyi(x, z); if (s < 15 || z < -1750 || z > 4500) return 0; const y = yaka(x, z); if (y === 1) { if (x < -3900 || s > (z > 2700 ? 620 : 980)) return 0; } else { if (z < -620 || s > (z > 2700 ? 620 : 900) || yolUzak(x, z) < 78) return 0; } return y; };
+export function koru(x, z) { if (AR) return 0; let k = yum(0.20, 0.34, fbm(x / 430 + 7, z / 430, 3, 610)); for (const q of KORU) { const d = ((x - q.x) / q.a) ** 2 + ((z - q.z) / q.b) ** 2; if (d < 2.2) k = Math.max(k, 1 - yum(0.72, 1.25, d + 0.35 * fbm(x / 60, z / 60, 2, 620))); } return k; }
+const bolge = (x, z) => { const s = kiyi(x, z); if (AR && x > -640 && z > -900 && z < 900) return 0;   // جانبنا: الطريق العماني وجباله (sahne/oman.js)
+  if (s < 15 || z < -1750 || z > 4500) return 0; const y = yaka(x, z); if (y === 1) { if (x < -3900 || s > (z > 2700 ? 620 : 980)) return 0; } else { if (z < -620 || s > (z > 2700 ? 620 : 900) || yolUzak(x, z) < 78) return 0; } return y; };
 
 // ---- yön alanı ----
 const E = 14; const eğim = (x, z) => { const s = kiyi(x, z), w = 0.34 * Math.exp(-Math.max(0, s) / 95) + 0.03; let gx = (yerH(x + E, z) - yerH(x - E, z)) / (2 * E), gz = (yerH(x, z + E) - yerH(x, z - E)) / (2 * E); const kx = (kiyi(x + E, z) - kiyi(x - E, z)) / (2 * E), kz = (kiyi(x, z + E) - kiyi(x, z - E)) / (2 * E); gx += kx * w; gz += kz * w; const a = Math.atan2(gz, gx) + 0.42 * eg(x / 270, z / 270, 700); return a; };
@@ -58,7 +60,7 @@ export const YAPI = []; {
     const manzara = px > KIYI.x - 5 && px < -30 && pz > 60 && pz < 470; if (manzara) { kat = Math.min(kat, 1 + Math.round(R() * 1.2)); en = Math.min(en, 12); }
     const o = s.en + 1.9 + der / 2, x = px - Math.sin(a) * o * yan, z = pz + Math.cos(a) * o * yan; if (kiyi(x, z) < der / 2 + 3 || !bolge(x, z) || !sig(x, z, a, en - 1.6, der - 0.8)) { art += 2.4; continue; } isaretle(x, z, a, en - 2.0, der - 1.0);
     const c = Math.cos(a), q = Math.sin(a); let y0 = 1e9, y1 = -1e9; for (const [e, f] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const h = yerH(x + c * e * en / 2 - q * f * der / 2, z + q * e * en / 2 + c * f * der / 2); y0 = Math.min(y0, h); y1 = Math.max(y1, h); }
-    const h = kat * 3.05 + 0.5 + (y1 - y0) * 0.8, duz = yali ? 0.08 : 0.22 + 0.5 * ust + (kat > 5 ? 0.4 : 0), w = Math.max(en, der), d = Math.min(en, der); YAPI.push({ x, z, y: y0 - 0.6, a: en >= der ? a : a + Math.PI / 2, w, d, h: h + 0.6, cati: R() < duz && !manzara ? 0 : d * (0.20 + 0.07 * R()), r: R(), tur: yali ? 2 : duz > 0.45 && kat > 4 ? 1 : 0, kat, u, yaka: yaka(x, z) }); art += en + (R() < 0.62 ? 0.3 + R() * 1.0 : 3 + R() * 9); } art -= L; } }
+    const h = kat * 3.05 + 0.5 + (y1 - y0) * 0.8, duz = yali ? 0.08 : 0.22 + 0.5 * ust + (kat > 5 ? 0.4 : 0), w = Math.max(en, der), d = Math.min(en, der); YAPI.push({ x, z, y: y0 - 0.6, a: en >= der ? a : a + Math.PI / 2, w, d, h: h + 0.6, cati: AR || R() < duz && !manzara ? 0 : d * (0.20 + 0.07 * R()), r: R(), tur: yali ? 2 : duz > 0.45 && kat > 4 ? 1 : 0, kat, u, yaka: yaka(x, z) }); art += en + (R() < 0.62 ? 0.3 + R() * 1.0 : 3 + R() * 9); } art -= L; } }
 }
 
 // uzakta yeni kentin kuleleri: ufka ölçek verir (köprünün gerisinde, yazıdan uzakta)

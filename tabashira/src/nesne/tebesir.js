@@ -20,6 +20,8 @@ import { silgiKur } from './tebesir/silgi.js';
 import { olukKur } from './tebesir/oluk.js';
 import { izKur } from './tebesir/iz.js';
 import { lekeKur } from './tebesir/leke.js';
+import { qalamKur } from './qalam.js';
+import { AR } from '../cekirdek/dil.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // tebeşirin gölgesini alan düzlemler
 const YUZ = {
@@ -37,6 +39,7 @@ export async function kur(b) {
   const kok = new THREE.Group(); b.sahne.add(kok); const hac = hacimKur(b.r), isk = isikU(b), tablo = tabloKur();
   const m = govdeMalzemesi(b, hac, isk), o = new THREE.Mesh(KUTU, m); o.frustumCulled = false; o.renderOrder = 20; kok.add(o);
   const gol = tebesirGolgesi(b, m.uniforms, isk), toz = tozKur(b, hac, tablo, isk, b.kalite < 0.75 ? 0.4 : 1), sil = silgiKur(b, hac, isk), olk = olukKur(b, hac, isk), iz = izKur(b, hac, isk), leke = lekeKur(b, hac, isk, kalemT(VURUS_T, 0).p.setZ(TAHTA.z), VURUS_T); for (const x of [leke.o, gol.o, ...toz.L, ...sil.L, ...olk.L]) kok.add(x);
+  const qalam = AR ? qalamKur(b) : null; if (qalam) kok.add(qalam.o, qalam.raf);
   // bulut ve iz: yumuşak oldukları için küçük hedefte çizilip sahneye tek örtüyle konur
   const elT = new ElTablosu(), elToz = tozKur(b, hac, elT, isk, 0.5); for (const x of elToz.L) kok.add(x);
   const kucuk = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), ayri = new THREE.Scene(); for (const x of [...toz.BL, ...elToz.BL, iz.o]) ayri.add(x);
@@ -67,6 +70,7 @@ export async function kur(b) {
     // sunanın eli: yalnız canlıda, kendi küçük tablosuyla
     if (!b.film && (b.el || ta - elT.sonTa < 5 && ta >= elT.sonTa)) { elT.guncelle(ta, b.el, k, b.silgi); const v = elToz.u; for (const n of ['vpA', 'vpB']) v[n].value = u[n].value; v.uSon.value = elT.son; v.yT.value = v.yTa.value = ta; for (const n of ['yDt', 'kL2', 'odak', 'acik', 'bokeh']) v[n].value = u[n].value; v.kP2.value.copy(k.p); v.kA2.value.copy(k.a); }
     { const g = !b.film && elT.son > 0 && ta - elT.sonTa < 5 && ta >= elT.sonTa; for (const x of [...elToz.L, ...elToz.BL]) x.visible = g; }
+    if (qalam) { qalam.guncelle(k, ic, ic ? kar : gece); for (const x of [o, leke.o, iz.o, ...toz.L, ...toz.BL, ...olk.L, ...elToz.L, ...elToz.BL]) x.visible = false; }
     ot.zP.value.set(e[10], e[14]); ot.ters.value.multiplyMatrices(kam.matrixWorld, kam.projectionMatrixInverse); ot.perde.value = !ic && kam.position.x > -4.3 || iz.o.visible && kam.position.x > -4.3 ? 1 : 0;
   },
   once(r, kam) { ortu.visible = ayri.children.some(x => x.visible); if (!ortu.visible) return; const bol = b.film ? 2 : 3, w = Math.ceil(b.motor.w / bol), h = Math.ceil(b.motor.h / bol); if (kucuk.width !== w || kucuk.height !== h) kucuk.setSize(w, h); r.setRenderTarget(kucuk); r.setClearColor(0, 0); r.clear(true, false, false); r.render(ayri, kam); r.setRenderTarget(null); } };

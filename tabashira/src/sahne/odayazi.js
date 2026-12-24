@@ -1,4 +1,5 @@
 // Yazının odayı kaplaması: satır satır taşar, güneş sönerken oda yazıdan ibaret kalır, bıçak gibi durur, toz olup dökülür.
+import { AKC } from '../cekirdek/tema.js';
 import * as THREE from 'three';
 import { Z, kis, yum, oran, karanlik } from '../cekirdek/plan.js';
 import { TAHTA, SINIF, MASA } from '../cekirdek/dunya.js';
@@ -29,7 +30,7 @@ export async function kur(b) {
       return E; }`;
   const KOP = `${kopmaGLSL} float kopar(vec3 p, vec3 n, vec2 m, float k, float ek){ if(uT < DOK) return 1.0; float e = mix(dg2(m*900.0)*0.45 + dg2(m*130.0)*0.55, 0.5, k), t = uT - DOK, s = n.y > 0.5 ? (t - 1.25 - 0.55*dalK(p.x*1.4,p.z*1.4))/0.8 : (t - max(0.12, kopma(p, n.y) + ek))/0.42; return 1.0 - smoothstep(e*0.75, e*0.75 + 0.25, s); }`;
   const harman = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
-  const BAS_FS = `precision highp float; precision highp int; out vec4 o; uniform sampler2D sayfa, sayfaIz; uniform float uT, uTa; uniform vec2 uAk; uniform float uYil; uniform vec2 uGir; ${b.isikGLSL} ${G.gurultu} ${G.tebesir} ${ISIK} ${KOP} const vec3 BEYAZ = vec3(0.86,0.85,0.80);
+  const BAS_FS = `precision highp float; precision highp int; out vec4 o; uniform sampler2D sayfa, sayfaIz; uniform float uT, uTa; uniform vec2 uAk; uniform float uYil; uniform vec2 uGir; ${b.isikGLSL} ${G.gurultu} ${G.tebesir} ${ISIK} ${KOP} const vec3 BEYAZ = ${AKC}${AR ? '*1.55' : ''};
     // sayfadan oku; bul: bu karede satır boyunca kayan yol (doku birimi). Kısa ise eşyönsüz süzgeç, uzunsa hız izi sayfası
     vec2 oku(vec2 k, vec2 gx, vec2 gy, float bul){ if(bul < 1e-6) return textureGrad(sayfa, k, gx, gy).rg; vec2 ax = gx, ay = gy; if(abs(gx.x) > abs(gy.x)) ax.x += sign(gx.x)*bul; else ay.x += sign(gy.x)*bul; float iz = smoothstep(0.004, 0.012, bul); return mix(textureGrad(sayfa, k, ax, ay).rg, vec2(textureGrad(sayfaIz, k, ax, ay).r, 0.0), iz); }`;
 

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as G from '../../cekirdek/glsl.js';
 import { TAHTA as T, OLUK } from '../../cekirdek/dunya.js';
+import { AR } from '../../cekirdek/dil.js';
 
 /** Kesiti (u: dışa doğru, z: duvardan) dört kenar boyunca döndürür; her nokta kendi dikdörtgenini çizer, köşeler kendiliğinden gönyeli olur. */
 function cerceveGeo() {
@@ -50,7 +51,7 @@ export function cerceveKur(b, U) {
       if(oluk){ float dip = exp(-max(k.y - 0.062, 0.0)/0.011) + 0.55*smoothstep(0.012, 0.0, 0.1215 - k.y)*step(k.y, 0.1235); toz = yk*(0.18 + 0.95*dip + 1.25*(top - 0.42) + 0.30*uYeni*(0.6+top)); toz *= 1.0 - 0.75*smoothstep(0.55, 0.75, dg2(vec2(wp.x*3.3 + 5.0, k.y*20.0)))*smoothstep(0.070,0.078,k.y)*(1.0 - 0.7*uYeni); toz += (1.0-yk)*0.10*smoothstep(0.45,0.8,top)*step(0.7, n.z); }
       else { float ic = smoothstep(0.004, 0.0, k.y); toz = yk*(id > 0.5 && id < 1.5 ? 0.95*ic : 0.35)*(0.5 + 0.9*top); toz += 0.10*smoothstep(0.50, 0.85, top)*(id > 0.5 && id < 1.5 ? 1.0 : 0.30) + 0.05*exp(-gn/0.010); }
       toz = clamp(toz, 0.0, 1.0); toz = mix(smoothstep(inc - 0.22, inc + 0.22, toz), toz, smoothstep(0.0006, 0.0025, px)); vec3 ct = vec3(0.74,0.725,0.67)*(0.86 + 0.22*inc);
-      vec3 c = mix(w.rgb, ct, toz); float pu = mix(w.a, 0.95, toz);
+      vec3 c = mix(w.rgb, ct, toz); float pu = mix(w.a, 0.95, toz); ${AR ? 'toz = 0.0; c = vec3(0.50,0.505,0.51)*(0.92 + 0.10*dg2(vec2(k.x*3.0 + id, k.z*900.0))); pu = 0.42; n = normalize(nn); if(!oluk) c *= 1.0 - 0.6*smoothstep(0.0008, 0.0, gn);' : ''}
       // ışık
       float ao = 1.0; if(oluk){ if(n.y > 0.4) ao = 0.45 + 0.55*smoothstep(0.058, 0.105, k.y); if(n.y < -0.4) ao = 0.35; } else ao = mix(1.0, 0.55, smoothstep(0.052, 0.036, wp.z)*step(k.y, 0.004));
       float gg = gunesGorurN(wp, nG, fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))); vec3 gi = gRenk*gGun*gg, L = c*(ortam(wp, n)*ao + gi*max(dot(n,gYon),0.0)*0.3183); L += pbr(n, v, gYon, vec3(0.0), 0.0, pu, gi)*(1.0-toz)*0.9;

@@ -5,6 +5,7 @@ import { Z, yum, yum5, kis, kar, oran } from '../../cekirdek/plan.js';
 import { ekranDuzlemi } from '../../cekirdek/kamera.js';
 import { DENIZ_Y } from '../../cekirdek/dunya.js';
 import * as G from '../../cekirdek/glsl.js';
+import { AR } from '../../cekirdek/dil.js';
 import { govdeGeo, geceIsikGLSL } from './dogus.js';
 import { D2, ZS, HF, ARA, SOL, SON3 } from './cizim.js';
 import { L0, R0, GEC, gec, LIM, TABAN_Y, KALKIS, siraT, merkez, yolZamani, sahnede, OZ, EKSEN } from './yol.js';
@@ -36,7 +37,7 @@ export function cogalmaKur(b) {
   const MF = /* glsl */`precision highp float; precision highp int; in vec3 vN, vP; in vec2 vS; flat in vec3 vD; out vec4 o; uniform vec3 uKam, uU, uV, uN; uniform float uSon; ${G.gurultu} ${geceIsikGLSL}
     void main(){ vec3 N = normalize(vN), v = normalize(uKam - vP); if(!gl_FrontFacing) discard; mat3 D = mat3(uU,uV,uN); vec3 n = N*D, vd = v*D; float dg = vD.x, s = vS.x, f = vS.y/6.2831853; float a = 1.0, cz = 0.0;
       if(dg < 1.0){ float M = 14.0, fr = abs(fract(s*M - f + 0.5) - 0.5)/M, w = max(fwidth(s*M - f)/M*0.75, 0.0035); cz = (1.0 - smoothstep(w*0.6, w*1.3, fr))*step(s, dg*2.4); float kn = 1.0 - smoothstep(0.10, 0.32, dot(N,v)); cz = max(cz, kn*step(s, dg*3.0)); float dl = smoothstep(0.40, 0.95, dg); a = max(cz, smoothstep(0.0, 0.25, dl - rast1(floor(s*60.0)+floor(f*24.0)*61.0)*0.75)); if(a < 0.02) discard; }
-      vec3 k = vec3(0.90,0.892,0.858)*geceIsik(n, vd)*(0.95+0.08*vD.z); vec3 c = mix(k + vec3(0.9,0.9,0.85)*0.11*exp(-max(dg-0.6,0.0)*1.2)*smoothstep(0.4,0.9,dg), vec3(0.86,0.85,0.80)*1.15, cz*(1.0-smoothstep(0.5,1.0,dg))); o = vec4(c*a, a)*uSon; }`;
+      vec3 k = ${AR ? 'mix(vec3(0.86,0.86,0.84), vec3(0.62,0.02,0.02), max(step(vS.x, 0.045), max(step(0.735, vS.x), step(0.64, vS.x)*step(vS.x, 0.665))))' : 'vec3(0.90,0.892,0.858)'}*geceIsik(n, vd)*(0.95+0.08*vD.z); vec3 c = mix(k + vec3(0.9,0.9,0.85)*0.11*exp(-max(dg-0.6,0.0)*1.2)*smoothstep(0.4,0.9,dg), vec3(0.86,0.85,0.80)*1.15, cz*(1.0-smoothstep(0.5,1.0,dg))); o = vec4(c*a, a)*uSon; }`;
   const UV = /* glsl */`${YER} uniform vec2 uBoy; uniform float uEnAz; out vec2 vq; flat out vec2 vL; flat out vec3 c0, c1; out float vK; void main(){ vec3 p, a; float s, dg, w; durus(p, a, s, dg, w); gl_Position = vec4(2.0,2.0,2.0,1.0); vq = vec2(0.0); vL = vec2(1.0); c0 = c1 = vec3(0.0); vK = 0.0; if(dg <= 0.0) return; float uz = distance(p, uKam), px = 2.0*${R0}*s/(uPiksel*uz); if(px >= 2.4 && uDag <= 0.0) return; float bo = ${L0.toFixed(3)}*s, sol = 1.0, toz = 0.0;
       if(uDag > 0.0){ vec4 q = dagil(p, fract(vec3(ek.w*5.1, ek.w*9.7, ra.w*7.3)), sol); p = q.xyz; toz = q.w; bo *= 1.0-toz; }
       vec3 q = p + a*bo; if(uAyna > 0.5){ p.y = 2.0*uDeniz-p.y; q.y = 2.0*uDeniz-q.y; } mat4 VP = projectionMatrix*viewMatrix; vec4 k1 = VP*vec4(p,1.0), k2 = VP*vec4(q,1.0); if(k1.w < 1.0 || k2.w < 1.0) return; vec2 yb = 0.5*uBoy, s1 = k1.xy/k1.w*yb, s2 = k2.xy/k2.w*yb, d = s2-s1; float L = length(d); d = L > 0.01 ? d/L : vec2(1.0,0.0); vec2 n = vec2(-d.y,d.x); float r = max(0.5*px, uEnAz*0.5); float g = min(1.0, pow(max(px,0.2)/uEnAz, uAyna > 0.5 ? 0.9 : 0.35));

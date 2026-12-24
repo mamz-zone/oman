@@ -1,5 +1,6 @@
 // Dökülüş: her tane bir harfin üstünde durur, kopma dalgası geçince düşer. Hepsi kapalı form: (T) -> yer.
 // Ayrıca: yazılırken uçuşan toz, doruktaki toz fırtınası, huzmede düşen hacimli perde.
+import { AKC } from '../../cekirdek/tema.js';
 import * as THREE from 'three';
 import { SINIF as S, SIRA, SIRALAR, MASA } from '../../cekirdek/dunya.js';
 import { YAZILAR } from '../../cekirdek/yazilar.js';
@@ -64,7 +65,7 @@ export function tozKur(b, sayfa, L, { akSon, ISIK, U, sayi = 1100000 }) {
       void main(){ float a = uT - DOK - td; if(a <= 0.0 || a > ek.x + 0.75){ gl_Position = vec4(2.0,2.0,2.0,1.0); gl_PointSize = 1.0; yus = 0.0; renk = vec4(0.0); return; }
         float inis = ek.x, vt = ek.y, tau = vt/9.81, al = min(a, inis); vec2 r = vec2(mod(ek.w, 256.0), floor(ek.w/256.0))/255.0; vec3 p = position; p.xz += savur(position, al, r); p.y -= vt*(al - tau*(1.0-exp(-al/tau)));
         float pay; gl_PointSize = tane(p, ek.z*0.001, pay); if(gorunmez(pay)){ gl_Position = vec4(2.0,2.0,2.0,1.0); renk = vec4(0.0); return; } float gn = gunesHizli(p);
-        vec3 E = gRenk*gGun*gn*0.36 + ortam(p, vec3(0.62,0.18,0.76)) + uKar*vec3(0.86,1.0,0.95)*(0.10 + 0.55*gn); pay *= (1.0 - smoothstep(0.1, 0.7, a - inis))*uSonum; renk = vec4(vec3(0.86,0.85,0.80)*E*pay, pay); }`, fragmentShader: TANE_FS });
+        vec3 E = gRenk*gGun*gn*0.36 + ortam(p, vec3(0.62,0.18,0.76)) + uKar*vec3(0.86,1.0,0.95)*(0.10 + 0.55*gn); pay *= (1.0 - smoothstep(0.1, 0.7, a - inis))*uSonum; renk = vec4(${AKC}*E*pay, pay); }`, fragmentShader: TANE_FS });
   return { ag: nokta(A.subarray(0, n * 8), 8, [['position', 3, 0], ['td', 1, 3], ['ek', 4, 4]], m, 8), n };
 }
 
@@ -84,7 +85,7 @@ export function ucusanToz(b, sayfa, L, { akis, ISIK, U, yazan = 130000, firtina 
       void main(){ float a = uT - ${DOK.toFixed(4)} - td, inis = hz.w; if(a <= 0.0 || a > inis + 0.6){ gl_Position = vec4(2.0,2.0,2.0,1.0); gl_PointSize = 1.0; yus = 0.0; renk = vec4(0.0); return; }
         float al = min(a, inis), s = 1.0 - exp(-al/0.38); vec3 p = position + hz.xyz*0.38*s; p.xz += savur(position, al, ek.zw)*0.8; p.y -= ek.x*(al - 0.12*(1.0-exp(-al/0.12)));
         float pay; gl_PointSize = tane(p, ek.y*0.001, pay); if(gorunmez(pay)){ gl_Position = vec4(2.0,2.0,2.0,1.0); renk = vec4(0.0); return; } float gn = gunesHizli(p);
-        vec3 E = gRenk*gGun*gn*0.36 + ortam(p, vec3(0.62,0.18,0.76)) + uKar*vec3(0.90,1.0,0.95)*(0.50 + 2.4*gn)*mix(1.0, 0.40, uSoru); pay *= smoothstep(0.0, 0.05, a)*(1.0 - smoothstep(0.0, 0.6, a - inis)); renk = vec4(vec3(0.86,0.85,0.80)*E*pay, pay); }`, fragmentShader: TANE_FS });
+        vec3 E = gRenk*gGun*gn*0.36 + ortam(p, vec3(0.62,0.18,0.76)) + uKar*vec3(0.90,1.0,0.95)*(0.50 + 2.4*gn)*mix(1.0, 0.40, uSoru); pay *= smoothstep(0.0, 0.05, a)*(1.0 - smoothstep(0.0, 0.6, a - inis)); renk = vec4(${AKC}*E*pay, pay); }`, fragmentShader: TANE_FS });
   return { ag: nokta(A.subarray(0, n * BOY), BOY, [['position', 3, 0], ['td', 1, 3], ['hz', 4, 4], ['ek', 4, 8]], m, 8), n };
 }
 
@@ -107,6 +108,6 @@ export function zerreKur(b, { ISIK, U, sayi = 3600 }) {
   const R = b.yazi.rastgele(515), A = new Float32Array(sayi * 7); for (let i = 0; i < sayi * 7; i++) A[i] = R();
   const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, ...HARMAN, vertexShader: `precision highp float; precision highp int; in vec4 ek; uniform float uTa; ${b.isikGLSL} ${ISIK} ${TANE_VS} flat out vec4 renk;
       void main(){ const vec3 K0 = vec3(-3.9,0.1,0.4), K = vec3(7.8,3.0,7.6); vec3 h = vec3((ek.x-0.5)*0.05, -0.012-0.02*ek.y, (ek.z-0.5)*0.05), u = fract(position + h*uTa/K), p = K0 + u*K + vec3(sin(uTa*0.31+ek.x*40.0), 0.6*sin(uTa*0.23+ek.y*40.0), cos(uTa*0.27+ek.z*40.0))*0.05; vec3 ke = min(u, 1.0-u)*K;
-        float pay; gl_PointSize = tane(p, 0.0005 + 0.0009*ek.w*ek.w, pay); float gn = gunesHizli(p), par = 0.5 + 0.9*pow(abs(sin(uTa*(0.4+ek.y)+ek.x*30.0)), 5.0); pay *= smoothstep(0.0, 0.15, min(ke.x, min(ke.y, ke.z)))*uKar; vec3 E = vec3(0.90,1.0,0.95)*(0.10 + 2.6*gn)*par; renk = vec4(vec3(0.86,0.85,0.80)*E*pay, pay*0.5); }`, fragmentShader: TANE_FS });
+        float pay; gl_PointSize = tane(p, 0.0005 + 0.0009*ek.w*ek.w, pay); float gn = gunesHizli(p), par = 0.5 + 0.9*pow(abs(sin(uTa*(0.4+ek.y)+ek.x*30.0)), 5.0); pay *= smoothstep(0.0, 0.15, min(ke.x, min(ke.y, ke.z)))*uKar; vec3 E = vec3(0.90,1.0,0.95)*(0.10 + 2.6*gn)*par; renk = vec4(${AKC}*E*pay, pay*0.5); }`, fragmentShader: TANE_FS });
   return { ag: nokta(A, 7, [['position', 3, 0], ['ek', 4, 3]], m, 8) };
 }
