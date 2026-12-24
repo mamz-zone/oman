@@ -73,11 +73,13 @@ export function renderEdit(clip, settings) {
   return renderClip(clip.stereo, { ...settings, normalize }, presetFx(settings.preset), productionOptions(clip.entry.production, clip.entry.loop)).channels;
 }
 
+const passageOf = (clip) => clip.entry.production && clip.entry.production.passage;
+
 /** Where the synced moment of the recording lands inside a render made with these settings. */
 function moment(clip, settings) {
   const sync = clip.entry.sync || "start";
   if (sync === "start") return 0;
-  clip.marks = clip.marks || { ...landmarks(clip.stereo), ...(clip.entry.moment ? { peak: climax(clip.stereo, clip.entry.moment) } : {}) };
+  clip.marks = clip.marks || { ...landmarks(clip.stereo), ...(passageOf(clip) ? { peak: passageOf(clip).lead } : clip.entry.moment ? { peak: climax(clip.stereo, clip.entry.moment) } : {}) };
   return mapMoment(sync === "peak" ? clip.marks.peak : clip.marks.end, clip.stereo[0].length / RATE, settings, presetFx(settings.preset));
 }
 

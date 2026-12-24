@@ -247,6 +247,11 @@ const AR = {
   "done.replaced": "استُبدل {n} من مقاطع الإضافة السابقة. للتراجع: Ctrl+Z.",
   "done.addtransitions": "أضف أصوات الانتقالات الآن",
   "err.NO_TRANSITIONS": "لم نجد انتقالات من هذا الحجم في الفيديو. جرّب «كل تغيّر مشهد» أو «كل قصة».",
+  "depth.title": "العمق والصدى",
+  "depth.light": "خفيف",
+  "depth.deep": "عميق",
+  "depth.deeper": "عميق جدًا",
+  "depth.hint": "يبدأ الصوت من الصمت، ويبلغ ذروته عند تغيّر المشهد، ثم يتلاشى صداه تدريجيًا.",
 };
 
 const EN = {
@@ -489,6 +494,11 @@ const EN = {
   "done.replaced": "Replaced {n} earlier clips from this plugin. Undo with Ctrl+Z.",
   "done.addtransitions": "Add transition sounds now",
   "err.NO_TRANSITIONS": "No transitions of this size were found. Try \"Every scene change\" or \"Every cut\".",
+  "depth.title": "Depth and echo",
+  "depth.light": "Light",
+  "depth.deep": "Deep",
+  "depth.deeper": "Very deep",
+  "depth.hint": "Each sound grows from silence, peaks as the scene changes, and its echo fades away.",
 };
 
 export const LANGUAGES = { ar: AR, en: EN };

@@ -33,6 +33,12 @@ const FIRM = {
   ambience: "Steady, even background",
 };
 
+/** What every scene transition shares, whatever it is made of. */
+const PASSAGE = {
+  whoosh: "Deep and full bodied with a low warm rumble underneath, swells slowly out of silence, then a long echo dies away in a huge dark hall",
+  riser: "Deep low foundation under it, swells slowly out of silence and keeps opening, then dissolves into the long echo of a huge dark hall",
+};
+
 /** Words of a hard sound removed; a description that was nothing else is replaced. */
 export function soften(prompt, category) {
   const out = prompt.replace(HARD, "").replace(/\b(?:with|and|of|a|an|the)\s*(?=[,.;]|$)/gi, "").replace(/\s+([,.;])/g, "$1").replace(/([,;.])(?:\s*[,;.])+/g, "$1").replace(/^[\s,;.]+|[\s,;]+$/g, "").replace(/\s{2,}/g, " ");
@@ -40,8 +46,8 @@ export function soften(prompt, category) {
 }
 
 /** The finished prompt. The technical part always fits; the description gives way. */
-export function craftPrompt(prompt, category, gentle) {
-  const tail = (gentle ? GENTLE[category] : FIRM[category]) || FIRM.foley, base = (gentle ? soften(prompt, category) : prompt).trim().replace(/[\s.,;]+$/, "");
+export function craftPrompt(prompt, category, gentle, passage = false) {
+  const tail = (passage && PASSAGE[category]) || (gentle ? GENTLE[category] : FIRM[category]) || FIRM.foley, base = (gentle ? soften(prompt, category) : prompt).trim().replace(/[\s.,;]+$/, "");
   const room = MAX_PROMPT - tail.length - 2;
   return `${base.length > room ? base.slice(0, room).replace(/[\s,;]+\S*$/, "") : base}. ${tail}`;
 }
@@ -50,6 +56,7 @@ const FIXES = {
   sudden: "Extremely gentle: rises out of silence over a full second",
   late: "The sound starts immediately, with no silence before it",
   bass: "Light and airy, no low frequencies",
+  thin: "Much deeper and heavier, a strong low body that fills the room",
   several: "Exactly one single sound, played once",
   empty: "The sound fills the whole length",
   early: "It keeps growing all the way and is loudest at the very end",

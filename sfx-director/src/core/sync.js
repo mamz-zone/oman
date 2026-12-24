@@ -30,12 +30,6 @@ export function climax(stereo, category) {
   return (((a + b + 1) / 2) * HOP) / RATE;
 }
 
-/** Cut a recording around its moment: as much before and after as the scene change has room for. */
-export function trimAround(stereo, { category, lead, tail }) {
-  const length = stereo[0].length / RATE, at = climax(stereo, category);
-  return { trimStart: Math.max(0, at - lead), trimEnd: Math.max(0, length - at - tail), room: at };
-}
-
 /* ---------- telling sounds apart ---------- */
 
 const SPLITS = [120, 250, 500, 900, 1600, 2800, 4800, 8500], SLICES = 6;

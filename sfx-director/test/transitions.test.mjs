@@ -149,7 +149,7 @@ test("sounds stay inside the room between transitions; a long dissolve gets a lo
   assert.deepEqual(sfx.filter((s) => s.category === "riser").map((s) => s.time), [6, 30]);
   for (const s of sfx) { const t = map.find((x) => x.id === s.transition.id); assert.ok(s.gentle && s.lead <= Math.max(1.2, t.before) && s.tail <= Math.max(0.3, t.after)); }
   const long = roomFor(map[1], "whoosh", true), short = roomFor(map[0], "whoosh", true);
-  assert.ok(long.lead > short.lead - 0.01 && long.lead + long.tail >= 1.6);
+  assert.ok(long.lead >= 1.5 && long.tail >= 1.2 && short.ring > 2, JSON.stringify([long, short]));
 });
 
 test("a run for transitions leaves other effects and the music alone; each can be cleared by itself", async () => {

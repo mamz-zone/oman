@@ -11,7 +11,7 @@ import { matchLoudness } from "./core/loudness.js";
 import { alignToFrames, buildMusic, packTracks, renderSfx, seatInMusic } from "./core/mix.js";
 import { generationJobs, mergePlans, normalizePlan, splitWindows } from "./core/plan.js";
 import { busGains, scoreTake } from "./core/production.js";
-import { SAME_SOUND, alignMusic, apart, portrait, trimAround } from "./core/sync.js";
+import { SAME_SOUND, alignMusic, apart, climax, portrait } from "./core/sync.js";
 import { transitionMap } from "./core/transitions.js";
 import { encodeWav } from "./core/wav.js";
 import { FrameExporter } from "./premiere/frames.js";
@@ -297,7 +297,7 @@ export class Session {
 
   /** Record a job's takes, keep the best, and store it for later projects. Returns seconds paid for. */
   async fillJob(job) {
-    const first = job.items[0], base = first.variation || 0, gentle = !!first.gentle, ask = { category: first.category, duration: job.seconds, gentle }, passage = first.transition;
+    const first = job.items[0], base = first.variation || 0, gentle = !!first.gentle, passage = !!first.passage, ask = { category: first.category, duration: job.seconds, gentle, passage };
     let best = null, paid = 0, prompt = job.prompt, takes = job.takes;
     for (let take = 0; take < takes; take++) {
       this.check();
@@ -324,8 +324,6 @@ export class Session {
     if (passage) {
       this.portraits.set(first.reuseKey, best.print);
       first.print = best.print;
-      const { trimStart, trimEnd } = trimAround(best.stereo, first);
-      Object.assign(first, { trimStart, trimEnd });
     }
     for (const item of job.items) {
       item.audio = best.stereo;
@@ -338,8 +336,7 @@ export class Session {
 
   /** What only matters for a transition: a climb that lasts, and a sound not heard before. */
   judgePassage(stereo, item, heard, print) {
-    const { room } = trimAround(stereo, item);
-    if (item.category === "riser" && room < item.lead * 0.6) heard.reasons.push("early");
+    if (item.category === "riser" && climax(stereo, "riser") < item.lead * 0.4) heard.reasons.push("early");
     for (const [key, other] of this.portraits || []) if (key !== item.reuseKey && apart(print, other) < SAME_SOUND) { heard.reasons.push("same"); break; }
     heard.ok = !heard.reasons.length;
   }
@@ -354,7 +351,6 @@ export class Session {
     item.audio = stereo;
     item.source = copy;
     item.error = null;
-    if (item.transition) Object.assign(item, trimAround(stereo, item), { room: undefined });
     if (describe) item.libraryId = await remember(bytes, { description: describe, seconds: stereo[0].length / RATE, category: item.category, source: "elevenlabs-library" });
   }
 
@@ -476,7 +472,7 @@ export class Session {
   }
 
   render(item) {
-    return renderSfx(item.audio, item, { rangeStart: 0, power: this.settings.power, levelFinish: resolveDesign(this.settings).finish });
+    return renderSfx(item.audio, item, { rangeStart: 0, power: this.settings.power, levelFinish: resolveDesign(this.settings).finish, depth: this.settings.passageDepth });
   }
 
   /** Render everything with its current settings and put it on the timeline. */

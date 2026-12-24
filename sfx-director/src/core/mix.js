@@ -1,13 +1,15 @@
 import { RATE, dbToGain, landmarks, limit, mapMoment, renderClip, FADE_CURVES } from "./dsp.js";
 import { POWER, TARGETS, loudness, matchLoudness, musicTarget } from "./loudness.js";
 import { ease, steady } from "./listen.js";
+import { buildPassage } from "./passage.js";
 import { climax } from "./sync.js";
 import { FINISH, GENTLE_FINISH } from "./production.js";
 import { presetFx } from "./presets.js";
 
 /** Loudness and finishing for a category; stored with the clip so later edits sound the same. */
-export function productionFor(category, power, levelFinish, gentle = false) {
+export function productionFor(category, power, levelFinish, gentle = false, passage = null) {
   const p = POWER[power] || POWER.strong, t = TARGETS[category] || TARGETS.foley;
+  if (passage) return { category, target: gentle ? -26 : t.target + p.gain, window: 0.6, finish: 0, passage: { ...passage, category, gentle } };
   // Gentle sounds have one place in the mix, however strong the rest is.
   if (gentle) return { category, target: Math.min(t.target, -20) + POWER.soft.gain, window: Math.max(0.4, t.window), finish: 1, gentle: true };
   return { category, target: t.target + p.gain, window: t.window, finish: Math.min(1.3, p.finish * levelFinish) };
@@ -30,21 +32,21 @@ export const productionOptions = (production, loop) => ({
  * hit or end lands on the event. `lead` is how much of the render falls before
  * the clip's start.
  */
-export function renderSfx(recording, item, { rangeStart = 0, power = "strong", levelFinish = 1 } = {}) {
-  const production = productionFor(item.category, power, levelFinish, item.gentle), stereo = prepareTake(recording, production), raw = landmarks(stereo);
-  if (item.transition && !raw.silent) raw.peak = climax(stereo, item.category);
+export function renderSfx(recording, item, { rangeStart = 0, power = "strong", levelFinish = 1, depth = "deep" } = {}) {
+  const production = productionFor(item.category, power, levelFinish, item.gentle, item.passage ? { lead: item.lead, tail: item.tail, ring: item.ring, depth } : null), stereo = prepareTake(recording, production), raw = landmarks(stereo);
+  if (item.passage) raw.peak = item.lead;
   if (raw.silent) throw new Error("SILENT_AUDIO");
   const loop = item.category === "ambience" && item.duration > stereo[0].length / RATE + 0.05 ? item.duration : 0;
-  const trimStart = item.trimStart ?? (item.category === "ambience" ? 0 : Math.max(0, raw.onset - (item.gentle ? 0.4 : 0.004)));
+  const trimStart = item.trimStart ?? (item.passage || item.category === "ambience" ? 0 : Math.max(0, raw.onset - (item.gentle ? 0.4 : 0.004)));
   const settings = { ...clipSettings(item), trimStart };
   const { channels, duration } = renderClip(stereo, settings, presetFx(item.preset), productionOptions(production, loop));
   // Measured on the recording and mapped through the edits, because effects blur what they return.
   const offset = item.sync === "start" ? 0 : mapMoment(item.sync === "peak" ? raw.peak : raw.end, stereo[0].length / RATE, settings, presetFx(item.preset));
   let start = item.time - offset + (item.nudge || 0);
-  if (item.transition) {
+  if (item.passage && !(item.fx && item.fx.speed)) {
     // Finishing and fades can move the loudest moment a little: aim with what will be heard.
     const heard = climax(channels, item.category);
-    if (Math.abs(heard - offset) < 0.4) start = item.time - heard + (item.nudge || 0);
+    if (Math.abs(heard - offset) < 0.3) start = item.time - heard + (item.nudge || 0);
   }
   let out = channels, lead = 0;
   if (start < rangeStart) {
@@ -57,8 +59,22 @@ export function renderSfx(recording, item, { rangeStart = 0, power = "strong", l
   return { channels: out, start, duration: Math.min(duration, out[0].length / RATE), settings, lead, loop, production };
 }
 
-/** What happens to a recording before any editing: a gentle one can never start suddenly. */
-export const prepareTake = (stereo, production) => (production && production.gentle ? ease(stereo) : stereo);
+/**
+ * What happens to a recording before any editing: a transition is built from
+ * it, and a gentle sound can never start suddenly. Kept, because listening,
+ * placing and editing all ask for the same result.
+ */
+const built = new WeakMap();
+export function prepareTake(stereo, production) {
+  if (!production) return stereo;
+  if (!production.passage) return production.gentle ? ease(stereo) : stereo;
+  const key = JSON.stringify(production.passage), known = built.get(stereo);
+  if (known && known.key === key) return known.result;
+  // A silent recording has nothing to build from; the caller reports it.
+  const result = landmarks(stereo).silent ? stereo : buildPassage(stereo, production.passage);
+  built.set(stereo, { key, result });
+  return result;
+}
 
 /** The editable part of a planned sound, shared with the clip editor. */
 export function clipSettings(item) {
@@ -235,10 +251,12 @@ export function alignToFrames(channels, start, fps) {
  * score as it plays at that moment, so none stands out and none disappears.
  * Returns a gain in dB for every clip.
  */
-const BELOW = { whoosh: 6, riser: 5, ambience: 13, foley: 9, pop: 8, ui: 8 };
+const BELOW = { whoosh: 5, riser: 5.5, ambience: 13, foley: 9, pop: 8, ui: 8 };
 export function seatInMusic(rendered, music) {
-  return rendered.map(({ item, channels, start, duration }) => {
+  return rendered.map(({ item, channels, ...clip }) => {
     if (!item.gentle) return 0;
+    // A transition is weighed against the music around its moment, not under its whole echo.
+    const start = item.passage ? item.time - 1 : clip.start, duration = item.passage ? 2.5 : clip.duration;
     const bed = music.map((m) => {
       const from = Math.round((start - m.start) * RATE), a = Math.max(0, from), b = Math.min(m.channels[0].length, from + Math.round(duration * RATE));
       return b - a > RATE / 4 ? loudness(m.channels.map((c) => c.subarray(a, b)), 1.5) : -120;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alignMusic, apart, climax, noteStarts, portrait, resize, SAME_SOUND, trimAround } from "../src/core/sync.js";
+import { alignMusic, apart, climax, noteStarts, portrait, resize, SAME_SOUND } from "../src/core/sync.js";
 import { RATE } from "../src/core/dsp.js";
 
 let seed = 3;
@@ -18,8 +18,6 @@ test("the moment of a riser is the end of its climb, of a whoosh its middle", ()
   const riser = noise(6, (t) => (t < 4.2 ? 0.5 * (t / 4.2) ** 2 : 0.5 * Math.exp(-(t - 4.2) * 14)));
   assert.ok(Math.abs(climax(riser, "riser") - 4.2) < 0.05, `${climax(riser, "riser")}`);
   for (const c of [0.8, 1.5, 2.1]) { const w = noise(3, (t) => 0.5 * Math.exp(-(((t - c) / 0.35) ** 2))); assert.ok(Math.abs(climax(w, "whoosh") - c) < 0.05, `${climax(w, "whoosh")} for ${c}`); }
-  const { trimStart, trimEnd } = trimAround(riser, { category: "riser", lead: 3, tail: 0.3 });
-  assert.ok(Math.abs(trimStart - 1.2) < 0.06 && Math.abs(6 - trimEnd - 4.5) < 0.06);
 });
 
 test("two takes of one sound are recognised as the same, different sounds are not", () => {

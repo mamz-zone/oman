@@ -94,6 +94,7 @@ export function studioTab(app) {
       design.transitions && [
         field(t("cover.title"), segmented(Object.keys(COVERAGE).map((id) => [id, t(`cover.${id}`)]), s.coverage, set("coverage")), st.known ? t("cover.count", { n: transitionMap(st.known.film, s.coverage).length }) : t(`cover.${s.coverage}.note`)),
         field(t("pass.title"), segmented(["both", "whoosh", "riser"].map((id) => [id, t(`pass.${id}`)]), s.transitionStyle, set("transitionStyle"))),
+        field(t("depth.title"), segmented(["light", "deep", "deeper"].map((id) => [id, t(`depth.${id}`)]), s.passageDepth, set("passageDepth")), t("depth.hint")),
       ],
       s.goal !== "custom" && toggle(t("sync.toggle"), s.syncMusic, set("syncMusic")),
       h("div", { class: "section-title" }, t("type.title")),

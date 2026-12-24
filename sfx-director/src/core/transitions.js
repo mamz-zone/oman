@@ -29,22 +29,24 @@ export function transitionMap(film, coverage = "scenes") {
   for (const t of all.filter((x) => RANK[x.size] >= least).sort((a, b) => RANK[b.size] - RANK[a.size] || b.turn - a.turn)) if (kept.every((k) => Math.abs(k.time - t.time) >= apart)) kept.push(t);
   kept.sort((a, b) => a.time - b.time);
   const start = film.shots[0].start, end = film.shots[film.shots.length - 1].end;
-  return kept.map((t, i) => ({ ...t, id: `T${i + 1}`, before: round(t.time - (i ? kept[i - 1].time : start), 3), after: round((i + 1 < kept.length ? kept[i + 1].time : end) - t.time, 3) }));
+  return kept.map((t, i) => ({ ...t, id: `T${i + 1}`, left: round(end - t.time, 3), before: round(t.time - (i ? kept[i - 1].time : start), 3), after: round((i + 1 < kept.length ? kept[i + 1].time : end) - t.time, 3) }));
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-/** Seconds before and after the moment that a sound may fill, so it never runs into the next one. */
+/**
+ * Seconds of swell before the moment, of body after it, and of echo after
+ * that. The echo may ring over the next scene, as it does in a film, but never
+ * past the end of the edit.
+ */
 export function roomFor(t, category, gentle, wanted) {
-  const change = t.to - t.from;
-  if (category === "riser") {
-    const lead = clamp(wanted || (gentle ? 5 : 2.8), 1.2, Math.max(1.2, Math.min(gentle ? 8 : 5, t.before * 0.8)));
-    return { lead: round(lead, 2), tail: round(gentle ? Math.min(1.1, Math.max(0.3, t.after * 0.4)) : 0.12, 2) };
-  }
-  const whole = clamp(wanted || (gentle ? 2.6 : 1.2), gentle ? 1.6 : 0.6, gentle ? 5 : 2.6);
+  const change = t.to - t.from, riser = category === "riser", usual = riser ? (gentle ? 6 : 3) : gentle ? 2.3 : 1;
+  const scale = wanted ? clamp(wanted / (riser ? usual : usual * 1.85), 0.7, 1.4) : 1;
   // It is heard for as long as the change is seen.
-  const lead = Math.max(whole * (gentle ? 0.5 : 0.45), change / 2 + (gentle ? 0.4 : 0.15)), tail = Math.max(whole * (gentle ? 0.5 : 0.55), change / 2 + (gentle ? 0.5 : 0.25));
-  return { lead: round(Math.min(lead, Math.max(0.3, t.before * 0.55)), 2), tail: round(Math.min(tail, Math.max(0.3, t.after * 0.6)), 2) };
+  const lead = Math.min(Math.max(usual * scale, change / 2 + (gentle ? 0.7 : 0.25)), Math.max(0.6, t.before * (riser ? 0.85 : 0.75)));
+  const tail = Math.min(Math.max((riser ? (gentle ? 1 : 0.55) : gentle ? 2 : 0.95) * Math.sqrt(scale), change / 2 + 0.4), Math.max(0.5, t.after * 0.7));
+  const left = t.left ?? Infinity, ring = clamp(gentle ? 3.8 : 2.3, 0.8, Math.max(1.3, t.after * 1.3));
+  return { lead: round(lead, 2), tail: round(Math.min(tail, Math.max(0.3, left * 0.6)), 2), ring: round(Math.min(ring, Math.max(0.25, left - tail)), 2) };
 }
 
 /* ---------- ideas ---------- */
@@ -52,30 +54,29 @@ export function roomFor(t, category, gentle, wanted) {
 const IDEAS = {
   whoosh: {
     soft: {
-      what: ["silk curtain", "warm desert air", "fine sand", "heavy wool cloak", "old book pages", "sea foam", "soft bird wings", "pine branches", "incense smoke in a draught", "linen sheet", "breath through a wooden flute", "tall dry grass", "velvet drape", "light rain on wide leaves", "a wide cymbal stroked with felt", "glass bowl rim", "snow sliding off a branch", "candle flame bending", "olive leaves in a breeze", "feather pillow pressed", "slow river over stones", "curtain of glass beads", "steam from a kettle", "old cotton sail", "dust in a sunbeam", "hand over suede", "palm frond swaying", "fog over a harbour", "thin rice paper", "wooden door drifting open", "folded wool blanket", "ribbon of satin"],
-      how: ["lifted slowly and let fall", "drawn past from one side to the other", "opening outwards from the centre", "passing far overhead", "turning once on itself", "gathering and letting go", "sliding away into the distance", "rolling in and sinking back", "brushing close and moving off"],
-      tone: ["warm and rounded", "pale and airy", "golden with a faint shimmer", "hushed and low", "soft and misty", "clear like early morning", "velvety and dark"],
+      what: ["heavy velvet theatre curtain", "ocean swell under a wooden pier", "warm wind in a deep canyon", "huge drum skin stroked by a palm", "low bass flute breath", "great wool cloak", "sand dune sliding", "distant thunder rolled in wool", "large gong brushed with felt", "cathedral air after a door closes", "slow wave drawing back over sand", "ship hull breathing at night", "bowed double bass harmonic", "old sail filling with wind", "deep cave draught", "silk banner in a stone courtyard", "waterfall heard through rock", "leather bound book closing", "mist moving over a lake", "embers glowing in a hearth", "tall palms bending in night wind", "heavy rug drawn over stone", "glacier air", "low cello bow on a loose string", "river under ice", "temple bell seen through fog", "bed of dry leaves lifted", "wide linen sail lowered", "rain curtain crossing a valley", "wooden gate drifting open"],
+      how: ["rising slowly and sinking away", "passing from far left to far right", "opening outwards from the centre", "rolling over the listener", "turning once on itself", "gathering weight and letting go", "breathing in and out once", "coming near and receding", "unfolding in one long arc"],
+      tone: ["dark and warm", "deep and golden", "low and velvety", "wide and solemn", "smoky and soft", "rounded and heavy", "deep blue and calm"],
     },
     lively: {
-      what: ["bamboo cane", "sheet of steel foil", "leather strap", "nylon sail", "racing cyclist", "paper fan", "rope swung on a stage", "jet of compressed air", "sliding glass door", "thin aluminium panel", "canvas flag", "swallow diving past", "tape reel spinning up", "camera shutter curtain", "skateboard on smooth concrete", "fencing foil", "zip of a heavy jacket", "train passing a wall", "steel cable released", "plastic sheet snapped tight", "bow and arrow", "bicycle freewheel", "basketball net", "ice skate turning", "drumstick through air", "hydraulic piston", "deck of cards fanned", "match striking"],
-      how: ["cutting once through the air", "snapping open and shut", "sweeping hard from left to right", "spinning past the listener", "diving down and away", "bursting forward and stopping", "folding over itself", "rushing up close and gone"],
-      tone: ["bright and tight", "dark with a breathy edge", "crisp and dry", "full bodied", "glassy", "gritty", "silky but quick"],
+      what: ["bass drum skin swept by a brush", "heavy steel door swinging past", "thick rope swung on a stage", "jet passing high overhead", "freight train beyond a wall", "giant canvas flag", "hydraulic piston in a tunnel", "leather whip slowed down", "huge paper fan", "motor sweeping under a bridge", "iron pendulum", "skateboard in an underpass", "sheet of thick aluminium", "storm gust in a stairwell", "wooden beam cutting the air", "turbine spinning up", "tape reel dropping in speed", "big sliding hangar door", "kite line in strong wind", "bow and arrow in a hall", "ice skate in an arena", "heavy chain drawn through a ring", "sub train entering a station", "carbon wheel rushing by"],
+      how: ["sweeping hard from left to right", "diving down and away", "bursting forward and falling back", "folding over itself", "rushing close and gone", "swinging through once", "dropping into the distance", "spinning past the listener"],
+      tone: ["dark and powerful", "deep with a breathy edge", "full bodied", "low and gritty", "heavy but smooth", "wide and modern", "warm and weighty"],
     },
   },
   riser: {
     soft: {
-      what: ["bowed glasses", "airy cello harmonics", "reversed felt piano chord", "distant choir-like pad of air", "sea wind in a stone arch", "soft analog synth breath", "bowed vibraphone", "harmonium bellows opening", "strings played on the bridge very quietly", "singing bowl rubbed with leather", "slow accordion air", "muted trumpets far away", "water glasses stroked together", "soft electric piano reversed", "low flutes in unison", "harp strings brushed upward", "felt mallets on a marimba bed", "wooden organ pipe"],
+      what: ["bowed double basses and airy cello", "reversed grand piano chord in the low register", "deep pad of breath and strings", "low pipe organ air", "bass clarinets in unison", "distant horns over a drone", "large singing bowl rubbed with leather", "harmonium bellows in a chapel", "low choir-like air without voices", "bowed cymbal over a sub tone", "slow cellos in octaves", "wind in a stone arch over a deep hum", "felt piano strings stroked by hand", "warm analog synth bass opening", "timpani roll with soft mallets", "bowed glasses over a low drone", "contrabass flute", "harp soundboard hum"],
       how: ["growing together from nothing", "widening like a slow sunrise", "climbing by a hair's breadth", "blooming in one long breath", "rising as if a door of light opens", "swelling like a tide", "unfolding layer after layer"],
-      tone: ["warm and hopeful", "tender and glowing", "calm and wide", "bittersweet and clear", "deep and golden", "misty and soft", "bright like snow light"],
+      tone: ["warm and hopeful", "deep and glowing", "calm and wide", "bittersweet and dark", "deep and golden", "misty and low", "solemn and tender"],
     },
     lively: {
-      what: ["reversed cymbal", "turbine starting", "granular vocal-like texture", "string section slide", "pitched white noise", "rolling snare on brushes", "metal rail vibrating", "synth pulse", "wind tunnel", "tuned percussion roll", "electric guitar feedback", "bowed cymbal", "motor revving in a tunnel", "arpeggiated synth", "radio dial sweeping", "stamping feet far away", "spinning coin slowing backwards", "elevator cable humming"],
-      how: ["accelerating towards the listener", "tightening step by step", "bending upwards", "getting brighter and closer", "spiralling up", "building in quickening pulses", "pulling the air out of the room"],
-      tone: ["electric and bright", "dark and urgent", "clean and modern", "wide and airy", "gritty", "glassy and tense", "warm but restless"],
+      what: ["low brass cluster", "turbine deep in a hall", "reversed gong", "string section slide from the basses", "sub synth bending upwards", "rolling floor tom", "steel rail vibrating", "engine revving in a tunnel", "wind tunnel", "bowed cymbal over a drone", "radio static over a bass tone", "elevator cable humming", "stamping crowd far below", "granular bass texture", "tuned drum roll", "double bass tremolo", "metal plate bowed", "pressure building in a pipe"],
+      how: ["tightening step by step", "bending upwards", "getting closer and wider", "spiralling up", "building in quickening pulses", "pulling the air out of the room", "rising from the floor"],
+      tone: ["dark and urgent", "deep and electric", "heavy and modern", "low and tense", "wide and gritty", "warm but restless", "powerful and clean"],
     },
   },
 };
-
 const common = (a, b) => (b ? common(b, a % b) : a);
 /** Walk a list with a stride that visits all of it, starting one further on each round. */
 function pick(list, n, stride) {
@@ -129,18 +130,18 @@ export function transitionSounds(raw, ctx, scenes) {
     const speaking = ctx.speech.some((s) => t.time >= s.start - 0.05 && t.time <= s.end + 0.05), side = i % 2 ? 1 : -1;
     const camera = /right/.test(t.camera) ? 1 : /left/.test(t.camera) ? -1 : side;
     const add = (category, own) => {
-      const o = own && typeof own === "object" ? own : {}, { lead, tail } = roomFor(t, category, gentle, number(o.seconds)), wide = gentle ? 0.4 : 0.8;
+      const o = own && typeof own === "object" ? own : {}, { lead, tail, ring } = roomFor(t, category, gentle, number(o.seconds)), wide = gentle ? 0.4 : 0.8;
       const what = unique(category, gentle, text(o.prompt, 420)), pan = category === "riser" ? 0 : clamp(number(o.pan) ?? -camera * wide * 0.8, -wide, wide);
       out.push({
         eventId: t.event || null, transition: { id: t.id, how: t.how, size: t.size, from: t.from, to: t.to }, time: t.time, sync: "peak", category, gentle, world: (scene && scene.world) || null,
         label: text(o.label, 60) || `${NAMES[category][language]} ${i + 1}`,
         reason: text(plan && plan.reason, 200) || REASON[language][t.size === "chapter" ? "chapter" : GRADUAL(t.how) ? "gradual" : "cut"],
-        idea: what, prompt: craftPrompt(what, category, gentle), reuseKey: `${t.id}-${category}`,
-        // A little extra length leaves the loudest moment free to fall anywhere.
-        lead, tail, duration: round(clamp(lead + tail + (category === "riser" ? 0.3 : 0.6), 1, 12), 1),
+        idea: what, prompt: craftPrompt(what, category, gentle, true), reuseKey: `${t.id}-${category}`,
+        // Extra length leaves the moment free to fall anywhere, and the material its natural end.
+        passage: true, lead, tail, ring, duration: round(clamp(lead + tail + 1.4, 3, 11), 1),
         libraryId: null, libraryQuery: category === "riser" ? "cinematic riser" : "soft whoosh", gain: speaking ? -4 : 0,
         pan: round(pan, 2), panEnd: round(category === "riser" ? 0 : clamp(number(o.pan_end) ?? -pan, -wide, wide), 2),
-        preset: "none", intensity: 0, fadeIn: round(Math.min(lead * 0.5, gentle ? 1 : 0.2), 3), fadeOut: round(tail * 0.85, 3),
+        preset: "none", intensity: 0, fadeIn: 0.02, fadeOut: 0.3,
         importance: { chapter: 9, scene: 7, cut: 5 }[t.size], enabled: true,
       });
     };

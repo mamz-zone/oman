@@ -16,8 +16,8 @@ export const FINISH = {
   ambience: { lowCut: 55, width: 1.5 },
 };
 
-/** Chain for sounds that must stay soft: rounded top, no bass, a little width. */
-export const GENTLE_FINISH = { lowCut: 140, highCut: 11000, eq: [0, -1, 0, -1.5, -1], width: 1.3 };
+/** Chain for sounds that must stay soft: full body, rounded top, a little width. */
+export const GENTLE_FINISH = { lowCut: 45, highCut: 11000, eq: [2, 0, 0, -1.5, -2], width: 1.3 };
 
 const HERO = new Set(["impact", "stinger"]);
 const LABEL = {

@@ -3,7 +3,7 @@ import { craftPrompt } from "./craft.js";
 import { paceWithin } from "./film.js";
 import { unifyScore } from "./score.js";
 import { resolveDesign, rulesAt } from "./types.js";
-import { transitionSounds } from "./transitions.js";
+import { roomFor, transitionSounds } from "./transitions.js";
 import { WORLDS, settleWorld } from "./worlds.js";
 import { PRESETS } from "./presets.js";
 import { layerHeroMoments, varyRepeats } from "./production.js";
@@ -77,7 +77,7 @@ export function normalizePlan(raw, ctx) {
       if (gentle && category === "foley" && num(item.importance, 5, 1, 10) < 7) return drop(item, "small movements stay silent in a quiet scene");
       const duck = speaking(time) && category !== "sub" ? 4 : 0;
       const pan = round(num(item.pan, 0, gentle ? -0.4 : -1, gentle ? 0.4 : 1), 2);
-      const g = gentle ? GENTLE_SHAPE[category] : null;
+      const g = gentle ? GENTLE_SHAPE[category] : null, passage = gentle && (category === "whoosh" || category === "riser");
       return {
         eventId: event ? event.id : null,
         time: round(time, 4),
@@ -88,7 +88,7 @@ export function normalizePlan(raw, ctx) {
         label: text(item.label, 60) || category,
         reason: text(item.reason, 200),
         idea: prompt,
-        prompt: craftPrompt(prompt, category, gentle),
+        prompt: craftPrompt(prompt, category, gentle, passage),
         reuseKey: text(item.reuse_key, 60) || prompt,
         duration: round(num(item.duration, 1.5, g ? g.shortest : 0.5, category === "ambience" ? Math.max(0.5, ctx.end - time) : 22), 2),
         libraryId: ctx.library && ctx.library.has(item.library_id) ? item.library_id : null,
@@ -102,6 +102,7 @@ export function normalizePlan(raw, ctx) {
         fadeOut: round(num(item.fade_out, g ? g.fadeOut : 0.1, g ? g.fadeOut : 0, 10), 3),
         importance: num(item.importance, 5, 1, 10),
         enabled: true,
+        ...(passage ? { passage, ...roomFor({ from: time, to: time, before: time - ctx.start, after: 6, left: ctx.end - time }, category, true, num(item.duration, 0, 0, 12) || undefined), fadeIn: 0.02, fadeOut: 0.3 } : {}),
       };
     })
     .filter(Boolean);

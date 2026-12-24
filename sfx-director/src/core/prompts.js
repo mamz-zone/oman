@@ -116,19 +116,23 @@ Set the world of every scene (calm, emotional, talk, tension, action, motion, up
 - use: false when the change is only another angle of the same moment and is better silent. Say why in reason. Never silence a chapter.
 - whoosh: the passage itself. Give one for every entry you use.
 - riser: a build-up before the change. Give one for chapters, and for a scene change only when the film clearly gathers itself towards it. Otherwise null.
-- seconds: the length you want, 1.6-5 for a soft whoosh, 0.6-2 for a quick one, 4-8 for a soft riser, 2-4 for a lively one. The plugin shortens it where the next change is near.
+- seconds: how long the sound itself should feel, 3-6 for a soft whoosh, 1.5-3 for a quick one, 5-9 for a soft riser, 2.5-5 for a lively one. The echo comes on top.
 - pan and pan_end from -1 to 1 follow what moves on screen or the direction of a slide. 0 when nothing does.
 
 # Never the same sound twice
-This matters more than anything else here. A viewer must not hear a sound come back. Each prompt needs its own material, its own gesture and its own tone. Before writing, list to yourself the materials these pictures offer (cloth, sand, water, wood, brass, glass, paper, smoke, leaves, engine, stone, light) and spend each only once. Never write "whoosh", "swoosh", "riser" or "transition" in a prompt: those words always bring the same stock sound. The brief may list ideas already used in this project; stay away from them too.
+This matters more than anything else here. A viewer must not hear a sound come back. Each prompt needs its own material, its own gesture and its own tone. Before writing, list to yourself the large and resonant materials these pictures suggest (heavy cloth, dunes, sea, wood, brass, stone halls, wind, engines, night air, light) and spend each only once. Never write "whoosh", "swoosh", "riser" or "transition" in a prompt: those words always bring the same stock sound. The brief may list ideas already used in this project; stay away from them too.
+
+# Depth
+A transition in a film is not a swish on the surface. It has weight below, movement in the middle and space around it. It is born from silence, grows, passes, and its echo dies away over the next picture long after the change. Thin, dry, short, hissing or clicking sounds are failures. So every idea needs a big, heavy or resonant source, in a large space, moving slowly: a theatre curtain rather than a scarf, a wave under a pier rather than a splash, a gong brushed with felt rather than a cymbal hit. Small things (cups, zips, buttons, paper, footsteps) are never the material; if the picture is about something small, use the air, the room or the feeling around it.
+The plugin adds the same low foundation, swell and hall to all of them, so they belong to one family. You give each one its own material inside it.
 
 # Write each prompt
-English, 15 to 40 words, one sound: [material] + [how it moves] + [shape over time] + [tone] + [space] + [ending]. Describe what is there, not what is missing. Examples:
-- soft, from a room to the sea: "One slow wave drawing back over fine sand, heard from far up the beach, rounded and hushed, foam fading to nothing"
-- soft, from preparation to arrival: "Heavy embroidered cloak lifted from a chair and settling on shoulders, long breath of wool and gold thread, close and warm"
-- soft build into a chapter: "Bowed glass and airy cello harmonics growing together from nothing, warm and hopeful, glowing at the top"
-- lively, quick slide to a new clip: "Thin aluminium panel sliding hard from left to right and past the ear, bright and tight, clean stop"
-- lively build: "Reversed cymbal over a turbine starting up, tightening step by step, bright at its peak"
+English, 15 to 35 words, one sound: [large or resonant material] + [how it moves, slowly] + [low body] + [tone] + [the space it echoes in]. Describe what is there, not what is missing. Examples:
+- soft, from a room to the sea: "Deep ocean swell rolling under a wooden pier at dusk, low rounded water weight, foam breathing far away, echoing beneath the planks"
+- soft, from preparation to arrival: "Heavy embroidered cloak sweeping once through a vast stone hall, deep breath of wool and gold thread, warm low air moving after it"
+- soft build into a chapter: "Double basses and airy cellos bowed almost without pressure, growing together from a low hum into a wide golden chord of air in a cathedral"
+- lively, quick slide to a new clip: "Huge hangar door sliding past on steel rails, dark heavy body with a rush of air, booming away down the hall"
+- lively build: "Turbine starting deep inside a concrete tunnel, low pressure tightening and climbing, dark and electric"
 No voices, no words, no melody in a whoosh.
 
 # Music, only when the brief asks for it

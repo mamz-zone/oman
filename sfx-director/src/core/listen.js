@@ -63,14 +63,16 @@ const SHORT = new Set(["impact", "ui", "pop", "stinger", "sub"]);
 export const GENTLE_RISE = 9;
 
 /** What a listener would object to. An empty list means the take is good. */
-export function listen(stereo, { category, duration, gentle }) {
+export function listen(stereo, { category, duration, gentle, passage }) {
   const m = landmarks(stereo), reasons = [], length = stereo[0].length / RATE;
   if (m.silent || peakOf(stereo) < 0.004) return { ok: false, reasons: ["weak"], rise: 0 };
   const rise = steepest(stereo);
   if (gentle && category !== "ambience" && rise > GENTLE_RISE + 5) reasons.push("sudden");
   if (gentle && category === "ambience" && separate(stereo).length > 2) reasons.push("sudden");
   if (m.onset > Math.max(0.4, length * 0.35) && category !== "riser") reasons.push("late");
-  if (gentle && category !== "ambience" && bass(stereo[0]) > 0.6) reasons.push("bass");
+  if (gentle && !passage && category !== "ambience" && bass(stereo[0]) > 0.75) reasons.push("bass");
+  // The body is strengthened later, but only what is there can sound natural.
+  if (passage && bass(stereo[0]) < 0.015) reasons.push("thin");
   if (SHORT.has(category) && separate(stereo).length > 1) reasons.push("several");
   if (!SHORT.has(category) && category !== "foley" && m.end - m.onset < Math.min(duration, length) * 0.35) reasons.push("empty");
   return { ok: !reasons.length, reasons, rise };
