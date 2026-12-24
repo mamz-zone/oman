@@ -40,6 +40,7 @@ float kabarti(vec2 m){ vec4 k = mikOku(m); vec2 z = izOku(m); float t = ortme(z.
 
 // çerçevenin tahtadan taşan kenarı 2 cm'lik bir açıklık bırakır; gölgesi analitik (haritadan keskin)
 float cerceveGolge(vec2 m, float f){ vec2 e = m + gYon.xy/gYon.z*${F(TAHTA.cerceveZ - TAHTA.z)}, c = min(e - ORG, ORG + BOY - e); return smoothstep(-f, f, c.x)*smoothstep(-f, f, c.y); }
+vec4 yumOku(sampler2D t, vec2 u, float l){ vec2 b = vec2(textureSize(t, int(l))), p = u*b - 0.5, f = fract(p), q = floor(p); vec2 w0 = (1.0-f)*(1.0-f)*(1.0-f)/6.0, w1 = (4.0 - 6.0*f*f + 3.0*f*f*f)/6.0, w3 = f*f*f/6.0, w2 = 1.0 - w0 - w1 - w3, g0 = w0 + w1, g1 = w2 + w3, h0 = (q - 0.5 + w1/g0)/b, h1 = (q + 1.5 + w3/g1)/b; return g0.y*(g0.x*textureLod(t, h0, l) + g1.x*textureLod(t, vec2(h1.x,h0.y), l)) + g1.y*(g0.x*textureLod(t, vec2(h0.x,h1.y), l) + g1.x*textureLod(t, h1, l)); }
 float eleman(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
 
 void main(){
@@ -82,7 +83,7 @@ void main(){
     if(uSoru > 0.0){ vec3 s = P - uKam; float t = (4.2 - uKam.z)/s.z, ka = 1.0; if(t > 0.0 && t < 1.0){ vec2 e = ((uKam + s*t).xy - vec2(${ayna(0.02).toFixed(2)},1.64))/vec2(${dilde('1.72', '1.84', '1.72')},0.50); ka = mix(0.035, 1.0, smoothstep(0.5, 3.4, dot(e,e))); } E *= mix(1.0, ka*0.62, uSoru); }
     L += c*E*(cB*1.35 + 0.30*cD); }
   ${AR ? /* glsl */`{ // سبورة بيضاء وحبر أحمر يضيء ما حوله
-    float hb = smoothstep(0.09, 0.30, iz.r), gg = uDok > 0.5 ? 0.0 : 1.0, hl = (0.55*textureLod(rt, q, ${F(3.6 + (b.kalite < 0.75 ? 0 : 1), 2)}).r + 0.75*textureLod(rt, q, ${F(4.8 + (b.kalite < 0.75 ? 0 : 1), 2)}).r + 0.80*textureLod(rt, q, ${F(5.9 + (b.kalite < 0.75 ? 0 : 1), 2)}).r)*gg*(1.0 - uSolma)*(1.0 - 0.75*gal), ds = clamp(eski*0.35 + iz.g, 0.0, 1.0)*mix(0.10, 0.0, uKar);
+    float hb = smoothstep(0.09, 0.30, iz.r), gg = uDok > 0.5 ? 0.0 : 1.0, hl = (0.55*mix(yumOku(rt, q, ${b.kalite < 0.75 ? '3.0' : '4.0'}).r, yumOku(rt, q, ${b.kalite < 0.75 ? '4.0' : '5.0'}).r, 0.6) + 0.75*mix(yumOku(rt, q, ${b.kalite < 0.75 ? '4.0' : '5.0'}).r, yumOku(rt, q, ${b.kalite < 0.75 ? '5.0' : '6.0'}).r, 0.8) + 0.80*mix(yumOku(rt, q, ${b.kalite < 0.75 ? '5.0' : '6.0'}).r, yumOku(rt, q, ${b.kalite < 0.75 ? '6.0' : '7.0'}).r, 0.9))*gg*(1.0 - uSolma)*(1.0 - 0.75*gal), ds = clamp(eski*0.35 + iz.g, 0.0, 1.0)*mix(0.10, 0.0, uKar);
     float gz = gal > 0.5 ? clamp(iz.g*1.35, 0.0, 0.80)*uSwirl : 0.0; if(gal > 0.5) ds *= uSwirl; vec3 w = vec3(0.690, 0.690, 0.668)*(0.985 + 0.03*yz.a); w = mix(w, vec3(0.62,0.34,0.33), ds); w = mix(w, ${HIBR}, gz); vec3 hr = ${HIBR}; vec3 k = mix(w, hr, hb);
     float isg = max(gYon.z, 0.0); vec3 Lw = k*(oi/(1.0 + 0.0) + gRenk*gGun*gs*isg*0.3183*0.86); Lw += (1.0 - hb)*koseAO*0.010*ortam(P, reflect(-v, vec3(0.0,0.0,1.0)));
     float ay = dot(oi + gRenk*gGun*gs*isg*0.3183, vec3(0.3,0.6,0.1)); Lw *= mix(vec3(1.0), vec3(1.0,0.60,0.56), clamp(hl*0.55, 0.0, 0.60)*(1.0 - hb)); Lw += ${NAR}*(hb*(0.10 + 0.10*ay) + (1.0 - hb)*hl*0.035);
