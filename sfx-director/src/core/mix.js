@@ -1,0 +1,171 @@
+import { RATE, dbToGain, landmarks, limit, renderClip, FADE_CURVES } from "./dsp.js";
+import { presetFx } from "./presets.js";
+
+/**
+ * Render one planned sound and work out where it must start so that its start,
+ * hit or end lands on the event. `lead` is how much of the render falls before
+ * the clip's start.
+ */
+export function renderSfx(stereo, item, { rangeStart = 0 } = {}) {
+  const raw = landmarks(stereo);
+  if (raw.silent) throw new Error("SILENT_AUDIO");
+  const loop = item.category === "ambience" && item.duration > stereo[0].length / RATE + 0.05 ? item.duration : 0;
+  const source = loop ? loopTo(stereo, loop) : stereo;
+  const trimStart = item.trimStart ?? (item.category === "ambience" ? 0 : Math.max(0, raw.onset - 0.004));
+  const settings = { ...clipSettings(item), trimStart, normalize: -1 };
+  const { channels, duration } = renderClip(source, settings, presetFx(item.preset));
+  const mark = landmarks(channels);
+  const offset = item.sync === "peak" ? mark.peak : item.sync === "end" ? mark.end : 0;
+  let start = item.time - offset + (item.nudge || 0), out = channels, lead = 0;
+  if (start < rangeStart) {
+    // The build-up would begin before the sequence does: drop its beginning, keep the hit in place.
+    const cut = Math.round((rangeStart - start) * RATE);
+    out = channels.map((c) => c.slice(cut));
+    lead = start - rangeStart;
+    start = rangeStart;
+  }
+  return { channels: out, start, duration: Math.min(duration, out[0].length / RATE), settings, lead, loop };
+}
+
+/** The editable part of a planned sound, shared with the clip editor. */
+export function clipSettings(item) {
+  return {
+    preset: item.preset,
+    intensity: item.intensity,
+    gain: item.gain,
+    pan: item.pan,
+    fadeIn: item.fadeIn,
+    fadeOut: item.fadeOut,
+    fadeCurve: item.fadeCurve || "smooth",
+    trimStart: item.trimStart || 0,
+    trimEnd: item.trimEnd || 0,
+    reverse: !!item.reverse,
+    fx: item.fx || {},
+  };
+}
+
+/** Repeat a recording with overlapping joins until it covers `seconds`. */
+export function loopTo(stereo, seconds, overlap = 1.5) {
+  const n = stereo[0].length, target = Math.round(seconds * RATE);
+  if (n >= target) return stereo;
+  const cross = Math.min(Math.round(overlap * RATE), n >> 2), hop = n - cross;
+  return stereo.map((x) => {
+    const out = new Float32Array(target);
+    for (let start = 0; start < target; start += hop) {
+      for (let i = 0; i < n && start + i < target; i++) {
+        let g = 1;
+        if (start > 0 && i < cross) g = Math.sin(((i / cross) * Math.PI) / 2);
+        if (i >= hop) g *= Math.cos((((i - hop) / cross) * Math.PI) / 2);
+        out[start + i] += x[i] * g;
+      }
+    }
+    return out;
+  });
+}
+
+/** Speech ranges joined when the pause between them is too short to be worth rising for. */
+export function mergeRanges(ranges, gap = 0.7) {
+  const out = [];
+  for (const r of ranges.slice().sort((a, b) => a.start - b.start)) {
+    const last = out[out.length - 1];
+    if (last && r.start - last.end <= gap) last.end = Math.max(last.end, r.end);
+    else out.push({ start: r.start, end: r.end });
+  }
+  return out;
+}
+
+/** Lower a music clip under speech with eased ramps. */
+export function duck(stereo, clipStart, ranges, amountDb, attack = 0.35, release = 0.8) {
+  if (!ranges.length || amountDb >= 0) return;
+  const floor = dbToGain(amountDb), merged = mergeRanges(ranges, attack + release), smooth = FADE_CURVES.smooth;
+  for (let i = 0; i < stereo[0].length; i++) {
+    const t = clipStart + i / RATE;
+    let depth = 0;
+    for (const r of merged) {
+      if (t < r.start - attack || t > r.end + release) continue;
+      const d = t < r.start ? smooth((t - r.start + attack) / attack) : t > r.end ? smooth(1 - (t - r.end) / release) : 1;
+      if (d > depth) depth = d;
+    }
+    if (depth > 0) {
+      const g = 1 + (floor - 1) * depth;
+      stereo[0][i] *= g;
+      stereo[1][i] *= g;
+    }
+  }
+}
+
+const OVERLAP = { crossfade: 2, build: 1.2, drop: 0.08, hard_cut: 0.03 };
+
+/**
+ * Cut music to its sections. `sources` maps section id to audio, or holds one
+ * continuous piece under "score" that already follows the sections.
+ * Neighbouring clips overlap for the crossfade, so they alternate between tracks.
+ */
+export function buildMusic(sections, sources, { speech = [], duckDb = -9 } = {}) {
+  if (!sections.length) return [];
+  const level = (stereo) => {
+    let s = 0;
+    for (let i = 0; i < stereo[0].length; i += 7) s += stereo[0][i] ** 2 + stereo[1][i] ** 2;
+    return Math.sqrt(s / ((stereo[0].length / 7) * 2)) || 1e-6;
+  };
+  const clips = [];
+  if (sources.score) {
+    const from = sections[0].start, length = Math.round((sections[sections.length - 1].end - from) * RATE);
+    const fitted = sources.score.map((c) => c.slice(0, length));
+    const gain = dbToGain(-16) / level(fitted);
+    // Follow each section's own level with short ramps instead of steps.
+    const ramp = 0.6 * RATE;
+    fitted.forEach((c) => {
+      let index = 0;
+      for (let i = 0; i < c.length; i++) {
+        const t = from + i / RATE;
+        while (index < sections.length - 1 && t >= sections[index].end) index++;
+        const now = dbToGain(sections[index].gain + 16), before = index ? dbToGain(sections[index - 1].gain + 16) : now;
+        const into = Math.min(1, ((t - sections[index].start) * RATE) / ramp);
+        c[i] *= gain * (before + (now - before) * into);
+      }
+    });
+    clips.push({ id: "score", start: from, channels: fitted, track: 0, fadeIn: 0.4, fadeOut: 2 });
+  } else {
+    sections.forEach((s, i) => {
+      const source = sources[s.id];
+      if (!source) return;
+      const next = sections[i + 1], tail = next ? OVERLAP[next.transition] : 0, head = i ? OVERLAP[s.transition] : 0.4;
+      const start = i ? s.start - head / 2 : s.start;
+      const end = s.end + tail / 2;
+      const fitted = loopTo(source, end - start).map((c) => c.slice(0, Math.round((end - start) * RATE)));
+      const gain = dbToGain(s.gain) / level(fitted);
+      fitted.forEach((c) => c.forEach((v, k) => (c[k] = v * gain)));
+      clips.push({ id: s.id, start, channels: fitted, track: i % 2, fadeIn: head, fadeOut: next ? tail : 2 });
+    });
+  }
+  for (const c of clips) {
+    fade(c.channels, c.fadeIn, c.fadeOut);
+    duck(c.channels, c.start, speech, duckDb);
+    limit(c.channels);
+    c.duration = c.channels[0].length / RATE;
+  }
+  return clips;
+}
+
+function fade(stereo, a, b) {
+  const n = stereo[0].length, fa = Math.min(n >> 1, Math.round(a * RATE)), fb = Math.min(n >> 1, Math.round(b * RATE)), curve = FADE_CURVES.equal;
+  for (const c of stereo) {
+    for (let i = 0; i < fa; i++) c[i] *= curve(i / fa);
+    for (let i = 0; i < fb; i++) c[n - 1 - i] *= curve(i / fb);
+  }
+}
+
+/** Assign overlapping clips to as few tracks as possible. */
+export function packTracks(clips) {
+  const ends = [];
+  return clips
+    .slice()
+    .sort((a, b) => a.start - b.start)
+    .map((c) => {
+      let t = ends.findIndex((e) => e <= c.start + 1e-6);
+      if (t < 0) t = ends.push(0) - 1;
+      ends[t] = c.start + c.duration;
+      return { ...c, lane: t };
+    });
+}

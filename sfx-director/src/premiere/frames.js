@@ -1,0 +1,67 @@
+import { decodeBmp, frameSignature } from "../core/bmp.js";
+import { AppError } from "../services/errors.js";
+import { clearGenerated, ensureDir, exists, isWindows, join, readBytes, remove, tempDir } from "../services/files.js";
+import { ppro, sleep } from "../services/host.js";
+
+const SCAN_LONG_EDGE = 192, PLAN_LONG_EDGE = 560;
+
+const fit = (w, h, edge) => {
+  const k = edge / Math.max(w, h), even = (v) => Math.max(2, Math.round((v * k) / 2) * 2);
+  return { width: even(w), height: even(h) };
+};
+
+/** Exports sequence frames to a temporary folder. One export at a time: older builds drop parallel ones. */
+export class FrameExporter {
+  constructor(timeline) {
+    this.timeline = timeline;
+    this.scanSize = fit(timeline.width, timeline.height, SCAN_LONG_EDGE);
+    this.planSize = fit(timeline.width, timeline.height, PLAN_LONG_EDGE);
+    this.queue = Promise.resolve();
+  }
+
+  async prepare() {
+    this.dir = await ensureDir(join(await tempDir(), "frames"));
+    await clearGenerated(this.dir, /^(s|p)\d+\.(bmp|jpg)$/);
+    // The exporter's folder argument is documented with a trailing separator.
+    this.folder = this.dir + (isWindows() ? "\\" : "/");
+  }
+
+  export(frame, name, size) {
+    const run = async () => {
+      const { sequence, fps } = this.timeline, path = join(this.dir, name);
+      // Aim at the middle of the frame so rounding can never select its neighbour.
+      const time = ppro().TickTime.createWithSeconds((frame + 0.5) / fps);
+      const ok = await ppro().Exporter.exportSequenceFrame(sequence, time, name, this.folder, size.width, size.height);
+      for (let wait = 0; wait < 40; wait++) {
+        if (await exists(path)) return path;
+        await sleep(25);
+      }
+      throw new AppError("FRAME_EXPORT", `${name} (${ok})`);
+    };
+    const result = this.queue.then(run);
+    this.queue = result.catch(() => {});
+    return result;
+  }
+
+  /** Small image reduced to the numbers the scan compares, then deleted. */
+  async signature(frame) {
+    const path = await this.export(frame, `s${frame}.bmp`, this.scanSize);
+    let bytes = await readBytes(path);
+    for (let retry = 0; retry < 8; retry++) {
+      try {
+        const result = frameSignature(decodeBmp(bytes));
+        await remove(path);
+        return result;
+      } catch (error) {
+        if (!/Truncated|Not a BMP/.test(error.message)) throw new AppError("FRAME_FORMAT", error.message);
+        await sleep(40);
+        bytes = await readBytes(path);
+      }
+    }
+    throw new AppError("FRAME_FORMAT");
+  }
+
+  async picture(frame) {
+    return this.export(frame, `p${frame}.jpg`, this.planSize);
+  }
+}

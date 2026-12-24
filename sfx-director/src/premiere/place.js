@@ -1,0 +1,109 @@
+import { AppError } from "../services/errors.js";
+import { basename } from "../services/files.js";
+import { ppro, sleep } from "../services/host.js";
+import { importFiles } from "./library.js";
+import { readAudioTracks, tick, transaction } from "./timeline.js";
+
+const editorOf = (sequence) => ppro().SequenceEditor.getEditor(sequence);
+
+/**
+ * Put clips on the timeline without touching existing audio: only empty tracks
+ * are used, and new ones are added below when there are not enough.
+ *
+ * @param {{path:string,start:number,duration:number,lane:number}[]} clips
+ * @param {(lane:number)=>string} laneName
+ */
+export async function placeClips(project, sequence, clips, laneName) {
+  if (!clips.length) return;
+  const items = await importFiles(project, clips.map((c) => c.path));
+  const lanes = Math.max(...clips.map((c) => c.lane)) + 1;
+  let tracks = await readAudioTracks(sequence);
+  const target = tracks.filter((t) => t.clips.length === 0).map((t) => t.index).slice(0, lanes);
+  const editor = editorOf(sequence);
+  const overwrite = (clip, index) => editor.createOverwriteItemAction(items.get(basename(clip.path)), tick(clip.start), 0, index);
+  const placed = new Set();
+
+  while (target.length < lanes) {
+    // Placing a clip one past the last track makes Premiere add that track.
+    const index = tracks.length, clip = clips.find((c) => c.lane === target.length);
+    transaction(project, "SFX Director: new track", (add) => add(overwrite(clip, index)));
+    tracks = await readAudioTracks(sequence);
+    if (tracks.length <= index) throw new AppError("NEED_TRACKS", String(lanes - target.length));
+    placed.add(clip);
+    target.push(index);
+  }
+
+  const rest = clips.filter((c) => !placed.has(c));
+  if (rest.length) {
+    transaction(project, "SFX Director: place sounds", (add) => {
+      for (const clip of rest) add(overwrite(clip, target[clip.lane]));
+    });
+  }
+
+  for (let lane = 0; lane < lanes; lane++) {
+    try {
+      const track = await sequence.getAudioTrack(target[lane]);
+      if (/^(audio|a) ?\d*$/i.test(track.name || "")) transaction(project, "SFX Director: name track", (add) => add(track.createSetNameAction(laneName(lane))));
+    } catch {
+      // Naming a track is a convenience; some versions do not offer it.
+    }
+  }
+
+  // Trust the timeline, not the return values.
+  const missing = await missingClips(sequence, clips);
+  if (missing.length) throw new AppError("PLACE_INCOMPLETE", `${clips.length - missing.length}/${clips.length}`);
+  return target;
+}
+
+async function missingClips(sequence, clips) {
+  let missing = clips;
+  for (let attempt = 0; attempt < 6 && missing.length; attempt++) {
+    if (attempt) await sleep(150);
+    const names = new Set();
+    for (const track of await readAudioTracks(sequence)) for (const c of track.clips) names.add(c.name).add(`${c.name}.wav`);
+    missing = clips.filter((c) => !names.has(basename(c.path)));
+  }
+  return missing;
+}
+
+/** Overwrite one stretch of a track. The new clip must cover whatever it replaces. */
+export async function replaceOnTrack(project, sequence, { path, start, track }) {
+  const items = await importFiles(project, [path]);
+  transaction(project, "SFX Director: update sound", (add) =>
+    add(editorOf(sequence).createOverwriteItemAction(items.get(basename(path)), tick(start), 0, track)),
+  );
+  if ((await missingClips(sequence, [{ path }])).length) throw new AppError("PLACE_INCOMPLETE", "0/1");
+}
+
+/** Remove clips this plugin placed. Everything else on the timeline stays. */
+export async function removeOurs(project, sequence, library, kinds) {
+  const ours = [];
+  for (const track of await readAudioTracks(sequence)) {
+    for (const clip of track.clips) {
+      const entry = library.find(clip.name) || library.find(`${clip.name}.wav`);
+      if (entry && kinds.includes(entry.kind)) ours.push(clip.item);
+    }
+  }
+  if (!ours.length) return 0;
+  // The selection is only valid inside its callback, so the whole edit happens there.
+  let failure = null;
+  ppro().TrackItemSelection.createEmptySelection((selection) => {
+    try {
+      for (const item of ours) selection.addItem(item, true);
+      transaction(project, "SFX Director: remove sounds", (add) =>
+        add(editorOf(sequence).createRemoveItemsAction(selection, false, ppro().Constants.MediaType.AUDIO, false)),
+      );
+    } catch (error) {
+      failure = error;
+    }
+  });
+  if (failure) throw failure;
+  return ours.length;
+}
+
+export async function addMarkers(project, sequence, sounds) {
+  const markers = await ppro().Markers.getMarkers(sequence);
+  transaction(project, "SFX Director: markers", (add) => {
+    for (const s of sounds) add(markers.createAddMarkerAction(s.label, "Comment", tick(s.time), tick(0), s.reason));
+  });
+}

@@ -1,0 +1,111 @@
+import { decodeAudio } from "../core/decode.js";
+import { encodeWav } from "../core/wav.js";
+import { DEFAULT_CLIP, RATE, landmarks, renderClip, toStereo48k } from "../core/dsp.js";
+import { loopTo } from "../core/mix.js";
+import { presetFx } from "../core/presets.js";
+import { AppError } from "../services/errors.js";
+import { cleanPath, readBytes, writeBytes } from "../services/files.js";
+import { ppro } from "../services/host.js";
+import { clipName, openLibrary } from "./library.js";
+import { replaceOnTrack } from "./place.js";
+import { activeContext, readAudioTracks, seconds } from "./timeline.js";
+
+/** Load the audio clip selected on the timeline, ready for editing. */
+export async function loadSelectedClip() {
+  const { project, sequence } = await activeContext();
+  const tracks = await readAudioTracks(sequence), selected = [];
+  for (const track of tracks) for (const clip of track.clips) if (await clip.item.getIsSelected()) selected.push({ clip, track });
+  if (!selected.length) throw new AppError("NO_CLIP_SELECTED");
+  if (selected.length > 1) throw new AppError("ONE_CLIP_ONLY");
+  const { clip, track } = selected[0];
+  const inPoint = seconds(await clip.item.getInPoint());
+  const source = ppro().ClipProjectItem.cast(await clip.item.getProjectItem());
+  if (!source) throw new AppError("CLIP_HAS_NO_FILE");
+  const path = cleanPath(await source.getMediaFilePath());
+  if (!path) throw new AppError("CLIP_HAS_NO_FILE");
+  const library = await openLibrary(project), entry = library.find(path);
+
+  const neighbours = track.clips.filter((c) => c !== clip);
+  const target = {
+    project,
+    sequence,
+    library,
+    track: track.index,
+    name: (entry && entry.label) || clip.name,
+    start: clip.start,
+    end: clip.end,
+    // Where sample 0 of the render sits; differs from the clip's start after trims and padding.
+    audioStart: clip.start,
+    previousEnd: Math.max(0, ...neighbours.filter((c) => c.end <= clip.start + 0.001).map((c) => c.end)),
+    nextStart: Math.min(Infinity, ...neighbours.filter((c) => c.start >= clip.end - 0.001).map((c) => c.start)),
+  };
+
+  if (entry) {
+    let stereo = await loadStereo(entry.source, entry.range);
+    if (entry.loop) stereo = loopTo(stereo, entry.loop);
+    return { ...target, audioStart: clip.start - inPoint + (entry.lead || 0), stereo, entry, settings: { ...DEFAULT_CLIP, ...entry.settings, fx: { ...entry.settings.fx } } };
+  }
+  const speed = Number(await clip.item.getSpeed());
+  if (Number.isFinite(speed) && speed > 0 && Math.abs(speed - 1) > 0.001 && Math.abs(speed - 100) > 0.1) throw new AppError("CLIP_SPEED");
+  const range = [inPoint, inPoint + (clip.end - clip.start)];
+  const stereo = await loadStereo(path, range);
+  return {
+    ...target,
+    stereo,
+    entry: { kind: "edit", source: path, range, sync: "start", label: clip.name },
+    settings: { ...DEFAULT_CLIP, fadeIn: 0, fadeOut: 0, fx: {} },
+  };
+}
+
+async function loadStereo(path, range) {
+  let audio;
+  try {
+    audio = decodeAudio(await readBytes(path));
+  } catch (error) {
+    throw new AppError(/UNSUPPORTED|Invalid|encoding/.test(error.message) ? "UNSUPPORTED_AUDIO" : "FILE_MISSING", path);
+  }
+  const stereo = toStereo48k(audio);
+  return range ? stereo.map((c) => c.slice(Math.round(range[0] * RATE), Math.round(range[1] * RATE))) : stereo;
+}
+
+export function renderEdit(clip, settings) {
+  const normalize = clip.entry.normalize ?? settings.normalize ?? null;
+  return renderClip(clip.stereo, { ...settings, normalize }, presetFx(settings.preset)).channels;
+}
+
+const mark = (channels, sync) => {
+  if (sync === "start") return 0;
+  const m = landmarks(channels);
+  return sync === "peak" ? m.peak : m.end;
+};
+
+/** Render with new settings and swap the clip in place, keeping its hit on the same moment. */
+export async function applyToClip(clip, settings) {
+  const sync = clip.entry.sync || "start";
+  const before = mark(renderEdit(clip, clip.settings), sync), channels = renderEdit(clip, settings);
+  const wanted = clip.audioStart + before - mark(channels, sync);
+  // Cover the old clip completely, but never reach into its neighbours.
+  const from = Math.max(clip.previousEnd, Math.min(clip.start, wanted));
+  const to = Math.min(clip.nextStart, Math.max(clip.end, wanted + channels[0].length / RATE));
+  const length = Math.max(1, Math.round((to - from) * RATE)), shift = Math.round((wanted - from) * RATE);
+  const out = channels.map((c) => {
+    const x = new Float32Array(length), part = shift < 0 ? c.subarray(-shift) : c;
+    x.set(part.subarray(0, Math.max(0, length - Math.max(0, shift))), Math.max(0, shift));
+    return x;
+  });
+  if (wanted + channels[0].length / RATE > to + 0.001) fadeTail(out, 0.12);
+
+  const path = await clip.library.clipPath(clipName(clip.entry.kind, clip.entry.label || ""));
+  await writeBytes(path, encodeWav({ sampleRate: RATE, channels: out }));
+  await replaceOnTrack(clip.project, clip.sequence, { path, start: from, track: clip.track });
+  const entry = { ...clip.entry, settings, lead: wanted - from };
+  clip.library.remember(path, entry);
+  await clip.library.save();
+  // Later edits start from what is now on the timeline.
+  return { ...clip, start: from, end: to, audioStart: wanted, entry, settings };
+}
+
+function fadeTail(channels, length) {
+  const n = Math.min(channels[0].length, Math.round(length * RATE));
+  for (const c of channels) for (let i = 0; i < n; i++) c[c.length - 1 - i] *= i / n;
+}
