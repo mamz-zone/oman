@@ -138,7 +138,7 @@ export function transitionSounds(raw, ctx, scenes) {
         reason: text(plan && plan.reason, 200) || REASON[language][t.size === "chapter" ? "chapter" : GRADUAL(t.how) ? "gradual" : "cut"],
         idea: what, prompt: craftPrompt(what, category, gentle, true), reuseKey: `${t.id}-${category}`,
         // Extra length leaves the moment free to fall anywhere, and the material its natural end.
-        passage: true, lead, tail, ring, duration: round(clamp(lead + tail + 1.4, 3, 11), 1),
+        passage: true, lead, tail, ring, left: t.left, duration: round(clamp(lead + tail + 1.4, 3, 11), 1),
         libraryId: null, libraryQuery: category === "riser" ? "cinematic riser" : "soft whoosh", gain: speaking ? -4 : 0,
         pan: round(pan, 2), panEnd: round(category === "riser" ? 0 : clamp(number(o.pan_end) ?? -pan, -wide, wide), 2),
         preset: "none", intensity: 0, fadeIn: 0.02, fadeOut: 0.3,

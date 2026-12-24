@@ -7,8 +7,10 @@ import { DEFAULT_CLIP, RATE, applyGain, dbToGain, gainToDb, toStereo48k } from "
 import { LEVELS } from "./core/levels.js";
 import { resolveDesign } from "./core/types.js";
 import { shortlist, similarity } from "./core/bank.js";
+import { castMusic, castSounds, nextChoice, take } from "./core/casting.js";
+import { fitness } from "./core/ear.js";
 import { matchLoudness } from "./core/loudness.js";
-import { alignToFrames, buildMusic, packTracks, renderSfx, seatInMusic } from "./core/mix.js";
+import { alignToFrames, buildMusic, loopTo, packTracks, renderSfx, seatInMusic } from "./core/mix.js";
 import { generationJobs, mergePlans, normalizePlan, splitWindows } from "./core/plan.js";
 import { busGains, scoreTake } from "./core/production.js";
 import { SAME_SOUND, alignMusic, apart, climax, portrait } from "./core/sync.js";
@@ -27,6 +29,7 @@ import { basename, ensureDir, join, readBytes, writeBytes } from "./services/fil
 import { findScan, saveScan, scanKey } from "./services/scan-cache.js";
 import { listSounds, remember } from "./services/library.js";
 import { sleep } from "./services/host.js";
+import { hearFor, hearMusic, openSounds } from "./services/sound-index.js";
 import { log } from "./services/log.js";
 
 /**
@@ -43,6 +46,15 @@ export class Session {
       if (name !== stage) log("run", `Stage: ${(stage = name)}`);
       report(name, fraction, data);
     };
+  }
+
+  /** Only the user's own sounds: ElevenLabs is never contacted. */
+  get ownOnly() {
+    return this.settings.source === "folder";
+  }
+  /** Transitions and music from a folder need no planner: the picture is measured and the files are heard. */
+  get local() {
+    return this.ownOnly && this.settings.goal !== "custom";
   }
 
   check() {
@@ -65,7 +77,12 @@ export class Session {
     this.speech = (await speechRanges(timeline.audio, voiceTracks)).filter((s) => s.end > range[0] && s.start < range[1]);
 
     this.sounds = new Map();
-    if (settings.useLibrary) {
+    if (this.ownOnly) {
+      this.report("folder", 0);
+      this.index = await openSounds(settings.libraryFolder, { onProgress: (count) => this.report("folder", 0.5, { count }) });
+      if (!this.local) for (const f of this.index.files) this.sounds.set(`F${hash(f.path).slice(0, 10)}`, { id: `F${hash(f.path).slice(0, 10)}`, path: f.path, description: `${f.folders ? `${f.folders}: ` : ""}${f.name.replace(/\.[^.]+$/, "")}`.slice(0, 120), seconds: f.f && f.f.seconds });
+      if (!this.local && settings.planner !== "code") this.sounds = new Map(shortlist([...this.sounds.values()], 600).map((x) => [x.id, x]));
+    } else if (settings.useLibrary) {
       // The Claude app can search a file of any size; an API request carries a varied selection.
       const all = await listSounds(settings.libraryFolder), offered = settings.planner === "code" ? all : shortlist(all, 600);
       for (const s of offered) this.sounds.set(s.id, s);
@@ -104,6 +121,10 @@ export class Session {
     this.library = await openLibrary(timeline.project);
     const used = (this.used = design.transitions ? this.library.ideas() : []);
 
+    if (this.local) {
+      this.jobs = [{ level: settings.level, start: range[0], end: range[1], events: scan.events, transitions: this.map, style: settings.transitionStyle, speech: this.speech, language: settings.language }];
+      return;
+    }
     // Calm films need far fewer pictures a minute, so more of the story fits in one request.
     const level = settings.level, most = 100, wanted = design.transitions ? framesForTransitions(this.map, film, fps, Infinity) : framesForShots(film, scan.events, fps, Infinity), size = Math.max(LEVELS[level].windowSeconds, Math.min(300, (most / Math.max(1, wanted.length)) * (range[1] - range[0])));
     const windows = settings.planner === "api" ? splitWindows(film.turns.length ? film.turns.map((t) => ({ time: t.time, abrupt: true })) : scan.events, range[0], range[1], level, size) : [this.range];
@@ -167,10 +188,88 @@ export class Session {
   }
 
   async plan() {
-    const plan = this.matchLibrary(await this.makePlan());
+    const plan = this.local ? await this.ownPlan() : this.matchLibrary(await this.makePlan());
+    if (this.ownOnly && !this.local) await this.castOwn(plan);
     for (const d of plan.dropped || []) log("plan", `Left out: ${d.label}`, d.why);
     log("plan", `${plan.sfx.length} sounds, ${plan.sfx.filter((s) => s.libraryId).length} from the library, ${plan.music.length} music sections`);
     return plan;
+  }
+
+  /** A plan from the measured film and the user's files alone. */
+  async ownPlan() {
+    const { design, settings } = this, [job] = this.jobs, seed = (this.seed = (this.seed || Math.floor(this.range.end * 1000)) + 1);
+    const plan = design.transitions ? mergePlans([normalizePlan({ transitions: [], scenes: [], music: [] }, this.context(job))], settings.level, { ...design, music: "none" }) : { summary: "", concept: "", scenes: [], sfx: [], music: [], dropped: [] };
+    for (const item of plan.sfx) item.idea = "";
+    await this.castOwn(plan, seed);
+    if (design.music !== "none") {
+      const gentle = design.calm || this.film.pace === "calm", seconds = this.range.end - this.range.start;
+      await hearMusic(this.index, { check: () => this.check(), onProgress: (f) => this.report("listen", f, { kind: "music" }) });
+      const choices = castMusic(this.index.files, { seconds, gentle, seed });
+      if (choices.length) plan.music = [{ id: "M1", start: this.range.start, end: this.range.end, energy: gentle ? 4 : 6, mood: "", styles: [], transition: "crossfade", gain: 0, gentle, file: choices[0].path, choices: choices.slice(0, 40).map((f) => f.path) }];
+      else if (!plan.sfx.length) throw new AppError("NO_MUSIC_IN_FOLDER");
+      plan.noMusic = !choices.length;
+    }
+    return plan;
+  }
+
+  /** Find a file for every sound. Those nothing suits stay silent and are counted. */
+  async castOwn(plan, seed = 1) {
+    const open = plan.sfx.filter((x) => !x.libraryId), needs = {};
+    for (const x of open) needs[x.category] = (needs[x.category] || 0) + 1;
+    if (open.length) {
+      await hearFor(this.index, needs, { seed, check: () => this.check(), onProgress: (f, kind) => this.report("listen", f, { kind }) });
+      const empty = castSounds(open, this.index.files, { used: this.library.usedFiles(), seed });
+      plan.unfilled = empty.length;
+      plan.sfx = plan.sfx.filter((x) => !empty.includes(x));
+      log("sounds", `${open.length - empty.length} of ${open.length} filled from the folder`, Object.keys(needs).map((k) => `${k}: ${this.index.files.filter((f) => (fitness(f, k) ?? 0) >= 0.5).length} suitable`).join(", "));
+      if (!plan.sfx.length && open.length && this.design.music === "none") throw new AppError("NO_MATCH_IN_FOLDER");
+    }
+  }
+
+  /** Another file for one sound, or for the music. */
+  async nextFile(plan, item) {
+    if (item.choices && !item.category) {
+      const at = item.choices.indexOf(item.file);
+      if (item.choices.length < 2) throw new AppError("NO_OTHER_FILE");
+      item.file = item.choices[(at + 1) % item.choices.length];
+      await this.fetchMusic(plan);
+      return;
+    }
+    for (let tries = 0; tries < 8; tries++) {
+      const file = nextChoice(item, plan.sfx, this.index.files);
+      if (!file) break;
+      take(item, file);
+      try {
+        await this.useFile(item, file.path);
+        return;
+      } catch (error) {
+        log("sounds", `Could not use ${file.name}`, error.message);
+      }
+    }
+    throw new AppError("NO_OTHER_FILE");
+  }
+
+  /** Load the chosen files. Nothing is generated and nothing is paid for. */
+  async loadOwn(plan) {
+    const failed = [], open = plan.sfx.filter((s) => s.enabled && !s.audio);
+    for (const [i, item] of open.entries()) {
+      this.check();
+      this.report("library", i / open.length, { count: open.length });
+      try {
+        await this.useFile(item, item.libraryId ? this.sounds.get(item.libraryId).path : item.file);
+      } catch (error) {
+        log("sounds", `Could not use ${item.file}`, error.message);
+        try {
+          await this.nextFile(plan, item);
+        } catch (last) {
+          item.error = last.code || last.message;
+          failed.push({ prompt: item.label, error: last });
+        }
+      }
+      await sleep(0);
+    }
+    if (plan.music.length) await this.fetchMusic(plan);
+    return { failed, spent: 0, balance: null, learned: {}, reused: open.length - failed.length };
   }
 
   async makePlan() {
@@ -215,6 +314,7 @@ export class Session {
     this.library = this.library || (await openLibrary(this.timeline.project));
     // What earlier runs put into this project; new transitions must sound different.
     this.portraits = this.library.portraits();
+    if (this.ownOnly) return this.loadOwn(plan);
     const before = await getBalance(keys.eleven);
     this.format = settings.audioFormat === "auto" ? bestFormat(before && before.tier) : settings.audioFormat;
 
@@ -344,9 +444,13 @@ export class Session {
   /** Use an existing file for an item. It is copied beside the project, so the edit stays complete. */
   async useFile(item, path, { describe } = {}) {
     this.library = this.library || (await openLibrary(this.timeline.project));
-    const bytes = await readBytes(path), stereo = toStereo48k(decodeAudio(bytes));
+    let bytes = await readBytes(path), stereo = toStereo48k(decodeAudio(bytes));
+    if (item.part && item.file === path) {
+      stereo = stereo.map((c) => c.slice(Math.round(item.part[0] * RATE), Math.round(item.part[1] * RATE)));
+      bytes = new Uint8Array(encodeWav({ sampleRate: RATE, channels: stereo }));
+    }
     // The path is part of the name: two folders can hold different files called "hit.wav".
-    const copy = join(await ensureDir(this.library.cacheDir), `${hash(path).slice(0, 8)}_${basename(path).replace(/[^A-Za-z0-9._-]+/g, "_")}`);
+    const copy = join(await ensureDir(this.library.cacheDir), `${hash(path + (item.part || "")).slice(0, 8)}_${basename(path).replace(/[^A-Za-z0-9._-]+/g, "_").slice(-60)}`);
     await writeBytes(copy, bytes);
     item.audio = stereo;
     item.source = copy;
@@ -373,13 +477,21 @@ export class Session {
     this.music = {};
     let seconds = 0;
     const load = async (path) => toStereo48k(decodeAudio(await readBytes(path)));
-    if (settings.musicSource === "files") {
+    if (settings.musicSource === "files" || this.ownOnly) {
       if (!own.length) throw new AppError("MUSIC_NO_FILES");
       let last = null;
       for (const m of plan.music) {
         // A section without its own file continues the previous one.
         last = m.file || last || own[0].file;
         this.music[m.id] = await load(last);
+      }
+      if (this.local && settings.syncMusic && plan.music.length === 1) {
+        const [m] = plan.music, length = m.end - m.start, piece = loopTo(this.music[m.id], length).map((c) => c.slice(0, Math.ceil(length * RATE)));
+        this.report("sync", 0);
+        const { channels, moved, anchors } = await alignMusic(piece, this.sceneTimes().map((t) => t - m.start), async () => { await sleep(0); this.check(); });
+        this.music[m.id] = channels;
+        this.synced = anchors.length;
+        log("sync", `${anchors.length} scene changes on a note, ${moved} moved`);
       }
       return 0;
     }
@@ -521,9 +633,9 @@ export class Session {
       const placed = alignToFrames(r.channels, r.start, fps);
       await writeBytes(path, encodeWav({ sampleRate: RATE, channels: placed.channels }));
       this.library.remember(path, {
-        kind: "sfx", source: item.source, settings: { ...r.settings, gain: r.settings.gain + seats[i] + gainToDb(trims[i]) }, production: r.production,
+        kind: "sfx", source: item.source, ...(item.file ? { from: item.file } : {}), settings: { ...r.settings, gain: r.settings.gain + seats[i] + gainToDb(trims[i]) }, production: r.production,
         sync: item.sync, lead: r.lead + placed.pad, loop: r.loop, label: item.label, prompt: item.prompt,
-        ...(item.transition ? { moment: item.category, idea: item.idea, print: item.print } : {}),
+        ...(item.transition ? { moment: item.category, idea: item.idea || undefined, print: item.print } : {}),
       });
       clips.push({ path, start: placed.start, frame: placed.frame, duration: placed.duration, item });
       await step(0.6 + (i / sounds.length) * 0.15);
@@ -573,7 +685,7 @@ export async function removeEarlier(timeline, kinds = ["sfx", "music"]) {
 /** Credits needed for the enabled items, using this account's own measured rate when known. */
 export function estimateCredits(plan, settings) {
   const jobs = generationJobs(plan.sfx, settings.bestOfTwo ? LEVELS[settings.level].takes || 1 : 1), sfxSeconds = jobs.reduce((s, j) => s + j.seconds * j.takes, 0);
-  const generated = settings.musicSource === "elevenlabs" ? plan.music.filter((m) => !m.file) : [];
+  const generated = settings.musicSource === "elevenlabs" && settings.source !== "folder" ? plan.music.filter((m) => !m.file) : [];
   const musicSeconds = generated.reduce((s, m) => s + m.end - m.start, 0);
   return {
     sounds: jobs.reduce((n, j) => n + j.takes, 0),

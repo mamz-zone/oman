@@ -48,6 +48,9 @@ const app = {
   showAccount() {
     const bar = document.getElementById("account");
     if (!bar) return;
+    if (this.settings.source === "folder") {
+      return mount(bar, h("div", { class: "lamp ok" }), h("div", { class: "account-state" }, t("account.folder")));
+    }
     const a = this.account, lamp = { ok: "ok", checking: "", none: "", offline: "warn" }[a.status] ?? "fail";
     const facts = a.status === "ok" ? [a.name && h("div", { class: "account-name" }, a.name), a.tier && h("div", { class: "account-meta" }, a.tier), a.limit > 0 && h("div", { class: "account-meta" }, t("account.left", { n: a.left.toLocaleString("en-US") }))] : null;
     mount(bar, h("div", { class: `lamp ${lamp}` }), h("div", { class: "account-state" }, t(`account.${a.status}`)), h("div", { class: "row grow account-facts" }, facts),
@@ -57,6 +60,7 @@ const app = {
 
   update(changes) {
     Object.assign(this.settings, changes);
+    if ("source" in changes) this.showAccount();
     saveSettings(this.settings).catch((error) => logError("settings", error));
   },
   setLanguage(language) {

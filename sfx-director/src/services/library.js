@@ -50,7 +50,7 @@ async function scanFolder(root) {
       return;
     }
     for (const name of names) {
-      if (out.length >= 5000 || name.startsWith(".")) continue;
+      if (out.length >= 20000 || name.startsWith(".")) continue;
       const path = join(dir, name);
       if (AUDIO.test(name)) out.push({ id: `F${hash(path).slice(0, 10)}`, path, description: describeFile(name, label), source: "folder" });
       else if (depth < 4 && !/\.[A-Za-z0-9]{2,5}$/.test(name)) {

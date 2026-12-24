@@ -78,7 +78,10 @@ export async function replaceOnTrack(project, sequence, { path, frame, track }) 
   if ((await missingClips(sequence, [{ path }])).length) throw new AppError("PLACE_INCOMPLETE", "0/1");
 }
 
-/** Remove clips this plugin placed, optionally only some of them. Everything else on the timeline stays. */
+/**
+ * Remove clips this plugin placed, optionally only some of them. Everything else on the timeline stays.
+ * @param {(entry:object, name:string)=>boolean} [only]
+ */
 export async function removeOurs(project, sequence, library, kinds, only = () => true) {
   const ours = [];
   for (const track of await readAudioTracks(sequence)) {

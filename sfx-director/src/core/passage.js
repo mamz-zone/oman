@@ -231,6 +231,7 @@ export const DEPTH = { light: { low: -4, wet: -4, ring: 0.7 }, deep: { low: 0, w
  * @returns {[Float32Array,Float32Array]} the change of scene is at `p.lead` seconds
  */
 export function buildPassage(recording, p) {
+  if (p.own) return placeInHall(recording, p);
   const { category, gentle, lead } = p, d = DEPTH[p.depth] || DEPTH.deep, tail = p.tail, ring = p.ring * d.ring;
   let source = recording, at = climax(source, category);
   const length = source[0].length / RATE, before = Math.max(0.05, at), after = Math.max(0.05, length - at);
@@ -309,6 +310,40 @@ export function buildPassage(recording, p) {
   for (const x of out) {
     for (let i = 0; i < first; i++) x[i] *= i / first;
     for (let i = 0; i < fade; i++) x[total - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / fade);
+  }
+  return out;
+}
+
+/**
+ * A sound from the user's own collection was already designed: its colour and
+ * shape are kept. It only gets a beginning that cannot startle, its whole
+ * natural end, and, if wanted, the hall the other passages share.
+ */
+function placeInHall(source, p) {
+  const { lead, gentle, category } = p, d = p.depth === "none" ? null : DEPTH[p.depth] || DEPTH.deep, at = climax(source, category), length = source[0].length / RATE;
+  const rest = Math.min(length - at, p.tail + p.ring + 2.5, p.left ?? Infinity), ring = d ? Math.min(p.ring * d.ring, Math.max(0, (p.left ?? Infinity) - p.tail)) : 0, total = Math.max(1, Math.round((lead + Math.max(rest, d ? p.tail + ring : 0)) * RATE)), offset = Math.round((lead - at) * RATE);
+  const cut = offset < 0, ease = Math.round((cut ? Math.min(lead * 0.6, 1.5) : gentle ? 0.06 : 0.004) * RATE), end = Math.min(total, offset + source[0].length), out = source.map((x) => {
+    const y = new Float32Array(total), from = Math.max(0, offset);
+    y.set(x.subarray(from - offset, end - offset), from);
+    for (let i = 0; i < ease; i++) if (from + i < total) y[from + i] *= (0.5 - 0.5 * Math.cos((Math.PI * i) / ease)) ** 1.5;
+    // A recording longer than its place leaves gently; its own silence at the end needs nothing.
+    if (offset + x.length > total) for (let i = 0, n = Math.min(total, Math.round(1.2 * RATE)); i < n; i++) y[total - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / n);
+    return y;
+  });
+  if (!d) return out;
+  const moment = Math.round(lead * RATE), loud = (list, a, b) => list.reduce((sum, x) => sum + energy(x.subarray(Math.max(0, a), b)), 0), around = loud(out, moment - Math.round(0.3 * RATE), moment + Math.round(0.3 * RATE));
+  const echo = echoes(out, gentle ? 0.46 : 0.31, 0.45), wet = hall(out.map((x, c) => x.map((v, i) => v + echo[c][i] * 0.4)), Math.max(1.4, ring * 1.1), gentle ? 0.5 : 0.4);
+  // The room is heard after the sound, about 11 dB under its loudest moment.
+  const answer = loud(wet, moment, Math.min(total, moment + Math.round(0.8 * RATE))), level = Math.sqrt(around / Math.max(1e-14, answer)) * gainOf(-11 + d.wet * 1.4), fade = Math.round(Math.min(Math.max(ring, 0.4) * 0.6, 1.8) * RATE);
+  out.forEach((x, c) => {
+    const room = filter(wet[c], biquad("highpass", 55));
+    for (let i = 0; i < total; i++) x[i] += room[i] * level * (i < moment ? 0.4 : 1);
+    for (let i = 0; i < Math.min(fade, total); i++) x[total - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / fade);
+  });
+  // A gentle sound with no rise of its own is led in by its reversed echo.
+  if (gentle && at < 0.25 && lead > 0.6) {
+    const n = moment + Math.round(0.4 * RATE), back = hall(out.map((x) => { const y = new Float32Array(n); for (let i = Math.max(0, moment - 2400); i < Math.min(n, total); i++) y[n - 1 - i] = x[i]; return y; }), lead * 1.4, 0.4).map((x) => x.reverse()), into = Math.sqrt(around / Math.max(1e-14, loud(back, moment - Math.round(0.3 * RATE), moment))) * gainOf(-5);
+    out.forEach((x, c) => { for (let i = 0; i < Math.min(n, total); i++) x[i] += back[c][i] * into * (i < moment ? Math.min(1, i / 2400) : Math.max(0, 1 - (i - moment) / 9600)); });
   }
   return out;
 }

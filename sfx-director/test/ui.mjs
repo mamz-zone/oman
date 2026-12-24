@@ -41,7 +41,10 @@ function browserSetup(labels) {
   h.modules.premierepro.Project.getActiveProject = async () => (Date.now() - opened > 1500 ? project() : null);
   window.__host = h; window.__sfxHost = h.modules;
   let used = 21000;
+  window.__nativeFetch = nativeFetch;
+  window.__calls = 0;
   window.fetch = async (url, init) => {
+    window.__calls++;
     const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
     if (url.endsWith("/v1/user")) return init.headers["xi-api-key"] === "bad" ? json({ detail: { status: "invalid_api_key" } }, 401) : json({ first_name: "سلطان", subscription: { tier: "starter", character_count: used, character_limit: 100000 } });
     if (url.includes("subscription")) return init.headers["xi-api-key"] === "bad" ? json({ detail: { status: "invalid_api_key", message: "Invalid API key" } }, 401) : json({ character_count: used, character_limit: 100000, tier: "creator" });
@@ -183,6 +186,33 @@ try {
   await shot("17-transitions-done");
   expect((await music()) === had && had > 0, "the music stays");
   expect((await page.evaluate(() => window.__host.audio.flatMap((t) => t.items).filter((i) => /whoosh|riser/.test(i.name)).length)) >= 3, "transition sounds are placed");
+
+  // The user's own folder: no key, no network, straight to sounds that can be heard.
+  await page.evaluate(async () => {
+    const h = window.__host, data = new Uint8Array(await (await window.__nativeFetch("/audio/hit.mp3")).arrayBuffer());
+    ["/Users/me/Sounds", "/Users/me/Sounds/Whoosh"].forEach((d) => h.dirs.add(d));
+    for (let i = 0; i < 14; i++) h.files.set(`/Users/me/Sounds/${i < 9 ? "Whoosh/انتقال هوائي " : "رايزر "}${i}.mp3`, data);
+    h.modules.uxp.storage.localFileSystem.getFolder = async () => ({ nativePath: "/Users/me/Sounds" });
+  });
+  await click("تشغيل جديد");
+  await click("مجلد من جهازي");
+  await page.getByText("اختر مجلد أصواتك من جهازك.").waitFor();
+  await page.locator(".btn", { hasText: "اختيار" }).click();
+  await page.getByText("14 ملف صوتي").waitFor();
+  await page.getByText("الأصوات من مجلدك، دون ElevenLabs").waitFor();
+  await shot("18-folder", true); await noOverflow("folder");
+  const calls = await page.evaluate(() => window.__calls);
+  await click("ابحث في مجلدي واختر الأصوات");
+  await page.locator(".btn.primary", { hasText: "ضعها على التايملاين" }).waitFor({ timeout: 40000 });
+  await shot("19-folder-review", true); await noOverflow("folder review");
+  await click("ضعها على التايملاين");
+  await page.getByText(label("انتهى")).waitFor({ timeout: 40000 });
+  await shot("20-folder-done");
+  expect((await page.evaluate(() => window.__calls)) === calls, "no request leaves the computer");
+  await click("تشغيل جديد");
+  await click("استمع إلى المجلد كاملًا").catch(() => {});
+  await page.getByText("14 ملف صوتي").waitFor();
+  await page.locator(".seg", { hasText: "ElevenLabs" }).first().click();
 
   await page.evaluate(() => { const i = window.__host.audio.flatMap((t) => t.items).filter((x) => x.name.startsWith("sfx_")).pop(); i.selected = true; });
   await page.locator(".tab").nth(1).click();

@@ -11,6 +11,7 @@ import { getBalance } from "./services/elevenlabs.js";
 import { dataDir, dirname, ensureDir, exists, homeDir, join, readBytes, readText, remove, tempDir, writeBytes, writeText } from "./services/files.js";
 import { os, ppro, sleep, uxp } from "./services/host.js";
 import { downloadsFolder, listSounds } from "./services/library.js";
+import { heardCount, openSounds } from "./services/sound-index.js";
 import { log, logText, recentError } from "./services/log.js";
 
 const need = (ok, message) => {
@@ -61,7 +62,10 @@ const CHECKS = [
     if (!project.path) return warn("The project has not been saved yet");
     return roundTrip(dirname(project.path));
   } },
-  { id: "files.library", group: "files", run: async (ctx) => `${(await listSounds(ctx.settings.libraryFolder)).length} sounds` },
+  { id: "files.library", group: "files", run: async (ctx) => {
+    const own = ctx.settings.libraryFolder ? await openSounds(ctx.settings.libraryFolder, { fresh: true }) : null;
+    return `${(await listSounds("")).length} stored, ${own ? `${own.files.length} in the user's folder, ${heardCount(own)} known by ear, ${own.other} unsupported` : "no folder chosen"}`;
+  } },
   { id: "files.downloads", group: "files", run: async (ctx) => {
     const dir = downloadsFolder(ctx.settings);
     return (await exists(dir)) ? dir : warn(`Not found: ${dir}`);

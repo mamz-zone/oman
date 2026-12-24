@@ -15,10 +15,11 @@ export const DEFAULT_SETTINGS = {
   secondLook: true, // Claude API: let the planner review and correct its own plan
   level: "pro",
   type: "auto", // kind of video, or the id of a saved one
+  source: "eleven", // where sounds come from: "eleven" (ElevenLabs) or "folder" (only the user's own)
   goal: "both", // what a run makes: "both", "music", "transitions" or "custom" (the kinds below)
   coverage: "scenes", // transitions that get a sound: "chapters", "scenes" or every "cut"
   transitionStyle: "both", // "both", "whoosh" or "riser"
-  passageDepth: "deep", // body and echo of transitions: "light", "deep" or "deeper"
+  passageDepth: "deep", // body and echo of transitions: "none" (own sounds as they are), "light", "deep" or "deeper"
   syncMusic: true, // move notes onto the scene changes
   replaceEarlier: true, // a new run replaces the same kind of sounds placed before
   kinds: null, // sounds the user wants; null follows the level

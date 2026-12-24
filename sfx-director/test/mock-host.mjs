@@ -18,7 +18,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
   const missing = (p) => Object.assign(new Error(`ENOENT: ${p}`), { code: "ENOENT" });
 
   const fs = {
-    async lstat(p) { if (!files.has(norm(p)) && !dirs.has(norm(p))) throw missing(p); return { isFile: () => files.has(norm(p)), isDirectory: () => dirs.has(norm(p)) }; },
+    async lstat(p) { if (!files.has(norm(p)) && !dirs.has(norm(p))) throw missing(p); return { size: files.has(norm(p)) ? files.get(norm(p)).length : 0, isFile: () => files.has(norm(p)), isDirectory: () => dirs.has(norm(p)) }; },
     async readFile(p, o) { if (!files.has(p)) throw missing(p); const b = files.get(p); return o && o.encoding ? (typeof TextDecoder === "undefined" ? new globalThis.TextDecoder2() : new TextDecoder()).decode(b) : b.slice().buffer; },
     async writeFile(p, d) { if (!dirs.has(parent(p))) throw missing(parent(p)); files.set(p, typeof d === "string" ? utf8(d) : new Uint8Array(d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0))); return 0; },
     async mkdir(p) { if (dirs.has(norm(p))) throw new Error("EEXIST"); if (!dirs.has(parent(p))) throw missing(parent(p)); dirs.add(norm(p)); return 0; },

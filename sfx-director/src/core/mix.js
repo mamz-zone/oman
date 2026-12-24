@@ -33,7 +33,7 @@ export const productionOptions = (production, loop) => ({
  * the clip's start.
  */
 export function renderSfx(recording, item, { rangeStart = 0, power = "strong", levelFinish = 1, depth = "deep" } = {}) {
-  const production = productionFor(item.category, power, levelFinish, item.gentle, item.passage ? { lead: item.lead, tail: item.tail, ring: item.ring, depth } : null), stereo = prepareTake(recording, production), raw = landmarks(stereo);
+  const production = productionFor(item.category, power, levelFinish, item.gentle, item.passage ? { lead: item.lead, tail: item.tail, ring: item.ring, depth: item.own || depth !== "none" ? depth : "light", ...(item.own ? { own: true, left: item.left } : {}) } : null), stereo = prepareTake(recording, production), raw = landmarks(stereo);
   if (item.passage) raw.peak = item.lead;
   if (raw.silent) throw new Error("SILENT_AUDIO");
   const loop = item.category === "ambience" && item.duration > stereo[0].length / RATE + 0.05 ? item.duration : 0;
