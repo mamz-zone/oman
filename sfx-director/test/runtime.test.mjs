@@ -13,7 +13,7 @@ function uxpContext(extra = {}) {
   return context;
 }
 const root = new URL("..", import.meta.url).pathname;
-execFileSync("node", [`${root}scripts/build.mjs`]);
+execFileSync("node", [`${root}scripts/build.mjs`, "--light"]);
 mkdirSync(TMP, { recursive: true });
 
 test("decodes MP3 without TextDecoder, Buffer or other undocumented globals", async () => {
@@ -44,4 +44,13 @@ test("manifest allows exactly the hosts the code calls", () => {
   for (const domain of manifest.requiredPermissions.network.domains) assert.ok(code.includes(domain), domain);
   assert.equal(manifest.version, JSON.parse(readFileSync(`${root}package.json`)).version);
   assert.ok(code.includes(manifest.entrypoints[0].id));
+});
+
+test("sounds are understood without atob, btoa or other undocumented globals", async () => {
+  const out = `${TMP}meaning.js`;
+  await build({ entryPoints: [`${root}src/core/meaning.js`], outfile: out, bundle: true, format: "iife", globalName: "M", platform: "neutral", logLevel: "error" });
+  const context = uxpContext();
+  vm.runInContext(readFileSync(out, "utf8"), context);
+  const { PHRASES } = await import("../src/core/phrases.js");
+  assert.equal(vm.runInContext(`typeof atob + typeof btoa + M.bestMeaning(M.meaningOf(${JSON.stringify(PHRASES.riser[1])}))`, context), "undefinedundefinedriser");
 });

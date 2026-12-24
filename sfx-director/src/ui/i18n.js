@@ -103,6 +103,7 @@ const AR = {
   "check.privacy": "التقرير يتضمن أسماء المقاطع والمسارات، ولا يتضمن مفاتيحك.",
   "cg.env": "بريمير",
   "cg.ui": "الواجهة",
+  "cg.hearing": "السمع (CLAP)",
   "cg.files": "الملفات",
   "cg.timeline": "التايملاين والفريمات",
   "cg.services": "الخدمات",
@@ -293,6 +294,12 @@ const AR = {
   "type.auto.own": "تلقائي",
   "type.auto.own.note": "تحدد الإضافة هدوء كل مشهد أو حيويته من طول لقطاته وحركتها.",
   "done.own": "كل الأصوات من مجلدك، دون أي رصيد.",
+  "listen.clap": "CLAP يتعرف على كل صوت",
+  "listen.clapall": "CLAP يتعرف على الأصوات",
+  "clap.on": "نموذج CLAP يسمع أصواتك على جهازك، وتعرّف حتى الآن على {n}.",
+  "clap.off": "نموذج CLAP غير متاح هنا، فتعتمد الإضافة على شكل الصوت واسم الملف. افتح «الفحص» لمعرفة السبب.",
+  "ck.hearing.start": "تشغيل نموذج CLAP",
+  "ck.hearing.sound": "تعرّف CLAP على صوت",
 };
 
 const EN = {
@@ -391,6 +398,7 @@ const EN = {
   "check.privacy": "The report includes clip names and paths, never your keys.",
   "cg.env": "Premiere",
   "cg.ui": "Interface",
+  "cg.hearing": "Hearing (CLAP)",
   "cg.files": "Files",
   "cg.timeline": "Timeline and frames",
   "cg.services": "Services",
@@ -581,6 +589,12 @@ const EN = {
   "type.auto.own": "Automatic",
   "type.auto.own.note": "The plugin tells calm scenes from lively ones by the length and movement of their shots.",
   "done.own": "All sounds came from your folder, without credits.",
+  "listen.clap": "CLAP is recognising each sound",
+  "listen.clapall": "CLAP is recognising the sounds",
+  "clap.on": "The CLAP model hears your sounds on this computer; it knows {n} so far.",
+  "clap.off": "The CLAP model is not available here, so the plugin goes by the shape of a sound and its file name. Open \"Check\" to see why.",
+  "ck.hearing.start": "Start the CLAP model",
+  "ck.hearing.sound": "CLAP recognises a sound",
 };
 
 export const LANGUAGES = { ar: AR, en: EN };

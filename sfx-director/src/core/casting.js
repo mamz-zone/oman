@@ -15,7 +15,7 @@ export function suit(file, item, seed = 1) {
   const fit = fitness(file, item.category);
   if (fit === null) return null;
   const f = file.f || {}, name = `${file.name} ${file.folders}`;
-  let score = fit * 3 + dice(file.path, seed) * 0.15;
+  let score = fit * 3 + (file.m ? 0.35 : 0) + dice(file.path, seed) * 0.15;
   if (item.idea) score += similarity(item.idea, `${file.folders} ${file.name}`) * 1.5;
   if (item.gentle) {
     score += (SOFT.test(name) ? 0.5 : 0) - (HARD.test(name) ? 0.7 : 0);

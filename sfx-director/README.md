@@ -6,7 +6,7 @@
 
 <img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 1.7 يعمل كاملًا من مجلد أصواتك، دون ElevenLabs. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
+> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 1.8 يضيف نموذج CLAP، فيتعرف على الأصوات في مجلدك بنفسه على جهازك. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
@@ -45,6 +45,8 @@
 | وثائقي وتعليق | أجواء وانتقالات خفيفة، حتى 6 | هادئة تحت الكلام |
 
 **من أين الأصوات؟** من ElevenLabs، أو من مجلد على جهازك. في وضع المجلد لا يوجد اتصال بالإنترنت ولا رصيد ولا حاجة إلى Claude: تقرأ الإضافة المجلد وكل ما بداخله (WAV وMP3 وAIFF)، وتفهم الأسماء العربية والإنجليزية، وتستمع إلى الملفات نفسها إذا كانت أسماؤها رموزًا. تختار ملفًا مختلفًا لكل انتقال وتضبط ذروته على لحظة تغيّر المشهد. ما لا يناسبه أي ملف يبقى صامتًا. (وضع «أختار بنفسي» يحتاج Claude لأنه يصمم كل أنواع المؤثرات.)
+
+**نموذج CLAP:** نموذج مفتوح المصدر من LAION (Apache 2.0) يتعرف على الصوت: انتقال، بوق، صوت إنسان، باب… يعمل داخل الإضافة على جهازك، دون إنترنت أو رصيد. النسخة الكاملة (نحو 40MB) تتضمنه، والنسخة الخفيفة `-light` تعمل دونه وتعتمد على شكل الصوت واسم الملف. للبناء مع النموذج: `node scripts/build.mjs --fetch` ثم `node scripts/pack.mjs`.
 
 **ماذا تريد الآن؟** اختر: موسيقى وانتقالات، أو موسيقى فقط، أو انتقالات فقط، أو «أختار بنفسي». يمكنك توليد الموسيقى أولًا ثم الانتقالات لاحقًا: التحليل محفوظ، ولا يُفحص الفيديو مرة أخرى إلا إذا تغيّرت مقاطعه أو ضغطت «افحص من جديد».
 
@@ -96,7 +98,7 @@
 
 A Premiere Pro panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 1.7 can work entirely from your own sound folder, without ElevenLabs. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
+**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 1.8 adds the CLAP model, which recognises the sounds in your folder on your own computer. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
 Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
 

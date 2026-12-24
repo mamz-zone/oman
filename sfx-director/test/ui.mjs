@@ -42,6 +42,14 @@ function browserSetup(labels) {
   window.__host = h; window.__sfxHost = h.modules;
   let used = 21000;
   window.__nativeFetch = nativeFetch;
+  const make = document.createElement.bind(document);
+  document.createElement = (name, ...rest) => {
+    if (name !== "webview") return make(name, ...rest);
+    const frame = make("iframe"), set = frame.setAttribute.bind(frame);
+    frame.setAttribute = (k, v) => set(k, k === "src" ? v.replace("plugin:/", "/") : v);
+    frame.postMessage = (m) => frame.contentWindow.postMessage(JSON.parse(JSON.stringify(m)), "*");
+    return frame;
+  };
   window.__calls = 0;
   window.fetch = async (url, init) => {
     window.__calls++;
@@ -190,6 +198,7 @@ try {
   // The user's own folder: no key, no network, straight to sounds that can be heard.
   await page.evaluate(async () => {
     const h = window.__host, data = new Uint8Array(await (await window.__nativeFetch("/audio/hit.mp3")).arrayBuffer());
+    if ((await window.__nativeFetch("/hearing/index.html")).ok) { h.dirs.add("plugin:/hearing"); h.files.set("plugin:/hearing/model.js", new Uint8Array(1)); }
     ["/Users/me/Sounds", "/Users/me/Sounds/Whoosh"].forEach((d) => h.dirs.add(d));
     for (let i = 0; i < 14; i++) h.files.set(`/Users/me/Sounds/${i < 9 ? "Whoosh/انتقال هوائي " : "رايزر "}${i}.mp3`, data);
     h.modules.uxp.storage.localFileSystem.getFolder = async () => ({ nativePath: "/Users/me/Sounds" });
@@ -237,6 +246,10 @@ try {
   await shot("13-check", true); await noOverflow("check");
   const lamps = await page.evaluate(() => ({ fail: document.querySelectorAll(".lamp.fail").length, warn: document.querySelectorAll(".lamp.warn").length, ok: document.querySelectorAll(".lamp.ok").length }));
   console.log(JSON.stringify(lamps));
+  expect(lamps.ok + lamps.warn + lamps.fail >= 31, "every check is shown");
+  const clap = await page.locator(".check-row", { hasText: "CLAP" }).allInnerTexts();
+  console.log(clap.map((x) => x.replace(/\s+/g, " ")).join(" | "));
+  expect(process.env.LIGHT || (clap.length === 2 && /ready after/.test(clap[0]) && /whoosh/.test(clap[1])), "the real hearing model runs");
   if (lamps.fail) console.log(await page.locator(".check-row", { has: page.locator(".lamp.fail") }).allInnerTexts());
   expect(lamps.fail === 0 && lamps.ok > 20, "the full check must pass");
   await click("أرسل التقرير إلى Claude");

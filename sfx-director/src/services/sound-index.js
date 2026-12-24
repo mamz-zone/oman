@@ -1,8 +1,10 @@
 import { decodeAudio } from "../core/decode.js";
 import { fitness, hear, namedAs, quickStereo } from "../core/ear.js";
+import { meaningOf } from "../core/meaning.js";
 import { hash } from "./bytes.js";
 import { AppError } from "./errors.js";
 import { dataDir, ensureDir, join, readBytes, readJson, writeText } from "./files.js";
+import { startHearing, understand } from "./hearing.js";
 import { fs, sleep } from "./host.js";
 import { log } from "./log.js";
 
@@ -53,7 +55,10 @@ export async function openSounds(root, { onProgress = () => {}, fresh = false } 
   for (const file of files) {
     file.named = namedAs(file.name, file.folders);
     const old = known[file.key];
-    if (old && (!file.size || !old.s || old.s === file.size)) file.f = old.f;
+    if (old && (!file.size || !old.s || old.s === file.size)) {
+      file.f = old.f;
+      if (old.e) { file.e = old.e; file.m = meaningOf(old.e); }
+    }
   }
   open = { root, store, files, other, listed: Date.now() };
   log("sounds", `${files.length} files, ${files.filter((f) => f.f).length} known by ear`, other ? `${other} in formats that cannot be read` : "");
@@ -67,16 +72,22 @@ export const heardCount = (index) => index.files.filter((f) => f.f).length;
 
 async function save(index) {
   const heard = {};
-  for (const file of index.files) if (file.f) heard[file.key] = { s: file.size, f: file.f };
+  for (const file of index.files) if (file.f) heard[file.key] = { s: file.size, f: file.f, ...(file.e ? { e: file.e } : {}) };
   await writeText(index.store, JSON.stringify({ version: VERSION, heard })).catch((error) => log("sounds", "Could not store what was heard", error.message));
 }
 
-/** Listen to one file. The start of a long one is enough to know it. */
-async function listenTo(file) {
-  try {
+/** The start of a file, decoded: enough to know it by. */
+async function openStart(file) {
     if (file.size > 150e6) throw new Error("very large");
     const bytes = await readBytes(file.path), most = /\.mp3$/i.test(file.name) ? 900e3 : 5e6, part = bytes.length > most ? bytes.slice(0, most) : bytes;
-    const audio = decodeAudio(part), seconds = (audio.channels[0].length / audio.sampleRate) * (bytes.length / part.length);
+    const audio = decodeAudio(part);
+    return { audio, seconds: (audio.channels[0].length / audio.sampleRate) * (bytes.length / part.length) };
+}
+
+/** Listen to one file: its shape, measured by the plugin's own ear. */
+async function listenTo(file) {
+  try {
+    const { audio, seconds } = await openStart(file);
     file.f = hear(quickStereo(audio), seconds);
   } catch (error) {
     file.f = { silent: true, bad: true };
@@ -103,6 +114,31 @@ export async function listenThrough(index, queue, { enough = () => false, budget
   return done;
 }
 
+/** Ask the hearing model what files are. Returns false when it cannot run here. */
+export async function understandFiles(index, files, { check = () => {}, onProgress = () => {}, enough = () => false, budgetMs = Infinity } = {}) {
+  const queue = files.filter((f) => !f.m && f.f && !f.f.silent);
+  if (!queue.length) return true;
+  if (!(await startHearing())) return false;
+  const started = Date.now();
+  let done = 0;
+  try {
+    for (const file of queue) {
+      check();
+      if (enough() || Date.now() - started > budgetMs) break;
+      const packed = await openStart(file).then(({ audio }) => understand(quickStereo(audio, 10))).catch(() => null);
+      if (packed) {
+        file.e = packed;
+        file.m = meaningOf(packed);
+      }
+      onProgress(++done, queue.length);
+      if (done % 100 === 0) await save(index);
+    }
+  } finally {
+    if (done) await save(index);
+  }
+  return true;
+}
+
 const shuffled = (list, seed) => list.map((x, i) => [Math.imul((i + 1) ^ seed, 2654435761) >>> 0, x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 /**
@@ -124,6 +160,13 @@ export async function hearFor(index, needs, { seed = 1, onProgress, check, budge
     let missing = short(), n = 0;
     await listenThrough(index, shuffled(quiet, seed), { check, budgetMs, onProgress: (done, all) => { if (++n % 12 === 0) missing = short(); onProgress(done / all, "any"); }, enough: () => !missing.length });
   }
+  // What looks right is then understood, best first, until enough of it holds.
+  for (const kind of kinds) {
+    const enough = Math.max(10, Math.ceil(needs[kind] * 2.5)), sure = () => index.files.filter((f) => f.m && (fitness(f, kind) ?? 0) >= 0.45).length;
+    const likely = index.files.filter((f) => f.f && !f.m).map((f) => [fitness(f, kind) ?? 0, f]).filter(([v]) => v > 0.3).sort((a, b) => b[0] - a[0]).slice(0, 150).map(([, f]) => f);
+    const able = await understandFiles(index, likely, { check, budgetMs: 90000, enough: () => sure() >= enough, onProgress: (n, all) => onProgress(Math.min(1, Math.max(sure() / enough, n / all)), "clap") });
+    if (!able) break;
+  }
   return Object.fromEntries(kinds.map((k) => [k, good(k)]));
 }
 
@@ -133,5 +176,11 @@ export async function hearMusic(index, { onProgress, check }) {
   await listenThrough(index, queue, { check, budgetMs: 60000, onProgress: (n, all) => onProgress(n / all, "music") });
 }
 
-/** Listen to everything not heard yet. */
-export const hearAll = (index, options) => listenThrough(index, index.files.filter((f) => !f.f), options);
+/** Listen to everything not heard yet, then understand what a run may use and no name explains. */
+export async function hearAll(index, options = {}) {
+  const heard = await listenThrough(index, index.files.filter((f) => !f.f), options);
+  const useful = index.files.filter((f) => !f.m && ["whoosh", "riser"].some((k) => (fitness(f, k) ?? 0) > 0.3)).sort((a, b) => Math.max(...Object.values(a.named)) - Math.max(...Object.values(b.named)));
+  await understandFiles(index, useful, { check: options.check, onProgress: options.onUnderstood });
+  return heard;
+}
+export const understoodCount = (index) => index.files.filter((f) => f.m).length;

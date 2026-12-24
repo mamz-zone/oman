@@ -5,6 +5,7 @@
  */
 import { RATE, landmarks } from "./dsp.js";
 import { contour, separate } from "./listen.js";
+import { support, surelyOther } from "./meaning.js";
 import { climax, portrait } from "./sync.js";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
@@ -148,12 +149,16 @@ export function fitness(file, kind) {
   const name = (file.named || {})[kind] || 0, others = Math.max(0, ...Object.entries(file.named || {}).filter(([k]) => k !== kind).map(([, v]) => v));
   if (!file.f) return name ? name * 0.5 : null;
   if (file.f.silent) return null;
-  const heard = heardAs(file.f)[kind === "ui" ? "pop" : kind === "sub" || kind === "stinger" ? "impact" : kind] ?? 0.4;
+  const meaning = file.m, shape = heardAs(file.f)[kind === "ui" ? "pop" : kind === "sub" || kind === "stinger" ? "impact" : kind] ?? 0.4, sense = support(meaning, kind), heard = shape * (0.15 + 0.85 * sense);
   // A clear name is trusted when the sound does not contradict it; without one the sound must be convincing.
   if (name < 0.5 && others === 1) return null; // its name says it is something else
   if (name === 1 && file.f.parts > 1 && file.f.part) return 0.6; // a series, of which one is taken
+  // A telling name is doubted only when the model is sure it hears something else.
+  if (name && surelyOther(meaning) && !["music", "foley", "ambience", "ui", "pop"].includes(kind)) return name * 0.3;
   if (name) return name * 0.45 + heard * 0.55 < 0.35 && heard < 0.12 ? null : name * 0.45 + heard * 0.55;
   // Without a word for it, only files whose name says nothing are judged by ear alone.
   if (others >= 0.7 || saysOther(file.name)) return null;
-  return heard > 0.55 ? heard * 0.6 : null;
+  if (meaning && sense < 0.5) return null;
+  // Heard and understood is worth more than heard alone.
+  return heard > 0.55 ? heard * (meaning ? 0.8 : 0.6) : null;
 }

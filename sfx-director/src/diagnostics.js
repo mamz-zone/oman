@@ -11,6 +11,8 @@ import { getBalance } from "./services/elevenlabs.js";
 import { dataDir, dirname, ensureDir, exists, homeDir, join, readBytes, readText, remove, tempDir, writeBytes, writeText } from "./services/files.js";
 import { os, ppro, sleep, uxp } from "./services/host.js";
 import { downloadsFolder, listSounds } from "./services/library.js";
+import { bestMeaning, meaningOf } from "./core/meaning.js";
+import { isIncluded, resetHearing, startHearing, state, understand } from "./services/hearing.js";
 import { heardCount, openSounds } from "./services/sound-index.js";
 import { log, logText, recentError } from "./services/log.js";
 
@@ -51,6 +53,23 @@ const CHECKS = [
     if (typeof before === "string" && before) await copyText(before);
     need(result.ok, result.tried.join(" / "));
     return result.tried.join(" / ");
+  } },
+
+  /* hearing */
+  { id: "hearing.start", group: "hearing", full: true, run: async () => {
+    if (!(await isIncluded())) return warn("This package does not include the hearing model");
+    resetHearing();
+    need(await startHearing(), state().reason);
+    return `CLAP ready after ${state().ms} ms`;
+  } },
+  { id: "hearing.sound", group: "hearing", full: true, needs: "hearing.start", run: async () => {
+    if (!(await isIncluded())) return warn("Skipped: no hearing model");
+    // Air that rises and passes: it must be understood as a whoosh.
+    let y = 0, seed = 7;
+    const x = Float32Array.from({ length: 48000 }, (_, i) => { seed = (seed * 16807) % 2147483647; y += 0.35 * ((seed / 2147483647) * 2 - 1 - y); return y * Math.exp(-(((i / 48000 - 0.45) / 0.16) ** 2)); }), packed = await understand([x, x]);
+    need(packed, state().reason || "no answer");
+    const m = meaningOf(packed), best = bestMeaning(m);
+    return `${best} ${Math.round(m[best] * 100)} %, whoosh ${Math.round(m.whoosh * 100)} %, ${state().last} ms for one sound`;
   } },
 
   /* files */

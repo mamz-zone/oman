@@ -1,5 +1,5 @@
 /** Zip dist/ into the .ccx file Creative Cloud installs. */
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { crc32, deflateRawSync } from "node:zlib";
 
 const root = new URL("..", import.meta.url).pathname, dist = `${root}dist/`;
@@ -31,6 +31,6 @@ end.writeUInt16LE(count, 10);
 end.writeUInt32LE(directory.length, 12);
 end.writeUInt32LE(offset, 16);
 mkdirSync(`${root}release`, { recursive: true });
-const out = `${root}release/SFX-Director-${manifest.version}.ccx`;
+const out = `${root}release/SFX-Director-${manifest.version}${existsSync(`${dist}hearing/model.js`) ? "" : "-light"}.ccx`;
 writeFileSync(out, Buffer.concat([...local, directory, end]));
 console.log(out);

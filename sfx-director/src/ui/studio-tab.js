@@ -12,7 +12,8 @@ import { copyText } from "../services/clipboard.js";
 import { openClaudeApp } from "../services/claude-code.js";
 import { sleep, uxp } from "../services/host.js";
 import { chooseFile, chooseFolder, downloadsFolder, pickFromElevenLabs } from "../services/library.js";
-import { hearAll, heardCount, openSounds } from "../services/sound-index.js";
+import { isIncluded, state as hearingState } from "../services/hearing.js";
+import { hearAll, heardCount, openSounds, understoodCount } from "../services/sound-index.js";
 import { button, field, h, mount, press, segmented, select, slider, toggle } from "./dom.js";
 import { COLORS, drawStrip } from "./draw.js";
 import { pan } from "./clip-tab.js";
@@ -82,6 +83,7 @@ export function studioTab(app) {
     st.reading = true;
     st.folderError = null;
     try {
+      st.clap = await isIncluded();
       st.folder = await openSounds(s.libraryFolder, { fresh });
     } catch (error) {
       st.folder = null;
@@ -102,7 +104,7 @@ export function studioTab(app) {
   const listenToAll = () =>
     run(async () => {
       const index = await openSounds(s.libraryFolder), all = index.files.length;
-      await hearAll(index, { check: () => { if (cancelled) throw Object.assign(new Error("CANCELLED"), { code: "CANCELLED" }); }, onProgress: () => report("listen", heardCount(index) / all, { kind: "all", count: heardCount(index), all }) });
+      await hearAll(index, { check: () => { if (cancelled) throw Object.assign(new Error("CANCELLED"), { code: "CANCELLED" }); }, onProgress: () => report("listen", heardCount(index) / all, { kind: "all", count: heardCount(index), all }), onUnderstood: (n, of) => report("listen", n / of, { kind: "clapall", count: n, all: of }) });
       st.view = "setup";
       draw();
     }, "setup");
@@ -118,6 +120,11 @@ export function studioTab(app) {
         st.folderError && h("div", { class: "hint bad" }, errorText(st.folderError)),
         st.reading && h("div", { class: "hint" }, t("from.reading")),
         f && h("div", { class: "hint" }, t("from.count", { n: f.files.length.toLocaleString("en-US"), heard: heardCount(f).toLocaleString("en-US") }), f.other ? ` ${t("from.other", { n: f.other })}` : ""),
+        f && (() => {
+          const h0 = hearingState();
+          // Said once it is known: whether the model hears here, and how much it has understood.
+          return h0.state === "unavailable" || !st.clap ? h("div", { class: "hint" }, t("clap.off")) : h("div", { class: "hint good" }, t("clap.on", { n: understoodCount(f).toLocaleString("en-US") }));
+        })(),
         f && heardCount(f) < f.files.length && h("div", { class: "row actions" }, button(t("from.listen"), listenToAll, { kind: "small" })),
         h("div", { class: "hint" }, t("from.hint"))),
     ];

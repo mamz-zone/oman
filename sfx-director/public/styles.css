@@ -179,3 +179,6 @@ body {
 .world-action { background-color: #a8401f; }
 .world-motion { background-color: #4f7a3a; }
 .world-upbeat { background-color: #8a6a1c; }
+
+/* the hearing model works in here; there is nothing to see */
+#hearing { position: absolute; left: 0px; bottom: 0px; width: 8px; height: 8px; opacity: 0.01; }

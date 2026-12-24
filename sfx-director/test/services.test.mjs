@@ -34,7 +34,8 @@ for (const windows of [false, true]) {
     const { host, ctx, clip } = setup({ windows });
     const before = JSON.stringify(host.audio.map((t) => t.items.length)), seen = [];
     const results = await runDiagnostics(ctx, { full: true, onResult: (r) => seen.push(r.id) });
-    assert.deepEqual(results.filter((r) => r.status !== "ok").map((r) => [r.id, r.detail]), []);
+    assert.deepEqual(results.filter((r) => r.status !== "ok" && r.group !== "hearing").map((r) => [r.id, r.detail]), []);
+    assert.ok(results.filter((r) => r.group === "hearing").every((r) => r.status === "warn"), "a package without the model says so and is not a fault");
     assert.equal(seen.length, results.length);
     assert.equal(JSON.stringify(host.audio.map((t) => t.items.length)), before);
     assert.deepEqual(host.log.sequences, []);

@@ -16,6 +16,22 @@ export function toBase64(input) {
   return parts.join("") + chunk;
 }
 
+export function fromBase64(text) {
+  const size = Math.floor((text.replace(/=+$/, "").length * 3) / 4), out = new Uint8Array(size);
+  let held = 0, bits = 0, at = 0;
+  for (let i = 0; i < text.length && at < size; i++) {
+    const v = B64.indexOf(text[i]);
+    if (v < 0) continue;
+    held = ((held << 6) | v) & 0xffffff;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[at++] = (held >> bits) & 255;
+    }
+  }
+  return out;
+}
+
 export function fromUtf8(input) {
   const b = input instanceof Uint8Array ? input : new Uint8Array(input);
   let s = "";
