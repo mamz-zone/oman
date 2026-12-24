@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { bmpPath, buildVideo, jpgPath, TMP } from "./fixture.mjs";
 import { createHost } from "./mock-host.mjs";
-import { DEFAULT_SETTINGS } from "../src/services/settings.js";
+import { DEFAULT_SETTINGS, loadSettings, secrets } from "../src/services/settings.js";
+import { getAccount } from "../src/services/elevenlabs.js";
 import { buildReport, runDiagnostics, saveReport } from "../src/diagnostics.js";
 import { copyText } from "../src/services/clipboard.js";
 import { openClaudeApp, prepareWorkspace } from "../src/services/claude-code.js";
@@ -154,4 +155,34 @@ test("a large sound collection reaches Claude as a searchable file", async () =>
   assert.ok(lines.length >= 300 && lines.some((l) => /^F[0-9a-f]+: انتقال سريع/.test(l)));
   assert.match(read("request.md"), /sounds, one per line, in job\/library\.txt/);
   assert.ok(read("request.md").length < 20000);
+});
+
+test("the account behind a key is read, and a refused key is told apart from no connection", async () => {
+  setup();
+  const user = (o) => (globalThis.fetch = async () => json({ email: "a@b.c", subscription: { tier: "starter", character_count: 40, character_limit: 100 }, ...o }));
+  user({ first_name: "Sultan" });
+  assert.deepEqual(await getAccount("k"), { name: "Sultan", tier: "starter", limit: 100, left: 60 });
+  user({});
+  assert.equal((await getAccount("k")).name, "a@b.c");
+  globalThis.fetch = async () => json({ detail: { status: "invalid_api_key" } }, 401);
+  await assert.rejects(getAccount("k"), (e) => e.code === "ELEVEN_KEY");
+  globalThis.fetch = async () => json({ detail: { status: "missing_permissions" } }, 401);
+  await assert.rejects(getAccount("k"), (e) => e.code === "ELEVEN_PERMISSION");
+});
+
+test("a saved key is found even when storage wakes up late", async () => {
+  const { host } = setup(), store = host.modules.uxp.storage.secureStorage, read = store.getItem;
+  await secrets.set("eleven", "sk_late");
+  let calls = 0;
+  store.getItem = async (k) => { if (++calls < 3) throw new Error("not ready"); return read(k); };
+  assert.equal(await secrets.recall("eleven", true), "sk_late");
+  calls = -100;
+  assert.equal(await secrets.recall("eleven", false), "", "no waiting when nothing was saved");
+});
+
+test("settings from earlier versions move to the new kinds of video", async () => {
+  const { host } = setup();
+  host.files.set(`${host.home}/data/settings.json`, new TextEncoder().encode(JSON.stringify({ version: 2, style: "documentary", level: "pro", power: "huge" })));
+  const s = await loadSettings();
+  assert.deepEqual([s.version, s.type, s.power, s.style], [3, "documentary", "soft", undefined]);
 });

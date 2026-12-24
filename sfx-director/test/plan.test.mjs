@@ -4,6 +4,7 @@ import { normalizePlan, normalizeMusic, mergePlans, generationJobs, splitWindows
 import { buildMusic, duck, loopTo, packTracks, renderSfx } from "../src/core/mix.js";
 import { landmarks, RATE } from "../src/core/dsp.js";
 import { compositionPlan } from "../src/services/elevenlabs.js";
+import { resolveDesign } from "../src/core/types.js";
 import { PLAN_SCHEMA, buildBrief } from "../src/core/prompts.js";
 import { fromUtf8, toBase64 } from "../src/services/bytes.js";
 
@@ -118,7 +119,7 @@ test("composition plan keeps the edit's exact length within API limits", () => {
 test("schema is strict and the brief carries the events", () => {
   const walk = (s) => { if (s.type === "object") { assert.equal(s.additionalProperties, false); assert.deepEqual(s.required, Object.keys(s.properties)); Object.values(s.properties).forEach(walk); } else if (s.items) walk(s.items); };
   walk(PLAN_SCHEMA);
-  const brief = buildBrief({ level: "pro", style: "ads", language: "ar", start: 0, end: 12, sequence: "إعلان", width: 1920, height: 1080, fps: 25, events, energy: [1], clips: [], audio: [], speech: [], frames: [] });
+  const brief = buildBrief({ level: "pro", design: resolveDesign({ level: "pro", type: "ads" }), language: "ar", start: 0, end: 12, sequence: "إعلان", width: 1920, height: 1080, fps: 25, events, energy: [1], clips: [], audio: [], speech: [], frames: [] });
   assert.match(brief, /E2: element at 4\.52s/);
 });
 test("text and base64 helpers match Node", () => {

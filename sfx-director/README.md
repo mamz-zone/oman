@@ -6,7 +6,7 @@
 
 <img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** نجح الإصدار 1.1 في 27 فحصًا من 28 داخل Premiere Pro 27.0.1 على ويندوز، والتنبيه الباقي كان من الفحص نفسه. الإصدار 1.2 مبني على ذلك التقرير. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
+> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 1.3 يضيف أنواع الفيديو واختيار الأصوات. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
@@ -27,7 +27,7 @@
 
 ## الاستخدام
 
-1. افتح التسلسل، واختر المستوى ونوع الفيديو. اكتب توجيهاتك إن أردت.
+1. افتح التسلسل، واختر نوع الفيديو. عدّل الأصوات المطلوبة وعددها إن أردت، واكتب توجيهاتك.
 2. حدد المسارات التي فيها كلام، لتنخفض الموسيقى تحتها.
 3. اضغط «حلّل التايملاين».
 4. يُفتح تطبيق Claude على مجلد العمل والطلب مكتوب فيه. وافق على المجلد واضغط إرسال، وستكمل الإضافة وحدها عندما ينتهي.
@@ -35,13 +35,18 @@
 
 في الوضع التلقائي تُنفَّذ الخطوة الخامسة دون سؤال.
 
-| المستوى | المؤثرات | الموسيقى |
+| النوع | المؤثرات | الموسيقى |
 |---|---|---|
-| بسيط | حتى 10 في الدقيقة، خفيفة | بدون |
-| متوسط | حتى 24 في الدقيقة، بطبقتين | ثابتة |
-| احترافي | حتى 60 في الدقيقة، بأربع طبقات، مع عمق وتصاعد لكل ضربة كبيرة | أقسام تتنقل بين الهادئ والحماسي، وتفسح المجال للضربات |
+| ملكة وأعراس عمانية | انتقالات ناعمة وتصاعد خفيف، حتى 5 في الدقيقة | سينمائية هادئة تتغير مع فصول الفيديو، دون طابع عربي |
+| سينمائي هادئ | انتقالات ناعمة فقط، حتى 4 في الدقيقة | هادئة، نادرة التغيّر |
+| إعلان وموشن | انتقالات وضربات وأيقونات، حتى 24 | تتغير مع الفصول |
+| ريلز سريع | كل ما سبق مع خلل رقمي، حتى 30 | كثيرة التغيّر |
+| تشويقي وتريلر | ضربات وتصاعد وأجواء وتفاصيل، حتى 24 | تتغير مع الفصول |
+| وثائقي وتعليق | أجواء وانتقالات خفيفة، حتى 6 | هادئة تحت الكلام |
 
-«قوة الأصوات» (طبيعي، قوي، ضخم) تتحكم في علوّ المكس كله. كل صوت يُضبط على العلوّ المناسب لنوعه بمعيار LUFS، ولا يتجاوز -1 dB.
+«يحدده Claude» يترك له فهم النوع، وتختار أنت المستوى: بسيط أو متوسط أو احترافي. في كل الأنواع تختار الأصوات بنفسك، وتحذف الإضافة أي صوت خارج اختيارك. يمكنك حفظ اختياراتك نوعًا خاصًا بك.
+
+«قوة الأصوات» (خفيف، طبيعي، قوي، ضخم) تتحكم في علوّ المكس كله. كل صوت يُضبط على العلوّ المناسب لنوعه بمعيار LUFS، ولا يتجاوز -1 dB.
 
 ### مكتبة الأصوات
 
@@ -74,7 +79,7 @@
 
 A Premiere Pro panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** version 1.1 passed 27 of 28 checks inside Premiere Pro 27.0.1 on Windows; the remaining warning came from the check itself. Version 1.2 builds on that report. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
+**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 1.3 adds kinds of video and a choice of sounds. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
 Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
 

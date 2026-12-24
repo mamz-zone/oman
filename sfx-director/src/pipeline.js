@@ -2,7 +2,9 @@ import { scanTimeline, selectKeyframes } from "./core/analysis.js";
 import { decodeAudio } from "./core/decode.js";
 import { DEFAULT_CLIP, RATE, applyGain, gainToDb, toStereo48k } from "./core/dsp.js";
 import { LEVELS } from "./core/levels.js";
+import { resolveDesign } from "./core/types.js";
 import { shortlist, similarity } from "./core/bank.js";
+import { matchLoudness } from "./core/loudness.js";
 import { alignToFrames, buildMusic, packTracks, renderSfx } from "./core/mix.js";
 import { generationJobs, mergePlans, normalizePlan, splitWindows } from "./core/plan.js";
 import { busGains, scoreTake } from "./core/production.js";
@@ -51,6 +53,7 @@ export class Session {
   async analyse({ timeline, voiceTracks, notes }) {
     const { settings } = this, { fps } = timeline;
     this.timeline = timeline;
+    this.design = resolveDesign(settings);
     const range = settings.scope === "inout" && timeline.hasRange ? [timeline.inPoint, timeline.outPoint] : [0, timeline.duration];
     this.range = { start: range[0], end: range[1] };
     this.speech = (await speechRanges(timeline.audio, voiceTracks)).filter((s) => s.end > range[0] && s.start < range[1]);
@@ -96,9 +99,9 @@ export class Session {
       const inside = (c) => c.end > w.start && c.start < w.end;
       this.jobs.push({
         level,
-        style: settings.style,
+        design: this.design,
         language: settings.language,
-        notes,
+        notes: [this.design.brief, notes].filter(Boolean).join("\n"),
         sequence: timeline.name,
         width: timeline.width,
         height: timeline.height,
@@ -117,7 +120,7 @@ export class Session {
   }
 
   context(job) {
-    return { level: job.level, start: job.start, end: job.end, fps: this.timeline.fps, events: job.events, speech: job.speech, language: job.language, library: this.sounds };
+    return { level: job.level, design: this.design, start: job.start, end: job.end, fps: this.timeline.fps, events: job.events, speech: job.speech, language: job.language, library: this.sounds };
   }
 
   /** Catch exact or near-exact matches in the library that the planner did not pick. */
@@ -151,7 +154,7 @@ export class Session {
         isCancelled: this.isCancelled,
         onRejected: (error) => log("plan", "Plan rejected", error.message) || this.report("waiting", 0, { root, command: commandFor(root), rejected: error.message }),
       });
-      return mergePlans([plan], settings.level);
+      return mergePlans([plan], settings.level, this.design);
     }
     const plans = [];
     let previous = "";
@@ -169,7 +172,7 @@ export class Session {
       const palette = [...new Set(plan.sfx.map((s) => s.reuseKey))].slice(0, 12).join(", ");
       previous = `${plan.summary} Sound palette: ${palette}.${plan.music.length ? ` The music ended with: ${plan.music[plan.music.length - 1].styles.join(", ")}.` : ""}`;
     }
-    return mergePlans(plans, settings.level);
+    return mergePlans(plans, settings.level, this.design);
   }
 
   /** Get audio for every enabled sound and the music. It is kept on the plan items for review. */
@@ -222,13 +225,18 @@ export class Session {
     // Two at a time: within the concurrency limit of every ElevenLabs plan.
     await Promise.all([worker(), worker()]);
 
-    let musicSeconds = 0;
-    if (plan.music.length) musicSeconds = await this.fetchMusic(plan);
+    let musicSeconds = 0, between = null;
+    if (plan.music.length) {
+      // Read the balance between effects and music, so each one's real price is learned.
+      if (before && seconds) between = await getBalance(keys.eleven).catch(() => null);
+      musicSeconds = await this.fetchMusic(plan);
+    }
     const after = before && (await getBalance(keys.eleven).catch(() => null));
     const spent = before && after ? Math.max(0, after.used - before.used) : null;
     const learned = {};
-    if (spent && seconds && !musicSeconds) learned.sfxCreditsPerSecond = spent / seconds;
-    if (spent && musicSeconds && !seconds) learned.musicCreditsPerSecond = spent / musicSeconds;
+    const sfxSpent = between ? between.used - before.used : musicSeconds ? 0 : spent, musicSpent = spent - sfxSpent;
+    if (seconds && sfxSpent > 0) learned.sfxCreditsPerSecond = sfxSpent / seconds;
+    if (musicSeconds && musicSpent > 0 && (between || !seconds)) learned.musicCreditsPerSecond = musicSpent / musicSeconds;
     return { failed, spent, balance: after, learned, reused };
   }
 
@@ -292,7 +300,7 @@ export class Session {
   }
 
   async fetchMusic(plan) {
-    const options = this.options(), { settings, keys } = this, own = plan.music.filter((m) => m.file);
+    const options = { ...this.options(), variation: this.musicTake || 0 }, { settings, keys } = this, own = plan.music.filter((m) => m.file);
     this.music = {};
     let seconds = 0;
     const load = async (path) => toStereo48k(decodeAudio(await readBytes(path)));
@@ -328,8 +336,23 @@ export class Session {
     return seconds;
   }
 
+  /** A new take of the whole score, or of every section's own piece. */
+  async regenerateMusic(plan) {
+    this.library = this.library || (await openLibrary(this.timeline.project));
+    this.musicTake = (this.musicTake || 0) + 1;
+    await this.fetchMusic(plan);
+  }
+
+  /** The music of one section, for listening before it is placed. */
+  musicPreview(plan, section, seconds = 20) {
+    const from = plan.music[0].start, source = this.music.score ? this.music.score.map((c) => c.slice(Math.round((section.start - from) * RATE), Math.round((Math.min(section.end, section.start + seconds) - from) * RATE))) : (this.music[section.id] || []).map((c) => c.slice(0, seconds * RATE));
+    if (!source.length || !source[0].length) throw new AppError("SILENT_AUDIO");
+    matchLoudness(source, -16, 3);
+    return source;
+  }
+
   render(item) {
-    return renderSfx(item.audio, item, { rangeStart: 0, power: this.settings.power, levelFinish: LEVELS[this.settings.level].finish });
+    return renderSfx(item.audio, item, { rangeStart: 0, power: this.settings.power, levelFinish: resolveDesign(this.settings).finish });
   }
 
   /** Render everything with its current settings and put it on the timeline. */
@@ -357,8 +380,9 @@ export class Session {
       speech: this.speech,
       duckDb: settings.duckDb,
       power: settings.power,
+      musicLevel: settings.musicLevel || 0,
       hits: settings.level === "pro" ? sounds.filter((x) => ["impact", "stinger"].includes(x.category) && x.importance >= 7).map((x) => x.time) : [],
-      dropGaps: settings.level === "pro",
+      dropGaps: settings.level === "pro" && !resolveDesign(settings).calm,
     }) : [];
     await step(0.55);
     const trims = await busGains([...rendered, ...musicClips.map((m) => ({ ...m, fixed: true }))], { pause });

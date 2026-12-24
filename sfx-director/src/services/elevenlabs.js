@@ -40,6 +40,16 @@ export async function getBalance(key) {
   }
 }
 
+/**
+ * Whose account the key belongs to. The name is shown to the user only; it is
+ * never logged or put in a report.
+ */
+export async function getAccount(key) {
+  const { body } = await request(`${API}/v1/user`, { method: "GET", headers: { "xi-api-key": key } }, { attempts: 3, timeoutMs: 20000, toError });
+  const s = body.subscription || {};
+  return { name: body.first_name || body.email || "", tier: s.tier || "", limit: s.character_limit || 0, left: Math.max(0, (s.character_limit || 0) - (s.character_count || 0)) };
+}
+
 /** Best output the plan includes: WAV from Pro, 192 kbps from Creator, 128 kbps below. */
 export function bestFormat(tier) {
   if (/pro|scale|business|enterprise|growing/i.test(tier || "")) return "wav_48000";
@@ -90,7 +100,7 @@ export function compositionPlan(sections) {
         text: `[Section ${i + 1}${part > 1 ? ` part ${part}` : ""}]${i && part === 1 && hint ? `\n${hint}` : ""}`,
         duration_ms: Math.max(MIN_CHUNK, length),
         positive_styles: [...s.styles, `energy ${s.energy} out of 10`, ...QUALITY],
-        negative_styles: ["vocals", "singing", "spoken word"],
+        negative_styles: ["vocals", "singing", "spoken word", ...(s.avoid || [])],
         // The first chunks set the genre; big changes later need room to leave it.
         context_adherence: i && Math.abs(s.energy - sections[i - 1].energy) >= 4 ? "low" : "medium",
       });

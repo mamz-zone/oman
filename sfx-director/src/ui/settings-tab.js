@@ -2,7 +2,6 @@ import { CLAUDE_MODELS, testClaude } from "../services/claude-api.js";
 import { getBalance } from "../services/elevenlabs.js";
 import { uxp } from "../services/host.js";
 import { chooseFolder, downloadsFolder } from "../services/library.js";
-import { secrets } from "../services/settings.js";
 import { button, field, h, mount, segmented, select, slider, toggle } from "./dom.js";
 import { errorText, t } from "./i18n.js";
 
@@ -14,17 +13,16 @@ export function settingsTab(app) {
 
   function keyField({ name, label, url, hint, test }) {
     const status = h("div", { class: "hint" }), saved = !!app.keys[name];
-    const input = h("input", { type: "password", class: "input grow", placeholder: saved ? t("set.key.saved") : t("set.key.new"), "aria-label": label });
+    const input = h("input", { type: "password", class: "input grow", placeholder: saved ? `•••••••••••• ${t("set.key.saved")}` : t("set.key.new"), "aria-label": label });
     const save = async () => {
       const value = input.value.trim() || app.keys[name];
       if (!value) return;
       mount(status, "…");
       try {
         const message = await test(value);
-        await secrets.set(name, value);
-        app.keys[name] = value;
+        await app.storeKey(name, value);
         input.value = "";
-        input.setAttribute("placeholder", t("set.key.saved"));
+        input.setAttribute("placeholder", `•••••••••••• ${t("set.key.saved")}`);
         status.className = "hint good";
         mount(status, message);
       } catch (error) {
@@ -39,7 +37,7 @@ export function settingsTab(app) {
       status,
       h("div", { class: "row links" },
         button(t("set.key.get"), () => uxp().shell.openExternal(url), { kind: "link" }),
-        saved && button(t("set.key.remove"), async () => { await secrets.set(name, ""); app.keys[name] = ""; draw(); }, { kind: "link" })),
+        saved && button(t("set.key.remove"), async () => { await app.storeKey(name, ""); draw(); }, { kind: "link" })),
     );
   }
 

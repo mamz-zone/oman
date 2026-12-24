@@ -53,7 +53,7 @@ export const TARGETS = {
 };
 
 /** Overall force of the design, chosen by the user. */
-export const POWER = { natural: { gain: -2, finish: 0.45 }, strong: { gain: 1, finish: 0.8 }, huge: { gain: 4, finish: 1.15 } };
+export const POWER = { soft: { gain: -7, finish: 0.2 }, natural: { gain: -2, finish: 0.45 }, strong: { gain: 1, finish: 0.8 }, huge: { gain: 4, finish: 1.15 } };
 
 /** Music loudness for an energy of 1-10. */
 export const musicTarget = (energy) => -26.5 + energy * 1.1;

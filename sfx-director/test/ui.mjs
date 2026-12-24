@@ -43,9 +43,10 @@ function browserSetup(labels) {
   let used = 21000;
   window.fetch = async (url, init) => {
     const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
+    if (url.endsWith("/v1/user")) return init.headers["xi-api-key"] === "bad" ? json({ detail: { status: "invalid_api_key" } }, 401) : json({ first_name: "سلطان", subscription: { tier: "starter", character_count: used, character_limit: 100000 } });
     if (url.includes("subscription")) return init.headers["xi-api-key"] === "bad" ? json({ detail: { status: "invalid_api_key", message: "Invalid API key" } }, 401) : json({ character_count: used, character_limit: 100000, tier: "creator" });
     if (url.includes("sound-generation")) { used += 30; return nativeFetch("/audio/hit.mp3"); }
-    if (url.includes("/v1/music")) { used += 400; return nativeFetch("/audio/music.mp3"); }
+    if (url.includes("/v1/music")) { used += 400; window.__musicCalls = (window.__musicCalls || 0) + 1; return nativeFetch("/audio/music.mp3"); }
     if (url.includes("count_tokens")) return json({ input_tokens: 3 });
     const ids = [...JSON.parse(init.body).messages[0].content.pop().text.matchAll(/^(E\d+): (\w+) at ([\d.]+)/gm)].map((m) => ({ id: m[1], time: +m[3] }));
     const at = (t) => (ids.find((e) => Math.abs(e.time - t) < 0.03) || {}).id || null;
@@ -117,11 +118,23 @@ try {
   await page.locator("input[type=password]").nth(1).fill("ck");
   await page.getByText("حفظ واختبار").nth(1).click();
   await page.getByText("المفتاح يعمل.").waitFor();
+  await page.getByText("ElevenLabs متصل").waitFor();
+  await page.locator(".account-name", { hasText: "سلطان" }).waitFor();
   await shot("2-settings", true); await noOverflow("settings");
 
   await click("الاستوديو");
+  await click("ملكة وأعراس عمانية");
+  await page.getByText("دون أي طابع عربي").waitFor();
+  expect((await page.locator(".level").count()) === 0, "levels give way to the chosen kind");
+  await shot("3-setup-wedding", true); await noOverflow("wedding");
+  await page.locator('input[type=text]').fill("ملكاتي");
+  await click("حفظ");
+  await page.locator(".chip.on", { hasText: "ملكاتي" }).waitFor();
+  await click("يحدده Claude");
   await click("احترافي");
   await shot("3-setup", true);
+  expect(/بدون مؤثرات/.test(await drag("أقصى عدد للمؤثرات", 0)), "no effects at zero");
+  await drag("أقصى عدد للمؤثرات", 0.7);
   expect(/-24\.0 dB/.test(await drag("خفض الموسيقى تحت الكلام", 0)), "slider follows a drag to its end");
   expect(/-12\.0 dB/.test(await drag("خفض الموسيقى تحت الكلام", 0.5)), "slider follows a drag to the middle");
   await page.waitForFunction(() => /"duckDb": -12/.test(new TextDecoder2().decode(window.__host.files.get("/Users/me/data/settings.json"))));
@@ -131,10 +144,17 @@ try {
   await shot("5-review", true); await noOverflow("review");
   await page.locator(".sound-name", { hasText: "ضربة الكشف" }).click();
   await page.locator(".details").waitFor(); await shot("6-details", true); await noOverflow("details");
+  const active = () => page.locator(".sound .check.on").count(), beforeOff = await active();
+  await page.locator(".chip", { hasText: /^[\u202A-\u202C]*ظهور/ }).click();
+  expect((await active()) < beforeOff, "a whole kind can be switched off");
+  await page.locator(".chip", { hasText: /^[\u202A-\u202C]*ظهور/ }).click();
   await click("ولّد الأصوات");
   await page.getByText(label("ضعها على التايملاين")).waitFor({ timeout: 40000 });
   await page.locator(".sound .btn", { hasText: "استماع" }).nth(1).click();
   await page.waitForFunction(() => window.__host.log.played.length === 1);
+  await click("ولّد موسيقى أخرى");
+  await page.waitForFunction(() => window.__musicCalls === 2);
+  await page.locator(".btn.primary", { hasText: "ضعها على التايملاين" }).waitFor();
   await click("ضعها على التايملاين");
   await page.getByText(label("انتهى")).waitFor({ timeout: 40000 });
   await shot("7-done");
@@ -154,7 +174,7 @@ try {
   await click("تحت الماء");
   const before = await page.evaluate(() => window.__host.log.transactions.length);
   await click("بعد التعديل");
-  await page.waitForFunction(() => window.__host.log.played.length === 2);
+  await page.waitForFunction(() => window.__host.log.played.length >= 2);
   await click("طبّق على التايملاين");
   await page.getByText("استُبدل المقطع").waitFor();
   expect((await page.evaluate(() => window.__host.log.transactions.length)) === before + 1, "one undo step per edit");

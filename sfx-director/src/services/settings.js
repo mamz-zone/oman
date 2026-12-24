@@ -1,4 +1,5 @@
-import { uxp } from "./host.js";
+import { typeSettings } from "../core/types.js";
+import { sleep, uxp } from "./host.js";
 import { fromUtf8 } from "./bytes.js";
 import { dataDir, join, readJson, writeText } from "./files.js";
 
@@ -12,7 +13,13 @@ export const DEFAULT_SETTINGS = {
   musicModel: "music_v2_5",
   promptInfluence: 0.5,
   level: "medium",
-  style: "auto",
+  type: "auto", // kind of video, or the id of a saved one
+  kinds: null, // sounds the user wants; null follows the level
+  perMinute: null, // most sounds a minute; null follows the level
+  musicPace: "medium", // how often the score may change
+  musicLevel: 0, // dB on top of the automatic music loudness
+  customTypes: [], // saved by the user
+  savedKeys: {}, // which keys were stored, so a missing one is noticed
   density: "accurate",
   scope: "all", // "all" or "inout"
   autoMode: false,
@@ -37,7 +44,12 @@ export async function loadSettings() {
     // 1.0 stored its defaults as if the user had chosen them; these ones changed in 1.1.
     for (const key of ["audioFormat", "claudeEffort", "promptInfluence"]) delete saved[key];
   }
-  return { ...DEFAULT_SETTINGS, ...saved, version: 2 };
+  if ((saved.version || 1) < 3) {
+    const old = { ads: "ads", social: "social", cinematic: "trailer", documentary: "documentary" }[saved.style];
+    if (old) Object.assign(saved, typeSettings(old));
+    delete saved.style;
+  }
+  return { ...DEFAULT_SETTINGS, ...saved, version: 3 };
 }
 export async function saveSettings(settings) {
   if (file) await writeText(file, JSON.stringify(settings, null, 2));
@@ -52,6 +64,15 @@ export const secrets = {
     } catch {
       return "";
     }
+  },
+  /** Read a key that is known to have been saved: storage can need a moment after Premiere starts. */
+  async recall(name, wasSaved) {
+    let value = await secrets.get(name);
+    for (let i = 0; !value && wasSaved && i < 5; i++) {
+      await sleep(400);
+      value = await secrets.get(name);
+    }
+    return value;
   },
   async set(name, value) {
     const store = uxp().storage.secureStorage;

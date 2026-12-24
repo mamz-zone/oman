@@ -37,7 +37,7 @@ export class FrameExporter {
         if (await exists(path)) {
           this.count = (this.count || 0) + 1;
           this.totalMs = (this.totalMs || 0) + Date.now() - started;
-          if (this.count % 50 === 1) log("frames", `Exported ${name}`, `${this.count} frames, ${Math.round(this.totalMs / this.count)} ms each`);
+          if (this.count % 1000 === 1) log("frames", `Exported ${name}`, `${this.count} frames, ${Math.round(this.totalMs / this.count)} ms each`);
           return path;
         }
         await sleep(25);

@@ -121,9 +121,9 @@ const OVERLAP = { crossfade: 2, build: 1.2, drop: 0.08, hard_cut: 0.03 };
  * falls silent just before a drop. `pause` is awaited between stages, so long
  * music does not freeze the panel.
  */
-export async function buildMusic(sections, sources, { pause = async () => {}, speech = [], duckDb = -9, hits = [], power = "strong", dropGaps = false } = {}) {
+export async function buildMusic(sections, sources, { pause = async () => {}, speech = [], duckDb = -9, hits = [], power = "strong", dropGaps = false, musicLevel = 0 } = {}) {
   if (!sections.length) return [];
-  const lift = (POWER[power] || POWER.strong).gain / 2, target = (s) => musicTarget(s.energy) + s.gain + lift;
+  const lift = Math.max(-1, (POWER[power] || POWER.strong).gain / 2) + musicLevel, target = (s) => musicTarget(s.energy) + s.gain + lift;
   const slice = (stereo, from, to) => stereo.map((c) => c.subarray(Math.max(0, Math.round(from * RATE)), Math.round(to * RATE)));
   const clips = [];
   if (sources.score) {

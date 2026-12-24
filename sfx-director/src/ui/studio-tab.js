@@ -1,4 +1,6 @@
-import { LEVELS, STYLES } from "../core/levels.js";
+import { LEVELS } from "../core/levels.js";
+import { soundCap } from "../core/plan.js";
+import { SOUND_KINDS, TYPE_FIELDS, TYPE_IDS, levelSettings, resolveDesign, typeSettings } from "../core/types.js";
 import { POWER } from "../core/loudness.js";
 import { PRESET_IDS } from "../core/presets.js";
 import { Session, estimateCredits, removeEarlier } from "../pipeline.js";
@@ -54,21 +56,51 @@ export function studioTab(app) {
     }
   }
 
+  const apply = (changes) => { app.update(changes); draw(); };
+  const chip = (label, on, onPress) => press({ class: `chip${on ? " on" : ""}`, "aria-pressed": String(on), onPress }, label);
+
+  /** Keep the current controls and notes as a kind of video of the user's own. */
+  function saveType(name) {
+    if (!name) return;
+    const own = s.customTypes.find((c) => c.id === s.type), id = `own-${Date.now().toString(36)}`;
+    const entry = { id, name: name.slice(0, 40), base: own ? own.base : s.type, notes: st.notes.trim(), set: Object.fromEntries(TYPE_FIELDS.map((k) => [k, s[k]])) };
+    app.update({ customTypes: [...s.customTypes, entry], type: id });
+    st.notes = "";
+    draw();
+  }
+
   function setup() {
-    const src = st.source, level = LEVELS[s.level], withAudio = src ? src.audio.filter((a) => a.clips.length) : [];
+    const src = st.source, design = resolveDesign(s), withAudio = src ? src.audio.filter((a) => a.clips.length) : [];
+    const custom = s.customTypes.find((c) => c.id === s.type), kinds = s.kinds || [...SOUND_KINDS, ...(LEVELS[s.level].music === "none" ? [] : ["music"])];
+    const total = h("div", { class: "hint" }), length = src ? (s.scope === "inout" && src.hasRange ? src.outPoint - src.inPoint : src.duration) : 0;
+    const showTotal = (perMinute) => mount(total, length && perMinute ? t("amount.total", { n: soundCap({ perMinute }, length) }) : null);
+    showTotal(design.perMinute);
+    const nameBox = h("input", { type: "text", class: "input grow", placeholder: t("type.save.name"), "aria-label": t("type.save.name") });
     const missing = !app.keys.eleven ? "need.eleven" : s.planner === "api" && !app.keys.claude ? "need.claude" : null;
     return [
       missing && h("div", { class: "note warn row" }, h("div", { class: "grow" }, t(missing)), button(t("need.open"), () => app.show("settings"), { kind: "small" })),
       !src && h("div", { class: "hint" }, t("source.none")),
       src && h("div", { class: "source row" }, h("div", { class: "grow source-name" }, src.name), h("div", { class: "source-meta" }, clock(src.duration)), h("div", { class: "source-meta" }, `${Math.round(src.fps * 100) / 100} fps`), button(t("run.refresh"), inspect, { kind: "small" })),
-      h("div", { class: "section-title" }, t("level.title")),
-      h("div", { class: "levels row" }, Object.keys(LEVELS).map((id) =>
-        press({ class: `level${s.level === id ? " on" : ""}`, role: "radio", "aria-checked": String(s.level === id), onPress: () => set("level")(id) }, art(id), h("div", { class: "level-name" }, t(`level.${id}`))))),
-      h("div", { class: "hint" }, t(`level.${s.level}.note`)),
-      s.level !== "simple" && field(t("power.title"), segmented(Object.keys(POWER).map((id) => [id, t(`power.${id}`)]), s.power, set("power"))),
-      level.takes > 1 && toggle(t("takes.toggle"), s.bestOfTwo, set("bestOfTwo")),
-      h("div", { class: "section-title" }, t("style.title")),
-      h("div", { class: "chips" }, STYLES.map((id) => press({ class: `chip${s.style === id ? " on" : ""}`, onPress: () => set("style")(id) }, t(`style.${id}`)))),
+      h("div", { class: "section-title" }, t("type.title")),
+      h("div", { class: "chips" },
+        TYPE_IDS.map((id) => chip(t(`type.${id}`), s.type === id, () => apply(typeSettings(id)))),
+        s.customTypes.map((c) => chip(rtl(c.name), s.type === c.id, () => apply(typeSettings(c.id, s.customTypes))))),
+      h("div", { class: "hint" }, custom ? t("type.custom.note") : t(`type.${s.type}.note`)),
+      s.type === "auto" && [
+        h("div", { class: "section-title" }, t("level.title")),
+        h("div", { class: "levels row" }, Object.keys(LEVELS).map((id) =>
+          press({ class: `level${s.level === id ? " on" : ""}`, role: "radio", "aria-checked": String(s.level === id), onPress: () => apply(levelSettings(id)) }, art(id), h("div", { class: "level-name" }, t(`level.${id}`))))),
+        h("div", { class: "hint" }, t(`level.${s.level}.note`)),
+      ],
+      h("div", { class: "section-title" }, t("kinds.title")),
+      h("div", { class: "chips" }, [...SOUND_KINDS, "music"].map((k) => chip(t(`kind.${k}`), kinds.includes(k), () => set("kinds")(kinds.includes(k) ? kinds.filter((x) => x !== k) : [...kinds, k])))),
+      h("div", { class: "hint" }, t("kinds.hint")),
+      kinds.some((k) => k !== "music") && [
+        slider(t("amount.title"), { min: 0, max: 60, step: 1, value: s.perMinute ?? LEVELS[s.level].perMinute, format: (v) => (v ? t("amount.value", { n: v }) : t("amount.none")), onInput: (v) => showTotal(v), onCommit: (v) => app.update({ perMinute: v }) }),
+        total,
+        field(t("power.title"), segmented(Object.keys(POWER).map((id) => [id, t(`power.${id}`)]), s.power, set("power"))),
+        design.takes > 1 && !design.calm && toggle(t("takes.toggle"), s.bestOfTwo, set("bestOfTwo")),
+      ],
       field(t("notes.title"), h("textarea", { class: "textarea", placeholder: t("notes.placeholder"), "aria-label": t("notes.title"), value: st.notes, onInput: (e) => (st.notes = e.target.value) })),
       field(t("scope.title"), segmented([["all", t("scope.all")], ["inout", t("scope.inout")]], s.scope, set("scope")), s.scope === "inout" && src && !src.hasRange && t("scope.none")),
       field(t("voice.title"),
@@ -76,18 +108,24 @@ export function studioTab(app) {
           ? h("div", { class: "chips" }, withAudio.map((a) => press({ class: `chip${st.voice.includes(a.index) ? " on" : ""}`, onPress: () => { st.voice = st.voice.includes(a.index) ? st.voice.filter((i) => i !== a.index) : [...st.voice, a.index]; draw(); } }, `A${a.index + 1}`)))
           : h("div", { class: "hint" }, t("voice.none")),
         withAudio.length ? t("voice.hint") : null),
-      level.music !== "none" && [
+      design.music !== "none" && [
         h("div", { class: "section-title" }, t("music.title")),
         segmented([["elevenlabs", t("music.elevenlabs")], ["files", t("music.files")]], s.musicSource, set("musicSource")),
-        level.music === "sections" && s.musicSource === "elevenlabs" && segmented([["score", t("music.score")], ["tracks", t("music.tracks")]], s.musicShape, set("musicShape")),
-        slider(t("music.duck"), { min: -24, max: 0, step: 1, value: s.duckDb, format: db, onCommit: (v) => app.update({ duckDb: v }) }),
+        design.music === "sections" && [
+          s.musicSource === "elevenlabs" && segmented([["score", t("music.score")], ["tracks", t("music.tracks")]], s.musicShape, set("musicShape")),
+          field(t("music.pace"), segmented(["slow", "medium", "fast"].map((id) => [id, t(`pace.${id}`)]), s.musicPace, set("musicPace"))),
+        ],
+        slider(t("music.level"), { min: -12, max: 12, step: 1, value: s.musicLevel, format: db, reset: 0, onCommit: (v) => app.update({ musicLevel: v }) }),
+        withAudio.length > 0 && slider(t("music.duck"), { min: -24, max: 0, step: 1, value: s.duckDb, format: db, onCommit: (v) => app.update({ duckDb: v }) }),
       ],
       h("div", { class: "section-title" }, t("density.title")),
       segmented(["fast", "accurate", "every"].map((id) => [id, t(`density.${id}`)]), s.density, set("density")),
       h("div", { class: "hint" }, t("density.hint")),
+      s.density === "every" && length > 60 && h("div", { class: "note warn" }, t("density.long", { minutes: Math.max(1, Math.round((length * src.fps * 0.03) / 60)) })),
       field(t("mode.title"), segmented([["review", t("mode.review")], ["auto", t("mode.auto")]], s.autoMode ? "auto" : "review", (v) => set("autoMode")(v === "auto")), s.autoMode && t("mode.auto.hint")),
+      field(t("type.save"), h("div", { class: "row" }, nameBox, button(t("type.save.button"), () => saveType(nameBox.value.trim()), { kind: "small" }), custom && button(t("set.key.remove"), () => apply({ customTypes: s.customTypes.filter((c) => c.id !== custom.id), type: custom.base }), { kind: "small" }))),
       h("div", { class: "row links" }, button(t("run.remove"), clean, { kind: "link" })),
-      h("div", { class: "footer" }, button(t("run.analyse"), analyse, { kind: "primary wide", disabled: !!missing || !src })),
+      h("div", { class: "footer" }, button(t("run.analyse"), analyse, { kind: "primary wide", disabled: !!missing || !src || (!design.categories.length && design.music === "none") })),
     ];
   }
 
@@ -194,6 +232,7 @@ export function studioTab(app) {
     st.outcome = await st.session.generate(st.plan);
     if (Object.keys(st.outcome.learned).length) app.update(st.outcome.learned);
     st.generated = true;
+    app.verify(); // the balance has changed
   }
   async function placeNow() {
     st.placed = await st.session.place(st.plan);
@@ -206,14 +245,19 @@ export function studioTab(app) {
   function review() {
     const { plan, session } = st, credits = estimateCredits(plan, s), filesMissing = plan.music.length && s.musicSource === "files" && !plan.music.some((m) => m.file);
     const strip = drawStrip({ ...session.range, energy: session.scan.energy, sfx: plan.sfx, music: plan.music, speech: session.speech });
+    const families = [...new Set(plan.sfx.map((x) => x.category))];
     const nothing = !plan.sfx.some((x) => x.enabled) && !plan.music.length;
     return [
       strip,
       st.generated && h("div", { class: "note good" }, t("review.ready")),
       plan.summary && h("div", { class: "body" }, rtl(plan.summary)),
       h("div", { class: "section-title" }, `${t("review.sounds")} (${plan.sfx.length})`),
+      families.length > 1 && [h("div", { class: "chips" }, families.map((c) => {
+        const all = plan.sfx.filter((x) => x.category === c), on = all.some((x) => x.enabled);
+        return chip(`${t(`cat.${c}`)} ${all.length}`, on, () => { all.forEach((x) => (x.enabled = !on)); draw(); });
+      })), h("div", { class: "hint" }, t("review.families"))],
       plan.sfx.length ? plan.sfx.map(soundRow) : h("div", { class: "hint" }, t("review.empty")),
-      plan.music.length > 0 && [h("div", { class: "section-title" }, t("review.music")), plan.music.map(musicRow)],
+      plan.music.length > 0 && [h("div", { class: "section-title" }, t("review.music")), st.generated && s.musicSource === "elevenlabs" && h("div", { class: "row actions" }, button(t("music.again"), () => app.guard(async () => { app.notify(t("stage.music"), "warn"); await session.regenerateMusic(plan); app.notify(null); draw(); }), { kind: "small" })), plan.music.map(musicRow)],
       h("div", { class: "footer" },
         !st.generated && h("div", { class: "hint" }, credits.stored > 0 && `${t("review.stored", { n: credits.stored })} `, t("review.credits", { sounds: credits.sounds, credits: credits.sfxCredits.toLocaleString("en-US") }), " ",
           credits.musicCredits ? `+ ${credits.musicCredits.toLocaleString("en-US")}` : credits.musicSeconds ? t("review.music.unknown") : null, " ", !credits.measured && t("review.credits.approx")),
@@ -278,7 +322,7 @@ export function studioTab(app) {
 
   function musicRow(m) {
     return h("div", { class: "sound" },
-      h("div", { class: "row" }, h("div", { class: "time" }, `${clock(m.start)} - ${clock(m.end)}`), h("div", { class: "grow music-mood" }, rtl(m.mood)), h("div", { class: "hint" }, t("music.energy", { n: m.energy }))),
+      h("div", { class: "row" }, h("div", { class: "time" }, `${clock(m.start)} - ${clock(m.end)}`), h("div", { class: "grow music-mood" }, rtl(m.mood)), h("div", { class: "hint nomargin" }, t("music.energy", { n: m.energy })), st.generated && button(t("item.listen"), () => app.guard(() => playPreview(st.session.musicPreview(st.plan, m))), { kind: "small" })),
       h("div", { class: "energy" }, h("div", { class: "energy-fill", style: { width: `${m.energy * 10}%` } })),
       s.musicSource === "files"
         ? h("div", { class: "row file" }, button(t("music.file.choose"), () => pickMusic(m), { kind: "small" }), h("div", { class: "grow hint" }, m.file ? basename(m.file) : t("music.file.formats")))

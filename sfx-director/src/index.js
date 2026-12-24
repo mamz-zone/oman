@@ -1,6 +1,7 @@
 import "./polyfills.js";
 import { sleep, uxp } from "./services/host.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, secrets } from "./services/settings.js";
+import { getAccount } from "./services/elevenlabs.js";
 import { log, logError } from "./services/log.js";
 import { checkTab } from "./ui/check-tab.js";
 import { button, h, mount, press, setTextDirection, slider } from "./ui/dom.js";
@@ -14,8 +15,45 @@ const TABS = { studio: studioTab, clip: clipTab, check: checkTab, settings: sett
 const app = {
   settings: { ...DEFAULT_SETTINGS },
   keys: { eleven: "", claude: "" },
+  /** Connection to ElevenLabs: "none", "checking", "ok", "bad" (key refused), "offline" or "lost" (stored key unreadable). */
+  account: { status: "none" },
   busy: false,
   tab: "studio",
+
+  async storeKey(name, value) {
+    await secrets.set(name, value);
+    this.keys[name] = value;
+    this.update({ savedKeys: { ...this.settings.savedKeys, [name]: !!value } });
+    if (name === "eleven") this.verify();
+  },
+  /** Ask ElevenLabs whether the saved key works, and whose it is. */
+  async verify() {
+    const key = this.keys.eleven;
+    if (!key) {
+      this.account = { status: this.settings.savedKeys.eleven ? "lost" : "none" };
+      return this.showAccount();
+    }
+    if (this.account.status !== "ok") this.account = { status: "checking" };
+    this.showAccount();
+    try {
+      const info = await getAccount(key);
+      if (key === this.keys.eleven) this.account = { status: "ok", checked: Date.now(), ...info };
+    } catch (error) {
+      log("account", "Key check failed", error.code);
+      // A key without the User Read permission still generates; it just cannot say whose it is.
+      this.account = error.code === "ELEVEN_PERMISSION" ? { status: "ok", checked: Date.now(), name: "" } : { status: ["ELEVEN_KEY", "ELEVEN_ERROR"].includes(error.code) ? "bad" : "offline", error };
+    }
+    this.showAccount();
+  },
+  showAccount() {
+    const bar = document.getElementById("account");
+    if (!bar) return;
+    const a = this.account, lamp = { ok: "ok", checking: "", none: "", offline: "warn" }[a.status] ?? "fail";
+    const facts = a.status === "ok" ? [a.name && h("div", { class: "account-name" }, a.name), a.tier && h("div", { class: "account-meta" }, a.tier), a.limit > 0 && h("div", { class: "account-meta" }, t("account.left", { n: a.left.toLocaleString("en-US") }))] : null;
+    mount(bar, h("div", { class: `lamp ${lamp}` }), h("div", { class: "account-state" }, t(`account.${a.status}`)), h("div", { class: "row grow account-facts" }, facts),
+      ["none", "lost", "bad"].includes(a.status) && button(t("need.open"), () => this.show("settings"), { kind: "small" }),
+      a.status === "offline" && button(t("account.retry"), () => this.verify(), { kind: "small" }));
+  },
 
   update(changes) {
     Object.assign(this.settings, changes);
@@ -69,9 +107,11 @@ const app = {
     mount(
       root,
       h("div", { class: "tabs row", role: "tablist" }, Object.keys(TABS).map((id) => press({ class: `tab${id === tab ? " on" : ""}`, role: "tab", "aria-selected": String(id === tab), onPress: () => this.show(id) }, t(`tab.${id}`)))),
+      h("div", { id: "account", class: "row" }),
       h("div", { id: "notice" }),
       h("div", { id: "scroll" }, TABS[tab](this)),
     );
+    this.showAccount();
   },
 
   /* ---------- measurements for the check tab ---------- */
@@ -149,12 +189,19 @@ if (typeof window !== "undefined" && window.addEventListener) {
 
 let started = false;
 async function start() {
-  if (started) return;
+  if (started) {
+    // Shown again: the key may have been changed or revoked meanwhile.
+    if (Date.now() - (app.account.checked || 0) > 60000) app.verify();
+    return;
+  }
   started = true;
   try {
     app.settings = await loadSettings();
-    app.keys.eleven = await secrets.get("eleven");
-    app.keys.claude = await secrets.get("claude");
+    const { savedKeys } = app.settings;
+    app.keys.eleven = await secrets.recall("eleven", savedKeys.eleven);
+    app.keys.claude = await secrets.recall("claude", savedKeys.claude);
+    // Keys saved before 1.3 were not marked as saved.
+    if (app.keys.eleven && !savedKeys.eleven) app.update({ savedKeys: { ...savedKeys, eleven: true } });
   } catch (error) {
     logError("start", error);
   }
@@ -163,6 +210,8 @@ async function start() {
   setLanguage(app.settings.language);
   if (!app.marks) setTextDirection(isRtl() ? "rtl" : null);
   app.show("studio");
+  log("start", `ElevenLabs key ${app.keys.eleven ? "found" : app.settings.savedKeys.eleven ? "saved but unreadable" : "not saved"}`);
+  app.verify();
 }
 
 uxp().entrypoints.setup({ panels: { sfxDirectorPanel: { show: start } } });

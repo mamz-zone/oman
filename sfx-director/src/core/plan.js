@@ -1,4 +1,5 @@
 import { CATEGORIES, LEVELS, SYNC } from "./levels.js";
+import { resolveDesign } from "./types.js";
 import { PRESETS } from "./presets.js";
 import { layerHeroMoments, varyRepeats } from "./production.js";
 import { round } from "./analysis.js";
@@ -30,7 +31,7 @@ export function splitWindows(events, start, end, level) {
  */
 export function normalizePlan(raw, ctx) {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.sfx)) throw new Error("PLAN_INVALID");
-  const level = LEVELS[ctx.level], byId = new Map(ctx.events.map((e) => [e.id, e]));
+  const level = ctx.design || resolveDesign({ level: ctx.level }), byId = new Map(ctx.events.map((e) => [e.id, e]));
   const speaking = (t) => ctx.speech.some((s) => t >= s.start - 0.05 && t <= s.end + 0.05);
 
   const isObject = (x) => !!x && typeof x === "object";
@@ -46,6 +47,10 @@ export function normalizePlan(raw, ctx) {
       if (time < ctx.start - 0.01 || time > ctx.end + 0.01) return null;
       time = Math.round(Math.max(ctx.start, Math.min(ctx.end, time)) * ctx.fps) / ctx.fps;
       const category = CATEGORIES.includes(item.category) ? item.category : "foley";
+      // The user's choice of sounds is a rule, whatever the planner proposes.
+      if (!level.categories.includes(category)) return null;
+      // In calm pieces a transition sound needs a real change of picture under it.
+      if (level.calm && category === "whoosh" && !(event && event.strength >= 0.45)) return null;
       const duck = speaking(time) && category !== "sub" ? 4 : 0;
       const pan = round(num(item.pan, 0, -1, 1), 2);
       return {
@@ -76,14 +81,22 @@ export function normalizePlan(raw, ctx) {
   // Layer limit per moment, then the overall ceiling; the most important sounds stay.
   sfx.sort((a, b) => b.importance - a.importance);
   const kept = [];
-  const cap = Math.max(1, Math.round((level.perMinute * (ctx.end - ctx.start)) / 60));
+  const cap = soundCap(level, ctx.end - ctx.start);
   for (const item of sfx) {
     if (kept.length >= cap) break;
     const together = item.category === "ambience" ? 0 : kept.filter((k) => k.category !== "ambience" && Math.abs(k.time - item.time) < 0.12).length;
-    if (together < level.maxLayers) kept.push(item);
+    const crowded = level.calm && kept.some((k) => k.category === item.category && Math.abs(k.time - item.time) < level.spacing);
+    if (together < level.maxLayers && !crowded) kept.push(item);
   }
   sfx = kept.sort((a, b) => a.time - b.time);
   if (level.heroLayers) sfx = layerHeroMoments(sfx, { start: ctx.start, speech: ctx.speech, language: ctx.language });
+
+  const music = normalizeMusic(raw.music, ctx);
+  // A build-up belongs to the change in the score it leads into.
+  for (const item of sfx.filter((s) => s.category === "riser" && s.sync === "end")) {
+    const turn = music.slice(1).find((m) => Math.abs(m.start - item.time) < 1.2);
+    if (turn) item.time = turn.start;
+  }
 
   const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).filter(isObject).map((s) => ({
     start: num(s.start, ctx.start, ctx.start, ctx.end),
@@ -96,25 +109,28 @@ export function normalizePlan(raw, ctx) {
     summary: text(raw.summary, 600),
     scenes,
     sfx,
-    music: normalizeMusic(raw.music, ctx),
+    music,
   };
 }
 
-const MIN_SECTION = 3;
+/** Most sounds allowed in a stretch of `seconds`. */
+export const soundCap = (design, seconds) => (design.perMinute > 0 ? Math.max(1, Math.round((design.perMinute * seconds) / 60)) : 0);
 
 /** Contiguous music sections that cover the range exactly. */
 export function normalizeMusic(raw, ctx) {
-  const mode = LEVELS[ctx.level].music;
+  const design = ctx.design || resolveDesign({ level: ctx.level }), mode = design.music, // A short reel may still change, just in proportion to its length.
+    shortest = Math.max(3, ctx.design ? Math.min(design.minSection, (ctx.end - ctx.start) / 3) : 3);
   if (mode === "none") return [];
   let sections = (Array.isArray(raw) ? raw : [])
     .filter((s) => !!s && typeof s === "object")
     .map((s) => ({
       start: num(s.start, NaN, -1e9, 1e9),
       end: num(s.end, NaN, -1e9, 1e9),
-      energy: Math.round(num(s.energy, 5, 1, 10)),
+      energy: Math.round(num(s.energy, 5, 1, design.maxEnergy)),
       mood: text(s.mood, 60),
+      avoid: design.musicAvoid,
       styles: (Array.isArray(s.styles) ? s.styles : []).map((x) => text(x, 100)).filter(Boolean).slice(0, 16),
-      transition: ["crossfade", "build", "drop", "hard_cut"].includes(s.transition) ? s.transition : "crossfade",
+      transition: (design.calm ? ["crossfade", "build"] : ["crossfade", "build", "drop", "hard_cut"]).includes(s.transition) ? s.transition : "crossfade",
       gain: round(num(s.gain, 0, -10, 6), 1),
       file: null,
     }))
@@ -128,8 +144,8 @@ export function normalizeMusic(raw, ctx) {
   for (const s of sections) {
     const start = out.length ? snap(Math.max(ctx.start, s.start)) : ctx.start;
     const last = out[out.length - 1];
-    if (last && start - last.start < MIN_SECTION) continue;
-    if (last && ctx.end - start < MIN_SECTION) continue;
+    if (last && start - last.start < shortest) continue;
+    if (last && ctx.end - start < shortest) continue;
     if (last) last.end = round(start, 4);
     out.push({ ...s, start: round(start, 4) });
   }
@@ -138,15 +154,19 @@ export function normalizeMusic(raw, ctx) {
 }
 
 /** Join plans from consecutive windows. */
-export function mergePlans(plans, level) {
-  const music = [];
+export function mergePlans(plans, level, design = resolveDesign({ level })) {
+  const music = [], shortest = plans.length > 1 ? design.minSection : 0;
   for (const section of plans.flatMap((p) => p.music)) {
     const last = music[music.length - 1];
-    const same = last && (LEVELS[level].music === "single" || (Math.abs(last.energy - section.energy) <= 1 && last.styles.join() === section.styles.join()));
+    const same = last && (design.music === "single" || last.end - last.start < shortest || (Math.abs(last.energy - section.energy) <= 1 && last.styles.join() === section.styles.join()));
     if (same) last.end = section.end;
     else music.push({ ...section });
   }
   const sfx = plans.flatMap((p) => p.sfx).sort((a, b) => a.time - b.time);
+  if (shortest && music.length > 1 && music[music.length - 1].end - music[music.length - 1].start < shortest) {
+    const tail = music.pop();
+    music[music.length - 1].end = tail.end;
+  }
   varyRepeats(sfx);
   sfx.forEach((s, i) => (s.id = `S${i + 1}`));
   music.forEach((m, i) => (m.id = `M${i + 1}`));
