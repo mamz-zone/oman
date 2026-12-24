@@ -16,6 +16,9 @@ export const FINISH = {
   ambience: { lowCut: 55, width: 1.5 },
 };
 
+/** Chain for sounds that must stay soft: rounded top, no bass, a little width. */
+export const GENTLE_FINISH = { lowCut: 140, highCut: 11000, eq: [0, -1, 0, -1.5, -1], width: 1.3 };
+
 const HERO = new Set(["impact", "stinger"]);
 const LABEL = {
   sub: { ar: ["عمق تحت الضربة", "يعطي الضربة وزنًا في السماعات الكبيرة"], en: ["Sub weight", "Gives the hit weight on large speakers"] },
@@ -28,8 +31,8 @@ const RISERS = { short: { seconds: 1.4, prompt: "Short reversed cymbal swell int
  * Make sure each major hit has weight under it and a build-up before it.
  * The added layers share a few recordings, so they cost little.
  */
-export function layerHeroMoments(sfx, { start, speech, language, max = 40 }) {
-  const heroes = sfx.filter((s) => HERO.has(s.category) && s.importance >= 8).sort((a, b) => a.time - b.time);
+export function layerHeroMoments(sfx, { start, speech, language, max = 40, allowed = () => true, build = () => true }) {
+  const heroes = sfx.filter((s) => HERO.has(s.category) && s.importance >= 8 && allowed(s.time + 0.02)).sort((a, b) => a.time - b.time);
   const lang = LABEL.sub[language] ? language : "en", added = [];
   const near = (category, t, reach) => sfx.some((s) => s.category === category && Math.abs(s.time - t) <= reach);
   const speaking = (a, b) => speech.some((s) => s.end > a && s.start < b);
@@ -45,7 +48,7 @@ export function layerHeroMoments(sfx, { start, speech, language, max = 40 }) {
       added.push(make("sub", hero.time, { category: "sub", sync: "peak", duration: 3, prompt: SUBS[n], reuseKey: `layer-sub-${n}`, fadeOut: 0.6, gain: -1 }));
     }
     const room = hero.time - Math.max(start, last + 1), kind = room >= 4 ? "long" : room >= 1.8 ? "short" : null;
-    if (kind && !near("riser", hero.time, 0.4) && !speaking(hero.time - RISERS[kind].seconds, hero.time)) {
+    if (kind && build(hero.time - RISERS[kind].seconds, hero.time) && !near("riser", hero.time, 0.4) && !speaking(hero.time - RISERS[kind].seconds, hero.time)) {
       added.push(make("riser", hero.time, { category: "riser", sync: "end", duration: RISERS[kind].seconds, prompt: RISERS[kind].prompt, reuseKey: `layer-riser-${kind}`, fadeIn: 0.3, fadeOut: 0.02 }));
     }
     last = hero.time;

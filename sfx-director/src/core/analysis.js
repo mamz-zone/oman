@@ -1,8 +1,8 @@
 import { GRID_X, GRID_Y } from "./bmp.js";
+import { classifyGradual } from "./film.js";
 
 const CELL_THRESHOLD = 16; // 0-255, change in a cell's colour that counts as "changed"
 const MIN_FRACTION = 0.006; // about 3-4 of 576 cells: a small icon
-const CUT_FRACTION = 0.5;
 
 /** Compare two frame signatures. */
 export function diffSignatures(a, b) {
@@ -42,17 +42,50 @@ export function diffSignatures(a, b) {
 }
 
 export const SCAN_DENSITY = {
-  fast: { samplesPerSecond: 4 },
-  accurate: { samplesPerSecond: 8 },
+  fast: { samplesPerSecond: 5 },
+  accurate: { samplesPerSecond: 10 },
   every: {}, // reads each frame, then follows slow changes at the "accurate" rate
 };
+
+const BX = 8, BY = 6;
+/** Brightness grid, average change, and how much of the picture took part in it. */
+function step(a, b) {
+  const x = grey(a), y = grey(b);
+  let total = 0, wide = 0;
+  for (let by = 0; by < BY; by++) for (let bx = 0; bx < BX; bx++) {
+    let t = 0;
+    for (let j = 0; j < GRID_Y / BY; j++) for (let i = 0; i < GRID_X / BX; i++) {
+      const c = (by * (GRID_Y / BY) + j) * GRID_X + bx * (GRID_X / BX) + i;
+      t += Math.abs(x[c] - y[c]);
+    }
+    total += t;
+    if (t / 12 > 5) wide++;
+  }
+  return { change: total / (GRID_X * GRID_Y), spread: wide / (BX * BY) };
+}
+function grey(s) {
+  if (!s.grey) {
+    s.grey = new Float32Array(GRID_X * GRID_Y);
+    for (let i = 0; i < s.grey.length; i++) s.grey[i] = 0.2126 * s.cells[i * 3] + 0.7152 * s.cells[i * 3 + 1] + 0.0722 * s.cells[i * 3 + 2];
+  }
+  return s.grey;
+}
+/** Likeness of two pictures regardless of brightness, 1 for the same composition. */
+function likeness(a, b) {
+  const x = grey(a), y = grey(b), n = x.length;
+  let mx = 0, my = 0, xy = 0, xx = 1e-6, yy = 1e-6;
+  for (let i = 0; i < n; i++) { mx += x[i] / n; my += y[i] / n; }
+  for (let i = 0; i < n; i++) { const u = x[i] - mx, v = y[i] - my; xy += u * v; xx += u * u; yy += v * v; }
+  return xy / Math.sqrt(xx * yy);
+}
 
 /**
  * Find visual events with frame-accurate times.
  *
- * Frames are sampled at a steady rate, then every change is bisected down to
- * the exact frame, so the timing is as precise as looking at every frame while
- * exporting far fewer of them.
+ * Pictures are sampled steadily; wherever something might have happened the
+ * change is narrowed to one pair of frames and judged against the frames
+ * around it. A cut is a jump far above its surroundings that takes in the whole
+ * picture; ordinary movement of people and camera is neither, and is left out.
  *
  * @param {object} o
  * @param {(frame:number)=>Promise<{cells:Float32Array,luma:number}>} o.getSignature
@@ -62,106 +95,129 @@ export const SCAN_DENSITY = {
  * @param {{frame:number,name?:string,kind?:string}[]} [o.edits] edit points read from the timeline
  */
 export async function scanTimeline(o) {
-  const { fps, startFrame, endFrame } = o;
+  const { fps, startFrame, endFrame } = o, last = endFrame - 1;
   const edits = (o.edits || []).filter((e) => e.frame > startFrame && e.frame < endFrame);
   const everyFrame = o.density === "every";
   const rate = (everyFrame ? SCAN_DENSITY.accurate : SCAN_DENSITY[o.density] || SCAN_DENSITY.accurate).samplesPerSecond;
-  const step = Math.max(1, Math.round(fps / Math.min(rate, fps)));
+  const stride = Math.max(1, Math.round(fps / Math.min(rate, fps)));
   const cache = new Map();
   const signature = async (frame) => {
     if (o.isCancelled && o.isCancelled()) throw new Error("CANCELLED");
     if (!cache.has(frame)) cache.set(frame, await o.getSignature(frame));
     return cache.get(frame);
   };
+  const report = (p) => o.onProgress && o.onProgress(Math.min(1, p));
 
-  if (everyFrame) {
-    for (let f = startFrame; f < endFrame; f++) {
-      await signature(f);
-      if (o.onProgress) o.onProgress(((f - startFrame) / (endFrame - startFrame)) * 0.95);
-    }
+  if (everyFrame) for (let f = startFrame; f < endFrame; f++) {
+    await signature(f);
+    report(((f - startFrame) / (endFrame - startFrame)) * 0.95);
   }
-
-  const samples = [];
-  for (let f = startFrame; f < endFrame; f += step) samples.push(f);
-  if (samples[samples.length - 1] !== endFrame - 1) samples.push(endFrame - 1);
-
+  const frames = [];
+  for (let f = startFrame; f < endFrame; f += stride) frames.push(f);
+  if (frames[frames.length - 1] !== last) frames.push(last);
   const gaps = [];
-  let previous = await signature(samples[0]);
-  for (let i = 1; i < samples.length; i++) {
-    const current = await signature(samples[i]);
-    gaps.push({ from: samples[i - 1], to: samples[i], ...diffSignatures(previous, current) });
-    previous = current;
-    if (o.onProgress && !everyFrame) o.onProgress(i / (samples.length - 1));
+  for (let i = 1; i < frames.length; i++) {
+    const a = await signature(frames[i - 1]), b = await signature(frames[i]);
+    gaps.push({ from: frames[i - 1], to: frames[i], ...step(a, b), mean: diffSignatures(a, b).mean });
+    if (!everyFrame) report((i / frames.length) * 0.6);
   }
 
-  const events = [];
-
-  // 1. Edit points already known from the timeline: exact by definition, kept only if visible.
-  const editFrames = new Map();
-  for (const e of edits) if (!editFrames.has(e.frame)) editFrames.set(e.frame, e);
-  for (const [frame, edit] of editFrames) {
-    const d = diffSignatures(await signature(frame - 1), await signature(frame));
-    if (d.fraction < MIN_FRACTION) continue;
-    events.push(makeEvent(frame, frame, d, true, "timeline", edit.name));
-  }
-
-  // 2. With every frame at hand, catch pops and flashes too short for the sampled pass.
-  if (everyFrame) {
-    const steps = [];
-    for (let f = startFrame + 1; f < endFrame; f++) steps.push({ frame: f, ...diffSignatures(await signature(f - 1), await signature(f)) });
-    steps.forEach((d, i) => {
-      if (d.fraction < MIN_FRACTION || editFrames.has(d.frame)) return;
-      const around = steps.slice(Math.max(0, i - 6), i + 7).filter((x) => x !== d);
-      if (d.fraction >= median(around.map((x) => x.fraction)) * 2.2 + 0.004 || d.mean >= median(around.map((x) => x.mean)) * 2.2 + 6) {
-        events.push(makeEvent(d.frame, d.frame, d, true, "scan"));
-      }
-    });
-  }
-
-  // 3. Changes inside clips, from the steady samples.
-  const window = Math.max(3, Math.round((1.5 * fps) / step));
-  const isActive = gaps.map((gap, i) => {
-    const around = gaps.slice(Math.max(0, i - window), i + window + 1);
-    // Compared with its surroundings, so handheld or busy footage does not fire constantly.
-    // Colour distance still separates a cut when nearly every cell already changes each sample.
-    const fraction = median(around.map((g) => g.fraction));
-    const mean = median(around.map((g) => g.mean));
-    return (
-      gap.fraction >= Math.max(MIN_FRACTION, fraction * 2.2 + 0.004) ||
-      (gap.fraction >= CUT_FRACTION && gap.mean >= mean * 2.2 + 6)
-    );
-  });
-
-  for (let i = 0; i < gaps.length; i++) {
-    if (!isActive[i]) continue;
-    let j = i;
-    while (j + 1 < gaps.length && isActive[j + 1]) j++;
-    const group = gaps.slice(i, j + 1);
-    i = j;
-
-    let abruptInGroup = 0;
-    for (const gap of group) {
-      const known = events.find((e) => e.abrupt && e.frame > gap.from && e.frame <= gap.to);
-      if (known && known.strength >= 0.6 * gap.fraction) {
-        abruptInGroup++;
-        continue;
-      }
-      const hit = await bisect(signature, gap.from, gap.to);
-      if (hit.diff.fraction >= MIN_FRACTION && hit.diff.fraction >= 0.6 * gap.fraction) {
-        events.push(makeEvent(hit.frame, hit.frame, hit.diff, true, "scan"));
-        abruptInGroup++;
-      }
+  /** Judge the jump into `frame` against the four frames on either side. */
+  const judge = async (frame) => {
+    const around = [], here = step(await signature(frame - 1), await signature(frame));
+    for (let k = -4; k <= 4; k++) {
+      const f = frame + k;
+      if (k && f - 1 >= startFrame && f <= last) around.push(step(await signature(f - 1), await signature(f)).change);
     }
-    if (abruptInGroup === group.length) continue;
+    around.sort((a, b) => a - b);
+    const near = around.length ? around[Math.floor((around.length - 1) * 0.7)] : 0, spike = here.change / (near + 0.8);
+    const cut = here.change > 1.8 && ((here.spread >= 0.6 && spike >= 2.2) || (here.spread >= 0.45 && spike >= 2.7) || (here.spread >= 0.3 && spike >= 6));
+    return { ...here, near, spike, cut, pop: !cut && spike >= 1.6 && here.change > 0.25 && near < 1.2 };
+  };
 
-    // The rest of the group changed gradually: a fade, slide, zoom or camera move.
-    const soft = group.filter((g) => !events.some((e) => e.abrupt && e.frame > g.from && e.frame <= g.to));
-    if (!soft.length) continue;
-    const start = await firstVisibleChange(signature, soft[0].from, soft[0].to);
-    const end = soft[soft.length - 1].to;
-    const whole = diffSignatures(await signature(soft[0].from), await signature(end));
-    if (whole.fraction < MIN_FRACTION) continue;
-    events.push(makeEvent(start, end, whole, false, "scan"));
+  const events = [], seen = new Set();
+  // 1. Edit points already known from the timeline: exact by definition, kept only if visible.
+  for (const edit of edits) {
+    if (seen.has(edit.frame)) continue;
+    seen.add(edit.frame);
+    const d = diffSignatures(await signature(edit.frame - 1), await signature(edit.frame));
+    if (d.fraction < MIN_FRACTION) continue;
+    const j = await judge(edit.frame);
+    events.push(makeEvent(edit.frame, edit.frame, d, j.cut || j.spread > 0.3 ? "cut" : "element", "timeline", edit.name));
+  }
+
+  // 2. Jumps inside clips.
+  const consider = async (frame) => {
+    if (frame <= startFrame || events.some((e) => Math.abs(e.frame - frame) <= 1)) return;
+    const j = await judge(frame);
+    if (!j.cut && !j.pop) return;
+    const d = diffSignatures(await signature(frame - 1), await signature(frame));
+    if (!j.cut) {
+      // Something appeared: it must stay, while the rest of the picture keeps still.
+      if (d.fraction < MIN_FRACTION || j.spread > 0.45) return;
+      const later = Math.min(last, frame + Math.max(2, Math.round(fps * 0.2))), kept = diffSignatures(await signature(frame - 1), await signature(later));
+      if (kept.fraction < d.fraction * 0.6) return;
+    }
+    events.push(makeEvent(frame, frame, d, j.cut ? "cut" : "element", "scan"));
+  };
+  if (everyFrame) {
+    let before = 0;
+    for (let f = startFrame + 1; f < endFrame; f++) {
+      const now = step(cache.get(f - 1), cache.get(f)).change, next = f < last ? step(cache.get(f), cache.get(f + 1)).change : 0;
+      if (now > 0.25 && now >= before && now >= next) await consider(f);
+      before = now;
+    }
+  } else {
+    const window = Math.max(3, Math.round(rate));
+    for (let i = 0; i < gaps.length; i++) {
+      const g = gaps[i], usual = median(gaps.slice(Math.max(0, i - window), i + window + 1).map((x) => x.change));
+      if (g.change > 0.25 && (g.change > usual * 1.35 + 0.15 || (g.spread >= 0.45 && g.change >= usual * 1.1))) await consider(await bisect(signature, g.from, g.to));
+      report(0.6 + (i / gaps.length) * 0.35);
+    }
+  }
+
+  // 3. Dissolves and fades: the picture between two others is a blend of them.
+  const wasCut = (a, b) => events.some((e) => e.abrupt && e.type === "cut" && e.frame > a && e.frame <= b);
+  const blends = [];
+  for (const reach of [0.25, 0.45, 0.8, 1.3].map((s) => Math.max(1, Math.round((s * fps) / stride)))) {
+    for (let i = reach; i + reach < frames.length; i++) {
+      const a = cache.get(frames[i - reach]), m = cache.get(frames[i]), b = cache.get(frames[i + reach]), whole = step(a, b);
+      if (whole.change < 9 || whole.spread < 0.5 || wasCut(frames[i - reach], frames[i + reach])) continue;
+      const kind = classifyGradual(a, m, b);
+      if (kind === "camera" || (kind === "dissolve" && likeness(a, b) > 0.86)) continue;
+      // The quarter points must lie on the same blend, in order.
+      if (kind === "dissolve" && reach > 1) {
+        const q = cache.get(frames[i - (reach >> 1)]), r = cache.get(frames[i + (reach >> 1)]), t = [q, m, r].map((x) => blendOf(a, x, b));
+        if (!(t[0] < t[1] && t[1] < t[2])) continue;
+      }
+      // Prefer the span where the ends are settled and the middle is half way.
+      const outside = (i - reach - 1 >= 0 ? step(cache.get(frames[i - reach - 1]), a).change : 0) + (i + reach + 1 < frames.length ? step(b, cache.get(frames[i + reach + 1])).change : 0);
+      blends.push({ i, reach, kind, score: whole.change - outside * 6 - Math.abs(blendOf(a, m, b) - 0.5) * 20 });
+    }
+  }
+  blends.sort((a, b) => b.score - a.score);
+  for (const x of blends) {
+    const from = frames[x.i - x.reach], to = frames[x.i + x.reach];
+    if (x.score < 0 || events.some((e) => e.gradual && e.frame < to && e.endFrame > from)) continue;
+    const a = cache.get(from), b = cache.get(to), inside = frames.filter((f) => f > from && f < to);
+    // Trim to where the blend is really under way.
+    const under = inside.filter((f) => { const t = blendOf(a, cache.get(f), b); return t > 0.06 && t < 0.94; });
+    const start = under.length ? Math.max(from, under[0] - stride) : from, end = under.length ? Math.min(to, under[under.length - 1] + stride) : to;
+    for (let k = events.length - 1; k >= 0; k--) if (events[k].type === "element" && events[k].frame > start && events[k].frame <= end) events.splice(k, 1);
+    events.push({ ...makeEvent(start, end, diffSignatures(a, b), "transition", "scan"), gradual: x.kind });
+  }
+
+  // 4. Something sliding or growing in an otherwise still picture: titles and graphics.
+  for (let i = 0; i < gaps.length; i++) {
+    if (!(gaps[i].change > 0.2)) continue;
+    let j = i;
+    while (j + 1 < gaps.length && gaps[j + 1].change > 0.2) j++;
+    const from = gaps[i].from, to = gaps[j].to, still = (g) => !g || g.change < 0.12, length = (to - from) / fps;
+    if (still(gaps[i - 1]) && still(gaps[j + 1]) && length > 0.15 && length < 2.5 && !events.some((e) => e.frame >= from - 1 && e.frame <= to + 1)) {
+      const d = diffSignatures(await signature(from), await signature(to));
+      if (d.fraction >= MIN_FRACTION) events.push(makeEvent(await firstVisibleChange(signature, from, gaps[i].to), to, d, "animation", "scan"));
+    }
+    i = j;
   }
 
   markFlashes(events, cache, fps);
@@ -171,29 +227,37 @@ export async function scanTimeline(o) {
     e.time = round(e.frame / fps, 4);
     e.endTime = round(e.endFrame / fps, 4);
   });
-
-  return { events: merged, energy: motionEnergy(gaps, startFrame, endFrame, fps), framesRead: cache.size };
+  report(1);
+  const all = [...cache.entries()].sort((a, b) => a[0] - b[0]).map(([frame, s]) => ({ frame, cells: s.cells, luma: s.luma }));
+  // Reading every frame gives far more samples than describing shots needs.
+  const thin = Math.max(1, Math.floor(all.length / ((endFrame - startFrame) / fps) / 12));
+  return { events: merged, energy: motionEnergy(gaps, startFrame, endFrame, fps), framesRead: cache.size, samples: thin > 1 ? all.filter((_, i) => i % thin === 0) : all };
 }
 
-function makeEvent(frame, endFrame, d, abrupt, source, name) {
-  let type;
-  if (abrupt) type = d.fraction >= CUT_FRACTION ? "cut" : "element";
-  else type = d.fraction >= CUT_FRACTION ? "transition" : "animation";
-  return { frame, endFrame, type, abrupt, source, strength: round(d.fraction, 3), luma: round(d.luma, 1), region: d.region, clip: name };
+/** How far picture `m` has travelled from `a` to `b`, 0 to 1. */
+function blendOf(a, m, b) {
+  let ab = 0, bb = 1e-6;
+  for (let i = 0; i < a.cells.length; i++) {
+    const d = b.cells[i] - a.cells[i];
+    ab += d * (m.cells[i] - a.cells[i]);
+    bb += d * d;
+  }
+  return ab / bb;
 }
 
-/** Narrow a change down to one pair of adjacent frames. */
+function makeEvent(frame, endFrame, d, type, source, name) {
+  return { frame, endFrame, type, abrupt: type === "cut" || type === "element", source, strength: round(d.fraction, 3), luma: round(d.luma, 1), region: d.region, clip: name };
+}
+
+/** Narrow a change down to the frame it happens on. */
 async function bisect(signature, from, to) {
   let a = from, b = to;
   while (b - a > 1) {
-    const mid = (a + b) >> 1;
-    const m = await signature(mid);
-    const left = diffSignatures(await signature(a), m);
-    const right = diffSignatures(m, await signature(b));
-    if (left.mean >= right.mean) b = mid;
+    const mid = (a + b) >> 1, m = await signature(mid);
+    if (step(await signature(a), m).change >= step(m, await signature(b)).change) b = mid;
     else a = mid;
   }
-  return { frame: b, diff: diffSignatures(await signature(a), await signature(b)) };
+  return b;
 }
 
 /** First frame in (from, to] that visibly differs from `from`. */
@@ -225,8 +289,8 @@ function mergeClose(events, distance) {
     const last = out[out.length - 1];
     if (last && e.frame - last.frame <= distance) {
       const keepNew = (e.abrupt && !last.abrupt) || (e.abrupt === last.abrupt && e.strength > last.strength && last.source !== "timeline");
-      if (keepNew) out[out.length - 1] = { ...e, endFrame: Math.max(e.endFrame, last.endFrame) };
-      else last.endFrame = Math.max(last.endFrame, e.endFrame);
+      if (keepNew) out[out.length - 1] = { ...e, endFrame: Math.max(e.endFrame, e.abrupt ? e.endFrame : last.endFrame) };
+      else last.endFrame = Math.max(last.endFrame, last.abrupt ? last.endFrame : e.endFrame);
     } else out.push({ ...e });
   }
   return out;
@@ -242,32 +306,6 @@ function motionEnergy(gaps, startFrame, endFrame, fps) {
     counts[s]++;
   }
   return Array.from(sums, (v, i) => Math.min(10, round(counts[i] ? (v / counts[i]) * 1.5 : 0, 1)));
-}
-
-/**
- * Choose which frames the planner sees: the moment before and after each event,
- * plus regular coverage, within a budget.
- */
-export function selectKeyframes({ events, fps, startFrame, endFrame, budget = 80 }) {
-  const picked = new Map();
-  const add = (frame, label) => {
-    const f = Math.max(startFrame, Math.min(endFrame - 1, Math.round(frame)));
-    if (picked.has(f)) {
-      if (label && !picked.get(f).includes(label)) picked.set(f, `${picked.get(f)}, ${label}`);
-      return;
-    }
-    if (picked.size < budget) picked.set(f, label);
-  };
-  const duration = (endFrame - startFrame) / fps;
-  const coverage = Math.max(2, Math.min(Math.floor(budget * 0.35), Math.ceil(duration / 2) + 1));
-  for (let i = 0; i < coverage; i++) add(startFrame + ((endFrame - 1 - startFrame) * i) / (coverage - 1), "overview");
-  const ranked = events.slice().sort((a, b) => Number(b.abrupt) - Number(a.abrupt) || b.strength - a.strength);
-  const settle = Math.max(2, Math.round(fps * 0.2));
-  for (const e of ranked) add((e.abrupt ? e.frame : e.endFrame) + settle, `after ${e.id}`);
-  for (const e of ranked) add(e.frame - 1, `before ${e.id}`);
-  return [...picked.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([frame, label]) => ({ frame, time: round(frame / fps, 3), label }));
 }
 
 export function round(v, digits) {

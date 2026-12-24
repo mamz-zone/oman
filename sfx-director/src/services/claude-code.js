@@ -23,9 +23,10 @@ allowed-tools: Read, Grep, Edit(/job/plan.json)
 1. Read \`job/request.md\`. It holds the job id, the brief, the measured events and the list of frames.
 2. Read every frame listed there from \`job/frames/\`, many per turn. Each file name carries its time in seconds.
 3. If the request names \`job/library.txt\`, that is the user's own sound collection. After deciding what a moment needs, search the file with Grep for each kind of sound, using several English and Arabic words for it ("whoosh|swoosh|swish|transition"), and read the matching lines. File and folder names describe the sounds, sometimes in short codes. Prefer a good match from here over generating.
-4. Follow the instructions below and decide the sound design.
-5. Write the result to \`job/plan.json\`, replacing any earlier file, as plain JSON with no comments. It must match \`job/schema.json\`, plus one extra top-level key, \`job_id\`, copied from the request. If the request has several windows, one file covers the whole range.
-6. If \`job/errors.md\` exists, it says why the previous plan was not accepted: fix that.
+4. Follow the instructions below and decide the sound design. Take your time: work through the film scene by scene, in order, before choosing any sound.
+5. Draft the whole plan for yourself, then look again at the pictures around every entry and at every scene change. Remove what a viewer would find sudden, cheap or unnecessary, and rewrite any prompt that could belong to another film. Only the corrected plan is written.
+6. Write the result to \`job/plan.json\`, replacing any earlier file, as plain JSON with no comments. It must match \`job/schema.json\`, plus one extra top-level key, \`job_id\`, copied from the request. If the request has several windows, one file covers the whole range.
+7. If \`job/errors.md\` exists, it says why the previous plan was not accepted: fix that.
 
 Change no other file. When plan.json is written, tell the user in one line, in their language, that the plan is ready and Premiere will pick it up.
 

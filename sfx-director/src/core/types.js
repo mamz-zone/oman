@@ -1,4 +1,5 @@
 import { CATEGORIES, LEVELS } from "./levels.js";
+import { WORLDS, sceneAt } from "./worlds.js";
 
 /** What the user picks from: families of sound, each covering planner categories. */
 export const KINDS = {
@@ -48,7 +49,7 @@ export const levelSettings = (level) => ({ level, type: "auto", kinds: LEVELS[le
 export function typeSettings(id, custom = []) {
   const own = custom.find((c) => c.id === id);
   if (own) return { ...own.set, type: id };
-  return id === "auto" ? levelSettings("medium") : { ...TYPES[id].set, type: id };
+  return id === "auto" ? levelSettings("pro") : { ...TYPES[id].set, type: id };
 }
 
 /** Controls a saved type remembers. */
@@ -66,6 +67,7 @@ export function resolveDesign(settings) {
     calm: !!rules.calm,
     categories: perMinute > 0 ? categories : [],
     perMinute: categories.length ? perMinute : 0,
+    usualPerMinute: level.perMinute,
     maxLayers: rules.calm ? Math.min(2, level.maxLayers) : level.maxLayers,
     // Extra layers are only added where the user allows both of them.
     heroLayers: !!level.heroLayers && !rules.calm && ["sub", "riser", "impact"].every((c) => categories.includes(c)),
@@ -76,5 +78,24 @@ export function resolveDesign(settings) {
     musicAvoid: rules.avoid || [],
     musicLevel: settings.musicLevel || 0,
     brief: own && own.notes ? own.notes : "",
+  };
+}
+
+/**
+ * Rules in force at a moment: the design, narrowed by the world of the scene.
+ * Without a chosen kind of video the world also sets how many sounds fit.
+ */
+export function rulesAt(design, scenes, time) {
+  const scene = sceneAt(scenes, time), world = scene && WORLDS[scene.world];
+  if (!world) return { gentle: design.calm, categories: design.categories, perMinute: design.perMinute, apart: design.calm ? design.spacing : 0, maxEnergy: design.maxEnergy };
+  const scale = design.usualPerMinute ? design.perMinute / design.usualPerMinute : 1;
+  const perMinute = design.calm ? design.perMinute : design.type === "auto" ? world.perMinute * scale : world.gentle ? Math.min(design.perMinute, world.perMinute * Math.max(1, scale)) : design.perMinute;
+  return {
+    world: scene.world,
+    gentle: design.calm || world.gentle,
+    categories: design.categories.filter((c) => world.categories.includes(c)),
+    perMinute,
+    apart: design.calm ? Math.min(design.spacing, world.apart) : world.apart / Math.max(0.5, scale),
+    maxEnergy: Math.min(design.maxEnergy, design.calm ? design.maxEnergy : world.maxEnergy),
   };
 }

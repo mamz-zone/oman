@@ -1,7 +1,7 @@
 import { decodeAudio } from "../core/decode.js";
 import { encodeWav } from "../core/wav.js";
 import { DEFAULT_CLIP, RATE, landmarks, mapMoment, renderClip, toStereo48k } from "../core/dsp.js";
-import { alignToFrames, productionOptions } from "../core/mix.js";
+import { alignToFrames, prepareTake, productionOptions } from "../core/mix.js";
 import { presetFx } from "../core/presets.js";
 import { AppError } from "../services/errors.js";
 import { cleanPath, readBytes, writeBytes } from "../services/files.js";
@@ -41,7 +41,7 @@ export async function loadSelectedClip() {
   };
 
   if (entry) {
-    const stereo = await loadStereo(entry.source, entry.range);
+    const stereo = prepareTake(await loadStereo(entry.source, entry.range), entry.production);
     return { ...target, audioStart: clip.start - inPoint + (entry.lead || 0), stereo, entry, settings: { ...DEFAULT_CLIP, ...entry.settings, fx: { ...entry.settings.fx } } };
   }
   const speed = Number(await clip.item.getSpeed());

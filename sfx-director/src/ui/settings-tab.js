@@ -72,6 +72,7 @@ export function settingsTab(app) {
         keyField({ name: "claude", label: t("set.claude.key"), url: "https://platform.claude.com/settings/keys", test: async (key) => { await testClaude(key, s.claudeModel); return t("set.key.ok"); } }),
         field(t("set.claude.model"), select(CLAUDE_MODELS.map((id) => [id, MODEL_NAMES[id]]), s.claudeModel, set("claudeModel"), t("set.claude.model"))),
         field(t("set.claude.effort"), segmented(["low", "medium", "high"].map((id) => [id, t(`effort.${id}`)]), s.claudeEffort, set("claudeEffort"))),
+        toggle(t("set.secondlook"), s.secondLook, set("secondLook")),
       ],
       h("div", { class: "section-title" }, t("set.general")),
       field(t("set.language"), segmented([["ar", "العربية"], ["en", "English"]], s.language, (v) => app.setLanguage(v))),

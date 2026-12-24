@@ -250,7 +250,8 @@ export function studioTab(app) {
     return [
       strip,
       st.generated && h("div", { class: "note good" }, t("review.ready")),
-      plan.summary && h("div", { class: "body" }, rtl(plan.summary)),
+      plan.concept ? [h("div", { class: "section-title" }, t("review.concept")), h("div", { class: "body" }, rtl(plan.concept))] : plan.summary && h("div", { class: "body" }, rtl(plan.summary)),
+      filmReading(plan, session.film),
       h("div", { class: "section-title" }, `${t("review.sounds")} (${plan.sfx.length})`),
       families.length > 1 && [h("div", { class: "chips" }, families.map((c) => {
         const all = plan.sfx.filter((x) => x.category === c), on = all.some((x) => x.enabled);
@@ -267,6 +268,19 @@ export function studioTab(app) {
           st.generated
             ? button(t("review.place"), () => run(placeNow, "review"), { kind: "primary grow", disabled: nothing })
             : button(t("review.generate"), () => run(async () => { await generateNow(); st.view = "review"; draw(); }, "review"), { kind: "primary grow", disabled: nothing || filesMissing }))),
+    ];
+  }
+
+  /** How the film was understood: its measured shape, and the world of each scene. */
+  function filmReading(plan, film) {
+    const scenes = plan.scenes.filter((x) => x.world);
+    return [
+      h("div", { class: "section-title" }, t("film.title")),
+      film && h("div", { class: "hint" }, t("film.facts", { shots: film.shots.length, seconds: film.typicalShot, looks: film.looks, pace: t(`filmpace.${film.pace}`) })),
+      scenes.map((x) => h("div", { class: "row scene" },
+        press({ class: "time", onPress: () => app.guard(() => movePlayhead(x.start)) }, clock(x.start)),
+        h("div", { class: `world world-${x.world}` }, t(`world.${x.world}`)),
+        h("div", { class: "grow scene-text" }, rtl(x.description)))),
     ];
   }
 
@@ -301,7 +315,7 @@ export function studioTab(app) {
   function details(item) {
     const put = (key) => (v) => (item[key] = v), changed = h("div", { class: "hint" });
     return h("div", { class: "details" },
-      field(t("item.prompt"), h("textarea", { class: "textarea ltr", "aria-label": t("item.prompt"), value: item.prompt, onInput: (e) => { item.prompt = e.target.value; item.reuseKey = item.id; if (item.audio) mount(changed, t("item.prompt.changed")); } })),
+      field(t("item.prompt"), h("textarea", { class: "textarea ltr", "aria-label": t("item.prompt"), value: item.prompt, onInput: (e) => { item.prompt = item.idea = e.target.value; item.reuseKey = item.id; if (item.audio) mount(changed, t("item.prompt.changed")); } })),
       changed,
       h("div", { class: "row actions" },
         button(t("lib.search"), () => findInLibrary(item), { kind: "small" }),
@@ -347,6 +361,7 @@ export function studioTab(app) {
       h("div", { class: "body" }, t("done.text", { sounds: st.placed.sounds, music: st.placed.music })),
       o.spent ? h("div", { class: "body" }, t("done.spent", { n: o.spent.toLocaleString("en-US"), left: o.balance.left.toLocaleString("en-US") })) : o.spent === 0 ? h("div", { class: "body" }, t("done.free")) : null,
       o.reused > 0 && h("div", { class: "body" }, t("done.reused", { n: o.reused })),
+      o.heard && o.heard.checked > 0 && h("div", { class: "body" }, t("done.heard", { n: o.heard.checked, again: o.heard.again, fixed: o.heard.fixed })),
       failed > 0 && h("div", { class: "note warn" }, t("done.failed", { n: failed })),
       h("div", { class: "body" }, t("done.next")),
       h("div", { class: "row actions" }, button(t("done.edit"), () => app.show("clip"), { kind: "primary" }), button(t("run.again"), () => { st.view = "setup"; draw(); inspect(); })),

@@ -82,7 +82,7 @@ test("requests match the providers' contracts", async () => {
   assert.ok(!("temperature" in claude.body) && claude.body.output_config.format.type === "json_schema");
   assert.equal(sfx.headers["xi-api-key"], "ek");
   assert.equal(sfx.body.model_id, "eleven_text_to_sound_v3");
-  assert.deepEqual(music.body.composition_plan.chunks.map((c) => c.duration_ms), [6000, 6000]);
+  assert.deepEqual(music.body.composition_plan.chunks.map((c) => c.duration_ms), [6440, 5560], "the score turns in the middle of the dissolve");
 });
 
 test("a second run costs nothing and earlier sounds can be removed", async () => {
@@ -132,7 +132,7 @@ test("Claude Code hand-off: a wrong plan is explained, a right one is used", asy
 });
 
 test("one failed sound does not lose the others; account errors stop the run", async () => {
-  const partial = setup({ eleven: (r, json) => (r[r.length - 1].body.text === "pop" ? json({ detail: { status: "invalid", message: "bad prompt" } }, 400) : new Response(HIT)) });
+  const partial = setup({ eleven: (r, json) => (r[r.length - 1].body.text.startsWith("pop") ? json({ detail: { status: "invalid", message: "bad prompt" } }, 400) : new Response(HIT)) });
   const { result, placed } = await run(partial);
   assert.deepEqual([result.failed.length, placed.sounds], [1, 7]);
   const quota = setup({ eleven: (r, json) => json({ detail: { status: "quota_exceeded", message: "no credits" } }, 401) });

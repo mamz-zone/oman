@@ -168,3 +168,14 @@ body {
 .account-facts { overflow: hidden; }
 .account-name { color: #ffffff; margin: 0 6px; white-space: nowrap; }
 .account-meta { color: #9b958b; margin: 0 6px; white-space: nowrap; }
+
+/* how the film was read */
+.scene { padding: 6px 0; border-bottom: 1px solid #262626; }
+.scene-text { color: #c2bcb1; font-size: 12px; margin: 0 8px; }
+.world { flex-shrink: 0; padding: 2px 8px; margin: 0 6px; border-radius: 4px; font-size: 11px; color: #ffffff; background-color: #4a4640; }
+.world-calm { background-color: #3f6660; }
+.world-emotional { background-color: #6a57a8; }
+.world-tension { background-color: #7a4a2f; }
+.world-action { background-color: #a8401f; }
+.world-motion { background-color: #4f7a3a; }
+.world-upbeat { background-color: #8a6a1c; }

@@ -1,11 +1,14 @@
 import { RATE, dbToGain, landmarks, limit, mapMoment, renderClip, FADE_CURVES } from "./dsp.js";
 import { POWER, TARGETS, loudness, matchLoudness, musicTarget } from "./loudness.js";
-import { FINISH } from "./production.js";
+import { ease, steady } from "./listen.js";
+import { FINISH, GENTLE_FINISH } from "./production.js";
 import { presetFx } from "./presets.js";
 
 /** Loudness and finishing for a category; stored with the clip so later edits sound the same. */
-export function productionFor(category, power, levelFinish) {
+export function productionFor(category, power, levelFinish, gentle = false) {
   const p = POWER[power] || POWER.strong, t = TARGETS[category] || TARGETS.foley;
+  // Gentle sounds have one place in the mix, however strong the rest is.
+  if (gentle) return { category, target: Math.min(t.target, -20) + POWER.soft.gain, window: Math.max(0.4, t.window), finish: 1, gentle: true };
   return { category, target: t.target + p.gain, window: t.window, finish: Math.min(1.3, p.finish * levelFinish) };
 }
 
@@ -15,7 +18,7 @@ export const productionOptions = (production, loop) => ({
   repeat: loop ? (stereo) => loopTo(stereo, loop) : null,
   ...(production
     ? {
-        finish: production.finish > 0.01 ? { fx: FINISH[production.category], amount: production.finish } : null,
+        finish: production.finish > 0.01 ? { fx: production.gentle ? (production.category === "ambience" ? FINISH.ambience : GENTLE_FINISH) : FINISH[production.category], amount: production.finish } : null,
         level: (stereo) => matchLoudness(stereo, production.target, production.window),
       }
     : {}),
@@ -26,12 +29,12 @@ export const productionOptions = (production, loop) => ({
  * hit or end lands on the event. `lead` is how much of the render falls before
  * the clip's start.
  */
-export function renderSfx(stereo, item, { rangeStart = 0, power = "strong", levelFinish = 1 } = {}) {
-  const raw = landmarks(stereo);
+export function renderSfx(recording, item, { rangeStart = 0, power = "strong", levelFinish = 1 } = {}) {
+  const production = productionFor(item.category, power, levelFinish, item.gentle), stereo = prepareTake(recording, production), raw = landmarks(stereo);
   if (raw.silent) throw new Error("SILENT_AUDIO");
   const loop = item.category === "ambience" && item.duration > stereo[0].length / RATE + 0.05 ? item.duration : 0;
-  const trimStart = item.trimStart ?? (item.category === "ambience" ? 0 : Math.max(0, raw.onset - 0.004));
-  const settings = { ...clipSettings(item), trimStart }, production = productionFor(item.category, power, levelFinish);
+  const trimStart = item.trimStart ?? (item.category === "ambience" ? 0 : Math.max(0, raw.onset - (item.gentle ? 0.4 : 0.004)));
+  const settings = { ...clipSettings(item), trimStart };
   const { channels, duration } = renderClip(stereo, settings, presetFx(item.preset), productionOptions(production, loop));
   // Measured on the recording and mapped through the edits, because effects blur what they return.
   const offset = item.sync === "start" ? 0 : mapMoment(item.sync === "peak" ? raw.peak : raw.end, stereo[0].length / RATE, settings, presetFx(item.preset));
@@ -45,6 +48,9 @@ export function renderSfx(stereo, item, { rangeStart = 0, power = "strong", leve
   }
   return { channels: out, start, duration: Math.min(duration, out[0].length / RATE), settings, lead, loop, production };
 }
+
+/** What happens to a recording before any editing: a gentle one can never start suddenly. */
+export const prepareTake = (stereo, production) => (production && production.gentle ? ease(stereo) : stereo);
 
 /** The editable part of a planned sound, shared with the clip editor. */
 export function clipSettings(item) {
@@ -123,7 +129,7 @@ const OVERLAP = { crossfade: 2, build: 1.2, drop: 0.08, hard_cut: 0.03 };
  */
 export async function buildMusic(sections, sources, { pause = async () => {}, speech = [], duckDb = -9, hits = [], power = "strong", dropGaps = false, musicLevel = 0 } = {}) {
   if (!sections.length) return [];
-  const lift = Math.max(-1, (POWER[power] || POWER.strong).gain / 2) + musicLevel, target = (s) => musicTarget(s.energy) + s.gain + lift;
+  const lift = Math.max(-1, (POWER[power] || POWER.strong).gain / 2) + musicLevel, target = (s) => musicTarget(s.energy) + s.gain + lift + (s.lift || 0);
   const slice = (stereo, from, to) => stereo.map((c) => c.subarray(Math.max(0, Math.round(from * RATE)), Math.round(to * RATE)));
   const clips = [];
   if (sources.score) {
@@ -141,7 +147,7 @@ export async function buildMusic(sections, sources, { pause = async () => {}, sp
         const t = from + i / RATE;
         while (index < sections.length - 1 && t >= sections[index].end) index++;
         const before = index ? gains[index - 1] : gains[0];
-        const length = sections[index].transition === "drop" ? 0.02 * RATE : ramp;
+        const length = sections[index].transition === "drop" ? 0.02 * RATE : sections[index].gentle ? 3 * ramp : ramp;
         c[i] *= before + (gains[index] - before) * Math.min(1, ((t - sections[index].start) * RATE) / length);
       }
     });
@@ -161,7 +167,11 @@ export async function buildMusic(sections, sources, { pause = async () => {}, sp
   }
   const talking = (t) => speech.some((s) => t > s.start - 0.5 && t < s.end + 0.2);
   const gaps = dropGaps ? sections.slice(1).filter((s) => s.transition === "drop" && !talking(s.start)).map((s) => ({ start: s.start - 0.26, end: s.start - 0.012 })) : [];
+  // Quiet chapters may grow, but never jump.
+  const quiet = sections.filter((s) => s.gentle);
   for (const c of clips) {
+    await pause();
+    if (quiet.length) steady(c.channels, c.start, (t) => quiet.some((s) => t >= s.start && t < s.end));
     await pause();
     fade(c.channels, c.fadeIn, c.fadeOut);
     duck(c.channels, c.start, speech, duckDb);
@@ -210,4 +220,23 @@ export function alignToFrames(channels, start, fps) {
     return x;
   });
   return { channels: out, start: frame / fps, frame, pad: pad / RATE, duration: frames / fps };
+}
+
+/**
+ * Seat gentle effects inside the music: each is set a fixed distance below the
+ * score as it plays at that moment, so none stands out and none disappears.
+ * Returns a gain in dB for every clip.
+ */
+const BELOW = { whoosh: 6, riser: 5, ambience: 13, foley: 9, pop: 8, ui: 8 };
+export function seatInMusic(rendered, music) {
+  return rendered.map(({ item, channels, start, duration }) => {
+    if (!item.gentle) return 0;
+    const bed = music.map((m) => {
+      const from = Math.round((start - m.start) * RATE), a = Math.max(0, from), b = Math.min(m.channels[0].length, from + Math.round(duration * RATE));
+      return b - a > RATE / 4 ? loudness(m.channels.map((c) => c.subarray(a, b)), 1.5) : -120;
+    }).reduce((a, b) => Math.max(a, b), -120);
+    if (bed < -60) return 0;
+    const change = bed - (BELOW[item.category] || 7) + (item.gain || 0) - loudness(channels, 0.4);
+    return Math.max(-20, Math.min(5, change));
+  });
 }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scanTimeline, selectKeyframes } from "../src/core/analysis.js";
+import { scanTimeline } from "../src/core/analysis.js";
+import { framesForShots, readFilm } from "../src/core/film.js";
 import { buildVideo, signatureOf, FPS, VIDEO_SECONDS } from "./fixture.mjs";
 
 buildVideo();
@@ -53,10 +54,13 @@ test("cancelling stops the scan", async () => {
   await assert.rejects(scanTimeline({ ...base, isCancelled: () => true }), /CANCELLED/);
 });
 
-test("keyframes respect the budget and cover events", async () => {
-  const { events } = await scanTimeline({ ...base, density: "accurate" });
-  const frames = selectKeyframes({ events, fps: FPS, startFrame: 0, endFrame: 300, budget: 16 });
+test("the shot list follows cuts and dissolves, and every shot is shown to the planner", async () => {
+  const { events, samples } = await scanTimeline({ ...base, density: "accurate" }), film = await readFilm({ events, samples, fps: FPS, start: 0, end: 12 });
+  const starts = film.shots.map((s) => s.start), how = (t) => film.shots.find((s) => Math.abs(s.start - t) < 0.15)?.how;
+  assert.deepEqual([how(3), how(6.4), how(10)], ["cut", "dissolve", "cut"], JSON.stringify(starts));
+  assert.ok(film.shots.every((s, i) => i === 0 || s.start === film.shots[i - 1].end) && film.shots[film.shots.length - 1].end === 12);
+  const frames = framesForShots(film, events, FPS, 16);
   assert.ok(frames.length <= 16);
-  for (const e of events) assert.ok(frames.some((f) => f.label.includes(`after ${e.id}`)), `${e.id} missing`);
+  for (const s of film.shots) assert.ok(frames.some((f) => new RegExp(`shot ${s.n}\\b`).test(f.label)), `shot ${s.n} not shown`);
   assert.deepEqual(frames.map((f) => f.frame), frames.map((f) => f.frame).slice().sort((a, b) => a - b));
 });

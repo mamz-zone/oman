@@ -1,11 +1,14 @@
-import { scanTimeline, selectKeyframes } from "./core/analysis.js";
+import { scanTimeline } from "./core/analysis.js";
+import { correctPrompt, influenceFor } from "./core/craft.js";
+import { framesForShots, readFilm } from "./core/film.js";
+import { isolate, listen, steepest } from "./core/listen.js";
 import { decodeAudio } from "./core/decode.js";
-import { DEFAULT_CLIP, RATE, applyGain, gainToDb, toStereo48k } from "./core/dsp.js";
+import { DEFAULT_CLIP, RATE, applyGain, dbToGain, gainToDb, toStereo48k } from "./core/dsp.js";
 import { LEVELS } from "./core/levels.js";
 import { resolveDesign } from "./core/types.js";
 import { shortlist, similarity } from "./core/bank.js";
 import { matchLoudness } from "./core/loudness.js";
-import { alignToFrames, buildMusic, packTracks, renderSfx } from "./core/mix.js";
+import { alignToFrames, buildMusic, packTracks, renderSfx, seatInMusic } from "./core/mix.js";
 import { generationJobs, mergePlans, normalizePlan, splitWindows } from "./core/plan.js";
 import { busGains, scoreTake } from "./core/production.js";
 import { encodeWav } from "./core/wav.js";
@@ -81,16 +84,19 @@ export class Session {
       onProgress: (p) => this.report("scan", p),
     });
     this.scan = scan;
+    const film = (this.film = await readFilm({ events: scan.events, samples: scan.samples, fps, start: range[0], end: range[1], pause: async () => { await sleep(0); this.check(); } }));
+    log("film", `${film.shots.length} shots, ${film.looks} looks, ${film.turns.length} turns, ${film.pace}`, `typical ${film.typicalShot}s, motion ${film.motion}`);
 
-    const level = settings.level, windows = settings.planner === "api" ? splitWindows(scan.events, range[0], range[1], level) : [this.range];
+    // Calm films need far fewer pictures a minute, so more of the story fits in one request.
+    const level = settings.level, most = 100, wanted = framesForShots(film, scan.events, fps, Infinity), size = Math.max(LEVELS[level].windowSeconds, Math.min(300, (most / Math.max(1, wanted.length)) * (range[1] - range[0])));
+    const windows = settings.planner === "api" ? splitWindows(film.turns.length ? film.turns.map((t) => ({ time: t.time, abrupt: true })) : scan.events, range[0], range[1], level, size) : [this.range];
     this.jobs = [];
     this.report("frames", 0, { events: scan.events.length });
     for (const [i, w] of windows.entries()) {
       const events = scan.events.filter((e) => e.time >= w.start - 1e-6 && (e.time < w.end || i === windows.length - 1));
-      // One Claude Code job covers the whole range, so its frame budget grows with the length.
-      const share = Math.max(1, (w.end - w.start) / LEVELS[level].windowSeconds);
-      const budget = Math.min(300, Math.round(LEVELS[level].framesPerWindow * share));
-      const frames = selectKeyframes({ events, fps, startFrame: Math.round(w.start * fps), endFrame: Math.max(Math.round(w.start * fps) + 2, Math.floor(w.end * fps + 1e-3)), budget });
+      // One Claude Code job covers the whole range, so it may hold more pictures.
+      const part = { ...film, shots: film.shots.filter((s) => s.end > w.start + 0.05 && s.start < w.end - 0.05) };
+      const frames = framesForShots(part, events, fps, settings.planner === "api" ? most : 260).filter((f) => f.frame >= startFrame && f.frame < endFrame);
       for (const [k, frame] of frames.entries()) {
         this.check();
         frame.path = await exporter.picture(frame.frame);
@@ -109,6 +115,7 @@ export class Session {
         start: w.start,
         end: w.end,
         events,
+        film,
         energy: scan.energy.slice(Math.floor(w.start - range[0]), Math.max(1, Math.ceil(w.end - range[0]))),
         clips: timeline.clips.filter(inside),
         audio: timeline.audio.flatMap((t) => t.clips).filter(inside),
@@ -120,7 +127,7 @@ export class Session {
   }
 
   context(job) {
-    return { level: job.level, design: this.design, start: job.start, end: job.end, fps: this.timeline.fps, events: job.events, speech: job.speech, language: job.language, library: this.sounds };
+    return { level: job.level, design: this.design, start: job.start, end: job.end, fps: this.timeline.fps, events: job.events, film: this.film, speech: job.speech, language: job.language, library: this.sounds };
   }
 
   /** Catch exact or near-exact matches in the library that the planner did not pick. */
@@ -129,7 +136,7 @@ export class Session {
       if (item.libraryId) continue;
       let best = null;
       for (const s of this.sounds.values()) {
-        const score = similarity(item.prompt, s.description);
+        const score = similarity(item.idea || item.prompt, s.description);
         if (score >= 0.85 && (!s.seconds || s.seconds >= item.duration * 0.6) && (!best || score > best.score)) best = { id: s.id, score };
       }
       if (best) item.libraryId = best.id;
@@ -139,6 +146,7 @@ export class Session {
 
   async plan() {
     const plan = this.matchLibrary(await this.makePlan());
+    for (const d of plan.dropped || []) log("plan", `Left out: ${d.label}`, d.why);
     log("plan", `${plan.sfx.length} sounds, ${plan.sfx.filter((s) => s.libraryId).length} from the library, ${plan.music.length} music sections`);
     return plan;
   }
@@ -166,11 +174,13 @@ export class Session {
         model: settings.claudeModel,
         effort: settings.claudeEffort,
         isCancelled: this.isCancelled,
+        check: settings.secondLook ? (draft) => normalizePlan(draft, this.context(job)).dropped : null,
+        onReview: () => this.report("review", (i + 0.5) / this.jobs.length),
       });
       const plan = normalizePlan(raw, this.context(job));
       plans.push(plan);
       const palette = [...new Set(plan.sfx.map((s) => s.reuseKey))].slice(0, 12).join(", ");
-      previous = `${plan.summary} Sound palette: ${palette}.${plan.music.length ? ` The music ended with: ${plan.music[plan.music.length - 1].styles.join(", ")}.` : ""}`;
+      previous = `${plan.summary} Sound palette: ${palette}.${plan.music.length ? ` The music ended with: ${plan.music[plan.music.length - 1].styles.join(", ")}.` : ""}${plan.concept ? ` Concept: ${plan.concept}` : ""}${plan.score ? ` Score: ${plan.score.key}, ${plan.score.bpm} BPM, ${plan.score.palette.join(", ")}. Use exactly the same.` : ""}`;
     }
     return mergePlans(plans, settings.level, this.design);
   }
@@ -199,9 +209,12 @@ export class Session {
     }
 
     // 2. Everything else from ElevenLabs.
+    this.heard = { checked: 0, again: 0, fixed: 0 };
     const takes = settings.bestOfTwo ? LEVELS[settings.level].takes || 1 : 1;
     const jobs = generationJobs(plan.sfx, takes), failed = [];
     let done = 0, seconds = 0;
+    // Bad recordings are asked for again, within a limit that keeps the cost predictable.
+    this.spare = Math.max(3, Math.ceil(jobs.length * 0.35));
     if (jobs.length) this.report("sfx", 0, { count: jobs.length });
     const work = jobs.slice();
     const worker = async () => {
@@ -237,7 +250,7 @@ export class Session {
     const sfxSpent = between ? between.used - before.used : musicSeconds ? 0 : spent, musicSpent = spent - sfxSpent;
     if (seconds && sfxSpent > 0) learned.sfxCreditsPerSecond = sfxSpent / seconds;
     if (musicSeconds && musicSpent > 0 && (between || !seconds)) learned.musicCreditsPerSecond = musicSpent / musicSeconds;
-    return { failed, spent, balance: after, learned, reused };
+    return { failed, spent, balance: after, learned, reused, heard: this.heard };
   }
 
   options() {
@@ -258,21 +271,35 @@ export class Session {
 
   /** Record a job's takes, keep the best, and store it for later projects. Returns seconds paid for. */
   async fillJob(job) {
-    const first = job.items[0], base = first.variation || 0;
-    let best = null, paid = 0;
-    for (let take = 0; take < job.takes; take++) {
+    const first = job.items[0], base = first.variation || 0, gentle = !!first.gentle, ask = { category: first.category, duration: job.seconds, gentle };
+    let best = null, paid = 0, prompt = job.prompt, takes = job.takes;
+    for (let take = 0; take < takes; take++) {
       this.check();
-      const recording = await this.record({ prompt: job.prompt, seconds: job.seconds, loop: job.loop, variation: base + take * 100 });
+      const recording = await this.record({ prompt, seconds: job.seconds, loop: job.loop, variation: base + take * 100, influence: influenceFor(this.settings.promptInfluence, first.category, gentle) });
       if (recording.fresh) paid += job.seconds;
-      const stereo = toStereo48k(decodeAudio(recording.bytes)), score = job.takes > 1 ? scoreTake(stereo, { category: first.category, duration: job.seconds }) : 0;
-      if (!best || score > best.score) best = { ...recording, stereo, score };
+      const stereo = toStereo48k(decodeAudio(recording.bytes)), heard = listen(stereo, ask);
+      const score = scoreTake(stereo, ask) - heard.reasons.length * 8 - (gentle ? Math.max(0, steepest(stereo) - 6) * 0.5 : 0);
+      if (this.heard) this.heard.checked++;
+      if (!best || score > best.score) best = { ...recording, stereo, score, heard };
+      if (take === takes - 1 && !best.heard.ok && takes < job.takes + 2 && this.spare > 0) {
+        // Say what was wrong and record it again.
+        this.spare--;
+        takes++;
+        prompt = correctPrompt(job.prompt, heard.reasons);
+        if (this.heard) this.heard.again++;
+        log("listen", `Recorded again: "${job.prompt.slice(0, 50)}"`, heard.reasons.join(", "));
+      }
     }
+    // A short sound that came as a series is cut down to its best one.
+    const only = isolate(best.stereo, first.category);
+    if (this.heard && (only || (gentle && best.heard.rise > 9))) this.heard.fixed++;
+    if (only) for (const item of job.items) Object.assign(item, only);
     for (const item of job.items) {
       item.audio = best.stereo;
       item.source = best.path;
       item.error = null;
     }
-    await remember(best.bytes, { description: job.prompt, seconds: best.stereo[0].length / RATE, category: first.category, source: "generated" }).catch((error) => log("library", "Could not store a sound", error.message));
+    await remember(best.bytes, { description: job.idea, seconds: best.stereo[0].length / RATE, category: first.category, source: "generated" }).catch((error) => log("library", "Could not store a sound", error.message));
     return paid;
   }
 
@@ -293,6 +320,10 @@ export class Session {
   async regenerate(item) {
     item.variation = (item.variation || 0) + 1;
     item.libraryId = null;
+    // Cuts made for the previous take do not fit the new one.
+    delete item.trimStart;
+    delete item.trimEnd;
+    this.spare = 1;
     this.library = this.library || (await openLibrary(this.timeline.project));
     const [job] = generationJobs([{ ...item, enabled: true }]);
     job.items = [item];
@@ -385,6 +416,11 @@ export class Session {
       dropGaps: settings.level === "pro" && !resolveDesign(settings).calm,
     }) : [];
     await step(0.55);
+    // Soft effects sit inside the music instead of on top of it.
+    const seats = musicClips.length ? seatInMusic(rendered, musicClips) : rendered.map(() => 0);
+    rendered.forEach((r, i) => {
+      if (seats[i]) applyGain(r.channels, dbToGain(seats[i]));
+    });
     const trims = await busGains([...rendered, ...musicClips.map((m) => ({ ...m, fixed: true }))], { pause });
     await step(0.6);
     for (const [i, r] of rendered.entries()) {
@@ -393,7 +429,7 @@ export class Session {
       const placed = alignToFrames(r.channels, r.start, fps);
       await writeBytes(path, encodeWav({ sampleRate: RATE, channels: placed.channels }));
       this.library.remember(path, {
-        kind: "sfx", source: item.source, settings: { ...r.settings, gain: r.settings.gain + gainToDb(trims[i]) }, production: r.production,
+        kind: "sfx", source: item.source, settings: { ...r.settings, gain: r.settings.gain + seats[i] + gainToDb(trims[i]) }, production: r.production,
         sync: item.sync, lead: r.lead + placed.pad, loop: r.loop, label: item.label, prompt: item.prompt,
       });
       clips.push({ path, start: placed.start, frame: placed.frame, duration: placed.duration, item });

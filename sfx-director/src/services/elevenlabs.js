@@ -71,11 +71,11 @@ async function cached(dir, request, run) {
   return { path, bytes, fresh: true };
 }
 
-export function generateSfx(key, { prompt, seconds, loop, variation = 0 }, { settings, cacheDir, isCancelled }) {
+export function generateSfx(key, { prompt, seconds, loop, variation = 0, influence }, { settings, cacheDir, isCancelled }) {
   const body = {
     text: prompt,
     duration_seconds: Math.max(0.5, Math.min(30, Math.round(seconds * 10) / 10)),
-    prompt_influence: settings.promptInfluence,
+    prompt_influence: influence ?? settings.promptInfluence,
     model_id: settings.sfxModel,
     ...(loop ? { loop: true } : {}),
   };
@@ -84,6 +84,7 @@ export function generateSfx(key, { prompt, seconds, loop, variation = 0 }, { set
 }
 
 const MIN_CHUNK = 3000, MAX_CHUNK = 120000, MAX_SONG = 600000;
+const ENERGY = ["very quiet and sparse", "soft and intimate", "warm and flowing", "full and uplifting", "at full power"];
 const QUALITY = ["instrumental", "great production quality"];
 
 /** ElevenLabs composition plan whose chunk lengths match the edit exactly. */
@@ -92,17 +93,18 @@ export function compositionPlan(sections) {
   sections.forEach((s, i) => {
     let left = Math.round((s.end - s.start) * 1000);
     const hint = { build: "{gradual build-up}", drop: "{hits hard on the first beat}", crossfade: "{smooth change}", hard_cut: "{sudden change}" }[s.transition];
+    const direction = [i ? hint : "", s.direction ? `{${s.direction}}` : "", i === sections.length - 1 ? "{resolves to a gentle, complete ending}" : ""].filter(Boolean).join("\n");
     let part = 1;
     while (left > 0) {
       let length = Math.min(left, MAX_CHUNK);
       if (left - length > 0 && left - length < MIN_CHUNK) length -= MIN_CHUNK;
       chunks.push({
-        text: `[Section ${i + 1}${part > 1 ? ` part ${part}` : ""}]${i && part === 1 && hint ? `\n${hint}` : ""}`,
+        text: `[Section ${i + 1}${part > 1 ? ` part ${part}` : ""}]${part === 1 && direction ? `\n${direction}` : ""}`,
         duration_ms: Math.max(MIN_CHUNK, length),
-        positive_styles: [...s.styles, `energy ${s.energy} out of 10`, ...QUALITY],
-        negative_styles: ["vocals", "singing", "spoken word", ...(s.avoid || [])],
+        positive_styles: [...s.styles, ENERGY[Math.min(4, Math.floor((s.energy - 1) / 2))], ...QUALITY],
+        negative_styles: ["vocals", "singing", "spoken word", ...(s.gentle ? ["sudden loud hits", "abrupt changes", "drum fills", "cymbal crashes"] : []), ...(s.avoid || [])],
         // The first chunks set the genre; big changes later need room to leave it.
-        context_adherence: i && Math.abs(s.energy - sections[i - 1].energy) >= 4 ? "low" : "medium",
+        context_adherence: s.gentle ? "high" : i && Math.abs(s.energy - sections[i - 1].energy) >= 4 ? "low" : "medium",
       });
       left -= length;
       part++;

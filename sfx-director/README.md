@@ -6,7 +6,7 @@
 
 <img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 1.3 يضيف أنواع الفيديو واختيار الأصوات. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
+> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 1.4 يقرأ الفيلم لقطة لقطة، ويعامل كل مشهد حسب طابعه، ويفحص كل صوت بعد توليده. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
@@ -44,6 +44,13 @@
 | تشويقي وتريلر | ضربات وتصاعد وأجواء وتفاصيل، حتى 24 | تتغير مع الفصول |
 | وثائقي وتعليق | أجواء وانتقالات خفيفة، حتى 6 | هادئة تحت الكلام |
 
+**كيف تعمل القراءة؟** تستخرج الإضافة قائمة اللقطات والمزج والتلاشي وحركة الكاميرا والإضاءة والأماكن المتكررة ومواضع انتقال الفصول، ثم يحدد Claude طابع كل مشهد: هادئ، عاطفي، كلام، ترقّب، أكشن، موشن، حماسي. لكل طابع قواعده:
+
+- **الهادئ والعاطفي:** انتقالات طويلة ناعمة عند تغيّر المكان أو الزمن فقط. لا ضربات، ولا بداية مفاجئة، والصوت دائمًا تحت الموسيقى.
+- **الأكشن والموشن:** أصوات قصيرة دقيقة على ما يحدث فعلًا في الصورة.
+
+بعد التوليد تقيس الإضافة كل تسجيل. المفاجئ أو المتكرر أو الفارغ يُطلب مرة أخرى بوصف مصحح، وما يبقى يُهذَّب تلقائيًا.
+
 «يحدده Claude» يترك له فهم النوع، وتختار أنت المستوى: بسيط أو متوسط أو احترافي. في كل الأنواع تختار الأصوات بنفسك، وتحذف الإضافة أي صوت خارج اختيارك. يمكنك حفظ اختياراتك نوعًا خاصًا بك.
 
 «قوة الأصوات» (خفيف، طبيعي، قوي، ضخم) تتحكم في علوّ المكس كله. كل صوت يُضبط على العلوّ المناسب لنوعه بمعيار LUFS، ولا يتجاوز -1 dB.
@@ -79,7 +86,7 @@
 
 A Premiere Pro panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 1.3 adds kinds of video and a choice of sounds. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
+**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 1.4 reads the film shot by shot, treats each scene by its character, and checks every recording after it is generated. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
 Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
 

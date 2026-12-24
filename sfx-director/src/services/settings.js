@@ -12,7 +12,8 @@ export const DEFAULT_SETTINGS = {
   sfxModel: "eleven_text_to_sound_v3",
   musicModel: "music_v2_5",
   promptInfluence: 0.5,
-  level: "medium",
+  secondLook: true, // Claude API: let the planner review and correct its own plan
+  level: "pro",
   type: "auto", // kind of video, or the id of a saved one
   kinds: null, // sounds the user wants; null follows the level
   perMinute: null, // most sounds a minute; null follows the level
@@ -49,7 +50,11 @@ export async function loadSettings() {
     if (old) Object.assign(saved, typeSettings(old));
     delete saved.style;
   }
-  return { ...DEFAULT_SETTINGS, ...saved, version: 3 };
+  if ((saved.version || 1) < 4 && (!saved.type || saved.type === "auto")) {
+    // Each scene's own world now sets how much is heard, so "auto" starts from the full range.
+    Object.assign(saved, typeSettings("auto"));
+  }
+  return { ...DEFAULT_SETTINGS, ...saved, version: 4 };
 }
 export async function saveSettings(settings) {
   if (file) await writeText(file, JSON.stringify(settings, null, 2));

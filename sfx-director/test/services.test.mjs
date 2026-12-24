@@ -123,7 +123,7 @@ test("stored sounds are used instead of generating, and generated ones are store
   let plan = null, brief = "";
   globalThis.fetch = async (url, init) => {
     if (url.includes("subscription")) return json({ character_count: 0, character_limit: 9, tier: "free" });
-    if (url.includes("sound-generation")) { sent.push([JSON.parse(init.body).text, url.split("=")[1]]); return new Response(SOUND); }
+    if (url.includes("sound-generation")) { sent.push([JSON.parse(init.body).text.split(".")[0], url.split("=")[1]]); return new Response(SOUND); }
     brief = JSON.parse(init.body).messages[0].content.pop().text;
     return json({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(plan) }] });
   };
@@ -184,5 +184,5 @@ test("settings from earlier versions move to the new kinds of video", async () =
   const { host } = setup();
   host.files.set(`${host.home}/data/settings.json`, new TextEncoder().encode(JSON.stringify({ version: 2, style: "documentary", level: "pro", power: "huge" })));
   const s = await loadSettings();
-  assert.deepEqual([s.version, s.type, s.power, s.style], [3, "documentary", "soft", undefined]);
+  assert.deepEqual([s.version, s.type, s.power, s.style], [4, "documentary", "soft", undefined]);
 });
