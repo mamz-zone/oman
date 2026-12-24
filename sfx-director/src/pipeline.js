@@ -1,9 +1,11 @@
 import { scanTimeline, selectKeyframes } from "./core/analysis.js";
 import { decodeAudio } from "./core/decode.js";
-import { DEFAULT_CLIP, RATE, toStereo48k } from "./core/dsp.js";
+import { DEFAULT_CLIP, RATE, applyGain, gainToDb, toStereo48k } from "./core/dsp.js";
 import { LEVELS } from "./core/levels.js";
+import { shortlist, similarity } from "./core/bank.js";
 import { buildMusic, packTracks, renderSfx } from "./core/mix.js";
 import { generationJobs, mergePlans, normalizePlan, splitWindows } from "./core/plan.js";
+import { busGains, scoreTake } from "./core/production.js";
 import { encodeWav } from "./core/wav.js";
 import { FrameExporter } from "./premiere/frames.js";
 import { clipName, openLibrary } from "./premiere/library.js";
@@ -11,9 +13,12 @@ import { addMarkers, placeClips, removeOurs } from "./premiere/place.js";
 import { editPoints, guessVoiceTracks, markTranscripts, readTimeline, speechRanges } from "./premiere/timeline.js";
 import { planWithApi } from "./services/claude-api.js";
 import { commandFor, waitForPlan, writeJob } from "./services/claude-code.js";
-import { generateMusic, generateSfx, getBalance } from "./services/elevenlabs.js";
+import { bestFormat, generateMusic, generateSfx, getBalance } from "./services/elevenlabs.js";
+import { hash } from "./services/bytes.js";
 import { AppError } from "./services/errors.js";
-import { readBytes, writeBytes } from "./services/files.js";
+import { basename, ensureDir, join, readBytes, writeBytes } from "./services/files.js";
+import { listSounds, remember } from "./services/library.js";
+import { log } from "./services/log.js";
 
 /**
  * One analyse-plan-generate-place run. `report(stage, fraction, data)` feeds
@@ -21,7 +26,14 @@ import { readBytes, writeBytes } from "./services/files.js";
  */
 export class Session {
   constructor({ settings, keys, report, isCancelled }) {
-    Object.assign(this, { settings, keys, report, isCancelled });
+    this.settings = settings;
+    this.keys = keys;
+    this.isCancelled = isCancelled;
+    let stage = "";
+    this.report = (name, fraction, data) => {
+      if (name !== stage) log("run", `Stage: ${(stage = name)}`);
+      report(name, fraction, data);
+    };
   }
 
   check() {
@@ -41,6 +53,12 @@ export class Session {
     const range = settings.scope === "inout" && timeline.hasRange ? [timeline.inPoint, timeline.outPoint] : [0, timeline.duration];
     this.range = { start: range[0], end: range[1] };
     this.speech = (await speechRanges(timeline.audio, voiceTracks)).filter((s) => s.end > range[0] && s.start < range[1]);
+
+    this.sounds = new Map();
+    if (settings.useLibrary) {
+      for (const s of shortlist(await listSounds(settings.libraryFolder))) this.sounds.set(s.id, s);
+      log("library", `${this.sounds.size} stored sounds offered`);
+    }
 
     const exporter = new FrameExporter(timeline);
     await exporter.prepare();
@@ -89,16 +107,35 @@ export class Session {
         clips: timeline.clips.filter(inside),
         audio: timeline.audio.flatMap((t) => t.clips).filter(inside),
         speech: this.speech.filter(inside),
+        library: [...this.sounds.values()],
         frames,
       });
     }
   }
 
   context(job) {
-    return { level: job.level, start: job.start, end: job.end, fps: this.timeline.fps, events: job.events, speech: job.speech };
+    return { level: job.level, start: job.start, end: job.end, fps: this.timeline.fps, events: job.events, speech: job.speech, language: job.language, library: this.sounds };
+  }
+
+  /** Catch exact or near-exact matches in the library that the planner did not pick. */
+  matchLibrary(plan) {
+    for (const item of plan.sfx) {
+      if (item.libraryId) continue;
+      let best = null;
+      for (const s of this.sounds.values()) {
+        const score = similarity(item.prompt, s.description);
+        if (score >= 0.85 && (!s.seconds || s.seconds >= item.duration * 0.6) && (!best || score > best.score)) best = { id: s.id, score };
+      }
+      if (best) item.libraryId = best.id;
+    }
+    return plan;
   }
 
   async plan() {
+    return this.matchLibrary(await this.makePlan());
+  }
+
+  async makePlan() {
     const { settings } = this;
     this.report("plan", 0);
     if (settings.planner === "code") {
@@ -130,28 +167,47 @@ export class Session {
     return mergePlans(plans, settings.level);
   }
 
-  /** Generate every enabled sound and the music. Audio is kept on the plan items for review. */
+  /** Get audio for every enabled sound and the music. It is kept on the plan items for review. */
   async generate(plan) {
     const { settings, keys } = this;
     this.library = await openLibrary(this.timeline.project);
     const before = await getBalance(keys.eleven);
-    const jobs = generationJobs(plan.sfx), failed = [];
-    const options = { settings, cacheDir: this.library.cacheDir, isCancelled: this.isCancelled };
+    this.format = settings.audioFormat === "auto" ? bestFormat(before && before.tier) : settings.audioFormat;
+
+    // 1. What the user already has.
+    const stored = plan.sfx.filter((s) => s.enabled && s.libraryId), own = stored.filter((s) => !s.audio);
+    let reused = stored.length - own.length;
+    for (const [i, item] of own.entries()) {
+      this.check();
+      this.report("library", i / own.length, { count: own.length });
+      const sound = this.sounds.get(item.libraryId);
+      try {
+        await this.useFile(item, sound.path);
+        reused++;
+      } catch (error) {
+        log("library", `Could not use ${sound && sound.path}`, error.message);
+        item.libraryId = null; // generate it instead
+      }
+    }
+
+    // 2. Everything else from ElevenLabs.
+    const takes = settings.bestOfTwo ? LEVELS[settings.level].takes || 1 : 1;
+    const jobs = generationJobs(plan.sfx, takes), failed = [];
     let done = 0, seconds = 0;
-    this.report("sfx", 0, { count: jobs.length });
+    if (jobs.length) this.report("sfx", 0, { count: jobs.length });
     const work = jobs.slice();
     const worker = async () => {
       for (let job = work.shift(); job; job = work.shift()) {
         this.check();
         try {
-          await this.fillJob(job, options);
-          if (job.fresh) seconds += job.seconds;
+          seconds += await this.fillJob(job);
         } catch (error) {
           // One bad sound must not lose the rest, but account problems affect all of them.
           if (["CANCELLED", "ELEVEN_KEY", "ELEVEN_QUOTA", "ELEVEN_PERMISSION", "ELEVEN_FORMAT", "NETWORK"].includes(error.code)) {
             work.length = 0;
             throw error;
           }
+          log("sfx", `FAILED "${job.prompt.slice(0, 60)}"`, error.message);
           for (const item of job.items) item.error = error.code || error.message;
           failed.push({ prompt: job.prompt, error });
         }
@@ -162,37 +218,76 @@ export class Session {
     await Promise.all([worker(), worker()]);
 
     let musicSeconds = 0;
-    if (plan.music.length) musicSeconds = await this.fetchMusic(plan, options);
+    if (plan.music.length) musicSeconds = await this.fetchMusic(plan);
     const after = before && (await getBalance(keys.eleven).catch(() => null));
     const spent = before && after ? Math.max(0, after.used - before.used) : null;
     const learned = {};
     if (spent && seconds && !musicSeconds) learned.sfxCreditsPerSecond = spent / seconds;
     if (spent && musicSeconds && !seconds) learned.musicCreditsPerSecond = spent / musicSeconds;
-    return { failed, spent, balance: after, learned };
+    return { failed, spent, balance: after, learned, reused };
   }
 
-  async fillJob(job, options) {
-    const { path, bytes, fresh } = await generateSfx(this.keys.eleven, { ...job, variation: job.items[0].variation || 0 }, options);
-    const stereo = toStereo48k(decodeAudio(bytes));
-    job.fresh = fresh;
+  options() {
+    return { settings: { ...this.settings, audioFormat: this.format || "mp3_44100_128" }, cacheDir: this.library.cacheDir, isCancelled: this.isCancelled };
+  }
+
+  /** One recording. When "auto" picked a format the plan turns out not to include, step down once. */
+  async record(request) {
+    try {
+      return await generateSfx(this.keys.eleven, request, this.options());
+    } catch (error) {
+      if (error.code !== "ELEVEN_FORMAT" || this.settings.audioFormat !== "auto" || this.format === "mp3_44100_128") throw error;
+      log("sfx", `${this.format} is not included in this plan`, "using mp3_44100_128");
+      this.format = "mp3_44100_128";
+      return generateSfx(this.keys.eleven, request, this.options());
+    }
+  }
+
+  /** Record a job's takes, keep the best, and store it for later projects. Returns seconds paid for. */
+  async fillJob(job) {
+    const first = job.items[0], base = first.variation || 0;
+    let best = null, paid = 0;
+    for (let take = 0; take < job.takes; take++) {
+      this.check();
+      const recording = await this.record({ prompt: job.prompt, seconds: job.seconds, loop: job.loop, variation: base + take * 100 });
+      if (recording.fresh) paid += job.seconds;
+      const stereo = toStereo48k(decodeAudio(recording.bytes)), score = job.takes > 1 ? scoreTake(stereo, { category: first.category, duration: job.seconds }) : 0;
+      if (!best || score > best.score) best = { ...recording, stereo, score };
+    }
     for (const item of job.items) {
-      item.audio = stereo;
-      item.source = path;
+      item.audio = best.stereo;
+      item.source = best.path;
       item.error = null;
     }
+    await remember(best.bytes, { description: job.prompt, seconds: best.stereo[0].length / RATE, category: first.category, source: "generated" }).catch((error) => log("library", "Could not store a sound", error.message));
+    return paid;
+  }
+
+  /** Use an existing file for an item. It is copied beside the project, so the edit stays complete. */
+  async useFile(item, path, { describe } = {}) {
+    this.library = this.library || (await openLibrary(this.timeline.project));
+    const bytes = await readBytes(path), stereo = toStereo48k(decodeAudio(bytes));
+    // The path is part of the name: two folders can hold different files called "hit.wav".
+    const copy = join(await ensureDir(this.library.cacheDir), `${hash(path).slice(0, 8)}_${basename(path).replace(/[^A-Za-z0-9._-]+/g, "_")}`);
+    await writeBytes(copy, bytes);
+    item.audio = stereo;
+    item.source = copy;
+    item.error = null;
+    if (describe) item.libraryId = await remember(bytes, { description: describe, seconds: stereo[0].length / RATE, category: item.category, source: "elevenlabs-library" });
   }
 
   /** A new take of one sound, requested by the user during review. */
   async regenerate(item) {
     item.variation = (item.variation || 0) + 1;
+    item.libraryId = null;
     this.library = this.library || (await openLibrary(this.timeline.project));
     const [job] = generationJobs([{ ...item, enabled: true }]);
     job.items = [item];
-    await this.fillJob(job, { settings: this.settings, cacheDir: this.library.cacheDir, isCancelled: () => false });
+    await this.fillJob(job);
   }
 
-  async fetchMusic(plan, options) {
-    const { settings, keys } = this, own = plan.music.filter((m) => m.file);
+  async fetchMusic(plan) {
+    const options = this.options(), { settings, keys } = this, own = plan.music.filter((m) => m.file);
     this.music = {};
     let seconds = 0;
     const load = async (path) => toStereo48k(decodeAudio(await readBytes(path)));
@@ -229,7 +324,7 @@ export class Session {
   }
 
   render(item) {
-    return renderSfx(item.audio, item, { rangeStart: 0 });
+    return renderSfx(item.audio, item, { rangeStart: 0, power: this.settings.power, levelFinish: LEVELS[this.settings.level].finish });
   }
 
   /** Render everything with its current settings and put it on the timeline. */
@@ -237,20 +332,34 @@ export class Session {
     const { settings, timeline, range } = this, { project, sequence } = timeline;
     const sounds = plan.sfx.filter((s) => s.enabled && s.audio), clips = [], frame = 1 / timeline.fps;
     this.report("place", 0);
+    const rendered = [];
     for (const [i, item] of sounds.entries()) {
       this.check();
-      const r = this.render(item), path = await this.library.clipPath(clipName("sfx", item.reuseKey));
+      rendered.push({ item, ...this.render(item) });
+      this.report("place", (i / sounds.length) * 0.4);
+    }
+    const trims = busGains(rendered);
+    for (const [i, r] of rendered.entries()) {
+      this.check();
+      const { item } = r, path = await this.library.clipPath(clipName("sfx", item.category));
+      if (trims[i] < 1) applyGain(r.channels, trims[i]);
       await writeBytes(path, encodeWav({ sampleRate: RATE, channels: r.channels }));
       this.library.remember(path, {
-        kind: "sfx", source: item.source, settings: r.settings, normalize: -1, sync: item.sync, lead: r.lead, loop: r.loop,
-        label: item.label, prompt: item.prompt,
+        kind: "sfx", source: item.source, settings: { ...r.settings, gain: r.settings.gain + gainToDb(trims[i]) }, production: r.production,
+        sync: item.sync, lead: r.lead, loop: r.loop, label: item.label, prompt: item.prompt,
       });
       clips.push({ path, start: r.start, duration: r.duration + frame, item });
-      this.report("place", (i / sounds.length) * 0.7);
+      this.report("place", 0.4 + (i / sounds.length) * 0.35);
     }
     const lanes = packTracks(clips), sfxLanes = lanes.length ? Math.max(...lanes.map((c) => c.lane)) + 1 : 0;
 
-    const musicClips = plan.music.length && this.music ? buildMusic(plan.music, this.music, { speech: this.speech, duckDb: settings.duckDb }) : [];
+    const musicClips = plan.music.length && this.music ? buildMusic(plan.music, this.music, {
+      speech: this.speech,
+      duckDb: settings.duckDb,
+      power: settings.power,
+      hits: settings.level === "pro" ? sounds.filter((x) => ["impact", "stinger"].includes(x.category) && x.importance >= 7).map((x) => x.time) : [],
+      dropGaps: settings.level === "pro",
+    }) : [];
     for (const m of musicClips) {
       const path = await this.library.clipPath(clipName("music", m.id));
       await writeBytes(path, encodeWav({ sampleRate: RATE, channels: m.channels }));
@@ -275,11 +384,12 @@ export async function removeEarlier(timeline) {
 
 /** Credits needed for the enabled items, using this account's own measured rate when known. */
 export function estimateCredits(plan, settings) {
-  const jobs = generationJobs(plan.sfx), sfxSeconds = jobs.reduce((s, j) => s + j.seconds, 0);
+  const jobs = generationJobs(plan.sfx, settings.bestOfTwo ? LEVELS[settings.level].takes || 1 : 1), sfxSeconds = jobs.reduce((s, j) => s + j.seconds * j.takes, 0);
   const generated = settings.musicSource === "elevenlabs" ? plan.music.filter((m) => !m.file) : [];
   const musicSeconds = generated.reduce((s, m) => s + m.end - m.start, 0);
   return {
-    sounds: jobs.length,
+    sounds: jobs.reduce((n, j) => n + j.takes, 0),
+    stored: plan.sfx.filter((x) => x.enabled && x.libraryId).length,
     sfxSeconds,
     musicSeconds,
     measured: !!settings.sfxCreditsPerSecond,

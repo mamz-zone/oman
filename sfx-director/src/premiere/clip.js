@@ -1,7 +1,7 @@
 import { decodeAudio } from "../core/decode.js";
 import { encodeWav } from "../core/wav.js";
 import { DEFAULT_CLIP, RATE, landmarks, renderClip, toStereo48k } from "../core/dsp.js";
-import { loopTo } from "../core/mix.js";
+import { loopTo, productionOptions } from "../core/mix.js";
 import { presetFx } from "../core/presets.js";
 import { AppError } from "../services/errors.js";
 import { cleanPath, readBytes, writeBytes } from "../services/files.js";
@@ -70,7 +70,7 @@ async function loadStereo(path, range) {
 
 export function renderEdit(clip, settings) {
   const normalize = clip.entry.normalize ?? settings.normalize ?? null;
-  return renderClip(clip.stereo, { ...settings, normalize }, presetFx(settings.preset)).channels;
+  return renderClip(clip.stereo, { ...settings, normalize }, presetFx(settings.preset), productionOptions(clip.entry.production)).channels;
 }
 
 const mark = (channels, sync) => {

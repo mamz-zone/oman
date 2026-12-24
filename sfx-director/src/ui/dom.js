@@ -1,6 +1,11 @@
+let direction = null;
+/** Set when the host shows direction marks as visible characters; text then relies on `dir`. */
+export const setTextDirection = (value) => (direction = value);
+
 /** Tiny element builder. Uses only DOM calls UXP documents. */
 export function h(tag, props, ...children) {
   const el = document.createElement(tag);
+  if (direction && children.length && children.every((c) => typeof c === "string" || !c)) el.setAttribute("dir", direction);
   for (const [key, value] of Object.entries(props || {})) {
     if (value === undefined || value === null || value === false) continue;
     if (key === "class") el.className = value;
@@ -63,27 +68,91 @@ export function toggle(label, value, onChange) {
   return press({ class: `toggle${value ? " on" : ""}`, role: "switch", "aria-checked": String(!!value), onPress: () => onChange(!value) }, h("div", { class: "toggle-track" }, h("div", { class: "toggle-dot" })), h("div", { class: "toggle-label" }, label));
 }
 
-/** Labelled slider. `format` turns the number into its caption. */
-export function slider(label, { min, max, step, value, format = String, onInput, onCommit, disabled }) {
+/**
+ * Labelled slider drawn from plain elements. The host's own range input does not
+ * render or respond reliably in UXP, so nothing here depends on it. Drag, click
+ * on the line, use the arrow keys, or double-click to return to `reset`.
+ */
+export function slider(label, { min, max, step, value, format = String, onInput, onCommit, disabled, reset }) {
   const caption = h("div", { class: "slider-value" }, format(value));
-  const input = h("input", { type: "range", min, max, step, value, class: "range", "aria-label": label, disabled: disabled || undefined });
-  const read = () => Number(input.value);
-  input.addEventListener("input", () => {
-    mount(caption, format(read()));
-    if (onInput) onInput(read());
+  const fill = h("div", { class: "slider-fill" }), knob = h("div", { class: "slider-knob" });
+  const line = h("div", { class: "slider-line" }, fill, knob);
+  const hit = h("div", { class: "slider-hit", role: "slider", tabindex: "0", "aria-label": label, "aria-valuemin": min, "aria-valuemax": max }, line);
+  const decimals = (String(step).split(".")[1] || "").length;
+  let current = value;
+
+  const show = () => {
+    const at = `${Math.max(0, Math.min(1, (current - min) / (max - min || 1))) * 100}%`;
+    fill.style.width = at;
+    knob.style.left = at;
+    mount(caption, format(current));
+    hit.setAttribute("aria-valuenow", String(current));
+  };
+  const change = (next) => {
+    const clean = Number(Math.max(min, Math.min(max, min + Math.round((next - min) / step) * step)).toFixed(decimals));
+    if (clean === current) return;
+    current = clean;
+    show();
+    if (onInput) onInput(current);
+  };
+  const commit = () => onCommit && onCommit(current);
+
+  let kind = null;
+  const move = (event) => {
+    const box = line.getBoundingClientRect();
+    if (box.width > 0) change(min + ((event.clientX - box.left) / box.width) * (max - min));
+  };
+  const stop = () => {
+    document.removeEventListener(`${kind}move`, move);
+    document.removeEventListener(`${kind}up`, stop);
+    commit();
+  };
+  const start = (type) => (event) => {
+    // Hosts that send pointer events also send mouse events for the same press.
+    if (disabled || (type === "mouse" && kind === "pointer")) return;
+    kind = type;
+    event.preventDefault();
+    if (type === "pointer") {
+      try {
+        hit.setPointerCapture(event.pointerId);
+      } catch {
+        // Without capture the document listeners still follow the drag inside the panel.
+      }
+    }
+    document.addEventListener(`${kind}move`, move);
+    document.addEventListener(`${kind}up`, stop);
+    move(event);
+  };
+  hit.addEventListener("pointerdown", start("pointer"));
+  hit.addEventListener("mousedown", start("mouse"));
+  hit.addEventListener("keydown", (event) => {
+    const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[event.key];
+    if (!by || disabled) return;
+    event.preventDefault();
+    change(current + by * step);
+    commit();
   });
-  input.addEventListener("change", () => {
-    mount(caption, format(read()));
-    if (onInput) onInput(read());
-    if (onCommit) onCommit(read());
+  if (reset !== undefined) hit.addEventListener("dblclick", () => {
+    change(reset);
+    commit();
   });
-  return h("div", { class: "slider" }, h("div", { class: "slider-head" }, h("div", { class: "slider-label" }, label), caption), input);
+  show();
+  return h("div", { class: `slider${disabled ? " disabled" : ""}` }, h("div", { class: "slider-head" }, h("div", { class: "slider-label" }, label), caption), hit);
 }
 
+/** Drop-down drawn from plain elements, for the same reason as the slider. */
 export function select(options, value, onChange, label) {
-  const el = h("select", { class: "select", "aria-label": label }, options.map(([id, text]) => h("option", { value: id, selected: id === value }, text)));
-  el.addEventListener("change", () => onChange(options[el.selectedIndex] ? options[el.selectedIndex][0] : el.value));
-  return el;
+  let current = value, open = false;
+  const name = () => (options.find(([id]) => id === current) || ["", ""])[1];
+  const box = h("div", { class: "select" });
+  const draw = () =>
+    mount(
+      box,
+      press({ class: "select-head", "aria-label": label, "aria-expanded": String(open), onPress: () => { open = !open; draw(); } }, h("div", { class: "grow" }, name()), h("div", { class: `arrow${open ? " up" : ""}` })),
+      open && h("div", { class: "select-list" }, options.map(([id, text]) => press({ class: `select-item${id === current ? " on" : ""}`, role: "option", onPress: () => { open = false; current = id; draw(); onChange(id); } }, text))),
+    );
+  draw();
+  return box;
 }
 
 export function field(label, control, hint) {

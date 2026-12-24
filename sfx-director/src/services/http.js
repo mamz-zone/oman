@@ -1,5 +1,6 @@
 import { AppError } from "./errors.js";
 import { sleep } from "./host.js";
+import { log } from "./log.js";
 
 const RETRYABLE = new Set([408, 409, 429, 500, 502, 503, 504, 529]);
 
@@ -13,12 +14,15 @@ export async function request(url, options, { attempts = 4, timeoutMs = 120000, 
     const controller = typeof AbortController === "undefined" ? null : new AbortController();
     const timer = setTimeout(() => controller && controller.abort(), timeoutMs);
     const watch = isCancelled && setInterval(() => isCancelled() && controller && controller.abort(), 300);
+    const started = Date.now(), name = `${options.method || "GET"} ${url.replace(/^https:\/\//, "").replace(/\?.*$/, "")}`;
     let response = null;
     try {
       response = await fetch(url, controller ? { ...options, signal: controller.signal } : options);
+      log("network", name, `${response.status} after ${Date.now() - started} ms`);
       if (response.ok) return { response, body: options.binary ? await response.arrayBuffer() : await response.json() };
     } catch (error) {
       if (isCancelled && isCancelled()) throw new AppError("CANCELLED");
+      log("network", `FAILED ${name}`, error.message);
       if (attempt >= attempts) throw new AppError("NETWORK", error.message);
       response = null;
     } finally {

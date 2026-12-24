@@ -1,13 +1,15 @@
 import "./polyfills.js";
 import { sleep, uxp } from "./services/host.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, secrets } from "./services/settings.js";
-import { h, mount, press } from "./ui/dom.js";
-import { errorText, isRtl, setLanguage, t } from "./ui/i18n.js";
+import { log, logError } from "./services/log.js";
+import { checkTab } from "./ui/check-tab.js";
+import { button, h, mount, press, setTextDirection, slider } from "./ui/dom.js";
+import { errorText, isRtl, setLanguage, t, useDirectionMarks } from "./ui/i18n.js";
 import { clipTab } from "./ui/clip-tab.js";
 import { settingsTab } from "./ui/settings-tab.js";
 import { studioTab } from "./ui/studio-tab.js";
 
-const TABS = { studio: studioTab, clip: clipTab, settings: settingsTab };
+const TABS = { studio: studioTab, clip: clipTab, check: checkTab, settings: settingsTab };
 
 const app = {
   settings: { ...DEFAULT_SETTINGS },
@@ -15,18 +17,14 @@ const app = {
   busy: false,
   tab: "studio",
 
-  /** Drawing width inside the page padding. */
-  width() {
-    const page = document.getElementById("app");
-    return Math.max(260, Math.floor((page && page.clientWidth) || 360) - 28);
-  },
   update(changes) {
     Object.assign(this.settings, changes);
-    saveSettings(this.settings).catch((error) => console.error(error));
+    saveSettings(this.settings).catch((error) => logError("settings", error));
   },
   setLanguage(language) {
     this.update({ language });
     setLanguage(language);
+    if (!this.marks) setTextDirection(isRtl() ? "rtl" : null);
     this.show(this.tab);
   },
   notify(message, kind = "bad") {
@@ -38,22 +36,31 @@ const app = {
   async idle() {
     while (this.busy) await sleep(40);
   },
-  /** Run one operation at a time and turn any failure into a readable message. */
-  async guard(work) {
-    if (this.busy) return false;
-    this.busy = true;
+  /**
+   * Run one operation at a time and turn any failure into a readable message.
+   * `alongside` is for small actions offered while a long one is running.
+   */
+  async guard(work, { alongside = false } = {}) {
+    if (this.busy && !alongside) return false;
+    if (!alongside) this.busy = true;
     this.notify(null);
     try {
       await work();
       return true;
     } catch (error) {
-      if (!error || !error.code) console.error(error);
-      this.notify(errorText(error), error && error.code === "CANCELLED" ? "warn" : "bad");
+      const stopped = error && error.code === "CANCELLED";
+      if (!stopped) logError(this.tab, error);
+      this.notify(stopped ? errorText(error) : [h("div", { class: "grow" }, errorText(error)), button(t("err.details"), () => this.show("check"), { kind: "small" })], stopped ? "warn" : "bad row");
       return false;
     } finally {
-      this.busy = false;
+      if (!alongside) this.busy = false;
     }
   },
+  scrollTop() {
+    const area = document.getElementById("scroll");
+    if (area) area.scrollTop = 0;
+  },
+
   show(tab) {
     this.tab = tab;
     const root = document.getElementById("app");
@@ -62,10 +69,74 @@ const app = {
       root,
       h("div", { class: "tabs row", role: "tablist" }, Object.keys(TABS).map((id) => press({ class: `tab${id === tab ? " on" : ""}`, role: "tab", "aria-selected": String(id === tab), onPress: () => this.show(id) }, t(`tab.${id}`)))),
       h("div", { id: "notice" }),
-      TABS[tab](this),
+      h("div", { id: "scroll" }, TABS[tab](this)),
     );
   },
+
+  /* ---------- measurements for the check tab ---------- */
+
+  /**
+   * Arabic text is ordered with invisible direction marks. Where the host draws
+   * them as visible characters they are turned off and `dir` is used instead.
+   */
+  measureText() {
+    const root = document.getElementById("app"), plain = h("span", {}, "abc"), marked = h("span", {}, "\u202Babc\u202C");
+    const row = h("div", { style: { position: "absolute", left: "0px", top: "0px" } }, plain, h("br"), marked);
+    root.appendChild(row);
+    const a = plain.offsetWidth, b = marked.offsetWidth;
+    root.removeChild(row);
+    this.marks = !(a > 0 && b > a + 1);
+    this.textMode = `direction marks ${this.marks ? "on" : "off"} (${a} px without, ${b} px with)`;
+    useDirectionMarks(this.marks);
+  },
+  /** Draw a real slider, press on it as the user would, and see whether it follows. */
+  async probeSlider() {
+    let seen = null;
+    const el = slider("probe", { min: 0, max: 100, step: 1, value: 0, onInput: (v) => (seen = v) }), area = document.getElementById("scroll");
+    area.appendChild(el);
+    try {
+      await sleep(60);
+      const hit = el.querySelector(".slider-hit"), line = el.querySelector(".slider-line").getBoundingClientRect(), knob = el.querySelector(".slider-knob").getBoundingClientRect();
+      const size = `line ${Math.round(line.width)}x${Math.round(line.height)}, knob ${Math.round(knob.width)}x${Math.round(knob.height)}`;
+      if (line.width < 40 || knob.width < 6) throw new Error(`The slider has no usable size: ${size}`);
+      const at = { clientX: line.left + line.width * 0.75, clientY: line.top + 1, bubbles: true, cancelable: true, pointerId: 1, button: 0 };
+      if (typeof PointerEvent === "undefined") return `${size}, pointer events not available, mouse events used`;
+      hit.dispatchEvent(new PointerEvent("pointerdown", at));
+      hit.dispatchEvent(new PointerEvent("pointerup", at));
+      // Some hosts drop coordinates from synthetic events; then only the size can be judged.
+      if (seen === null) return { status: "warn", detail: `${size}, simulated press did not move it; try it by hand` };
+      if (Math.abs(seen - 75) > 3) throw new Error(`Pressed at 75, slider went to ${seen}. ${size}`);
+      return size;
+    } finally {
+      area.removeChild(el);
+    }
+  },
+  /** Elements that collapsed to nothing or stick out of the panel. */
+  auditLayout() {
+    const area = document.getElementById("app"), edge = area.getBoundingClientRect(), found = [];
+    for (const el of area.querySelectorAll("div, input, textarea")) {
+      const r = el.getBoundingClientRect(), name = `.${String(el.className).split(" ").join(".") || el.tagName}`;
+      if (el.textContent && (r.height < 2 || r.width < 2)) found.push(`${name} collapsed to ${Math.round(r.width)}x${Math.round(r.height)}`);
+      else if (r.right > edge.right + 2 || r.left < edge.left - 2) found.push(`${name} sticks out: ${Math.round(r.left)} to ${Math.round(r.right)} of ${Math.round(edge.right)}`);
+    }
+    return [...new Set(found)];
+  },
+  describeInterface() {
+    const area = document.getElementById("app"), lines = [`Panel ${area.clientWidth}x${area.clientHeight}, ${this.textMode}`];
+    for (const name of ["#scroll", ".tabs", ".tab", ".btn", ".page", ".body", ".lamp", ".check-row"]) {
+      const el = document.querySelector(name);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      lines.push(`${name}: x ${Math.round(r.left)}, y ${Math.round(r.top)}, ${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+    return lines.join("\n\n");
+  },
 };
+
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("error", (event) => logError("window", event.error || new Error(event.message)));
+  window.addEventListener("unhandledrejection", (event) => logError("promise", event.reason));
+}
 
 let started = false;
 async function start() {
@@ -76,9 +147,12 @@ async function start() {
     app.keys.eleven = await secrets.get("eleven");
     app.keys.claude = await secrets.get("claude");
   } catch (error) {
-    console.error(error);
+    logError("start", error);
   }
+  log("start", "Panel opened");
+  app.measureText();
   setLanguage(app.settings.language);
+  if (!app.marks) setTextDirection(isRtl() ? "rtl" : null);
   app.show("studio");
 }
 

@@ -5,8 +5,14 @@ const LEVEL_BRIEF = {
   simple:
     "SIMPLE. Light, ordinary, unobtrusive sounds. Only the moments a viewer would miss if they were silent. One sound per event, soft presets, no music. Return an empty music array.",
   medium:
-    "MEDIUM. Fuller coverage: transitions, icons and text, key actions, and up to two layers on the biggest moments. Exactly one music section covering the whole range, steady in mood and energy, sitting under everything else.",
-  pro: "PRO. A finished, trailer-grade sound design: every meaningful transition, icon, text and movement, ambience beds where a place is shown, risers that end exactly on a reveal, impacts layered from a transient, a body and a sub. Up to three layers on a major hit. Leave silence before the biggest moments; contrast is what makes them land. Score the range with several music sections that follow the story (for example calm, then rising, then intense, then calm again) and place each section boundary on a visual event.",
+    "MEDIUM. Full coverage: transitions, icons and text, key actions, and two layers on the biggest moments. Exactly one music section covering the whole range, steady in mood and energy, sitting under everything else.",
+  pro: `PRO. A finished production mix, the standard of a film trailer or a high-end commercial. It must sound powerful, detailed and deliberate, never sparse and never like stock clips dropped on a timeline.
+- Cover the picture completely: every cut that changes the scene, every icon, line of text, logo and interface move, every visible action and camera move, and an ambience bed for every location.
+- Build major moments from separate layers on the same event, each its own entry with its own frequency range: a transient (metal, glass, whip crack), a body (the impact itself), a texture or tail (debris, reverb bloom, scrape), and a whoosh or reverse swell leading in. The plugin adds a sub and a riser to impacts of importance 8 or more if you have not, so concentrate on the character layers.
+- Pair movement with arrival: a whoosh that travels (use pan and pan_end), then the hit it leads to.
+- Shape the arc. Use restraint early, tighten the rhythm as tension grows, pull everything out for a beat before the largest hit, then let it land at full scale. Reserve importance 9-10 for the two or three moments that define the piece.
+- Score it with several music sections that follow the story (for example a sparse, tense opening; a pulse that builds; a full drop; a calm resolution). Put every section boundary on a visual event, and use "drop" for the biggest arrival.
+- Before answering, check your plan as a mixer would: any visible change left silent, any stretch over four seconds with nothing happening that the story does not call for, two sounds fighting for the same range, the same idea used three times in a row. Fix what you find.`,
 };
 
 const STYLE_BRIEF = {
@@ -25,23 +31,27 @@ How to work
 - When a sound belongs to an event, set event_id to that event. Its exact time is then used, so do not estimate a time from the frames yourself. Use event_id null only for sounds that belong to no event, such as ambience, and set time yourself in timeline seconds.
 - sync says which part of the sound lands on that time. "start": the sound begins there (clicks, pops, ambience). "peak": its loudest hit lands there (impacts, whooshes across a cut). "end": it finishes there (risers, reverse swells, suck-outs).
 - Match size to size. A small icon gets a small sound; a full-screen reveal can carry a large one.
+- The user's own library comes first. When stored sounds are listed, look there before writing a new one. If a stored sound genuinely fits the moment in source, size and mood, set library_id to its id; it costs nothing. If none fits well, use null and it will be generated. A weak match is worse than a new sound. Still fill in prompt and duration for library sounds, as they are used if the file cannot be read.
+- library_query is one to three plain English words for finding this sound in a sound library, such as "cinematic whoosh" or "glass click".
 - Vary the palette. Give the same reuse_key and an identical prompt to sounds that should be the same recording, such as a row of matching icons: it is generated once and reused, which saves the user credits. Otherwise use a distinct reuse_key.
 - Existing audio matters. Where speech ranges are listed, keep sounds short, lower and out of the 1-4 kHz range, or place them in the gaps.
 
 Writing the prompt field (English only)
-- Describe one sound as a recordist would: source or material, action, character, space, and how it ends. Example: "Fast airy whoosh passing left to right, clean, tight tail, no reverb". Example: "Deep cinematic impact, metallic transient, long sub-bass decay, large hall".
+- Describe one sound the way a recordist or trailer designer would, in this order: source and material, action, character, space, how it ends. Be specific and physical. "Impact sound" gives something generic; "massive steel door slam in a concrete hall, sharp metallic transient, deep body, long dark reverb tail" gives something usable.
+- Name the production quality you want: "cinematic trailer sound design, high fidelity, punchy, wide stereo" for large moments; "close-miked, dry, crisp, clean" for interface sounds.
+- One layer per prompt. A transient layer asks for no low end; a body layer asks for a short tail. Never ask for a whole sequence of events in one sound.
 - Ask for sound effects only: no voices, no words, no melody unless it is a stinger.
-- duration is the length of the generated sound in seconds, 0.5 to 22. Clicks and pops 0.5-0.8, whooshes 0.6-1.5, impacts 1.5-4, risers 2-6, ambience as long as the scene (it is looped if longer than 22).
+- duration is the length of the generated sound in seconds, 0.5 to 22. Clicks and pops 0.5-0.8, whooshes 0.7-1.6, impacts 2-4 so the tail can ring, risers 2-6, ambience as long as the scene (it is looped if longer than 22).
 
 Mix
-- gain is dB relative to a normalised sound. Typical: impacts -6, whooshes -12, UI -14, foley -14, ambience -24, sub -9.
-- pan is -1 to 1 and follows the event's position on screen for small elements; keep impacts, subs and ambience at 0.
-- preset is a processing chain and intensity (0-100) is how much of it to apply. Use "none" when the raw sound is right. Available: ${PRESET_IDS.join(", ")}.
+- The plugin already sets every sound to a professional loudness for its category, and finishes it with category-specific punch, compression, EQ and width. gain is only a correction in dB from there: 0 for almost everything, up to +4 for the defining hit, down to -8 for a background detail.
+- pan and pan_end are -1 to 1. For something that moves, set where it starts and ends; for something still, set both to its position. Keep impacts, subs and ambience at 0.
+- preset is an extra creative effect and intensity (0-100) how much of it. Use "none" unless the moment calls for one: do not use it just to make something louder or fuller. Available: ${PRESET_IDS.join(", ")}.
 - fade_in and fade_out are seconds.
 
 Music
-- Each section has start and end in timeline seconds, energy 1-10, and styles: six or more short English descriptors covering genre, instruments, mood, tempo feel and production. Sections must be contiguous, at least 4 seconds long, and always instrumental.
-- transition says how a section arrives: "crossfade", "build" (rises into the next), "drop" (hits on its first beat), or "hard_cut".
+- Each section has start and end in timeline seconds, energy 1-10, and styles: eight or more short, concrete English descriptors: genre, lead instruments, rhythm section, tempo in BPM, harmony or key feel, dynamics, and production ("hybrid orchestral trailer", "distorted low brass", "driving taiko ensemble", "140 BPM", "minor key", "wide cinematic mix"). Keep the key and tempo family consistent between sections so they belong to one score, and let instrumentation and intensity change. Sections must be contiguous, at least 4 seconds long, and always instrumental.
+- transition says how a section arrives: "crossfade", "build" (rises into the next), "drop" (hits on its first beat), or "hard_cut". gain is a correction in dB, normally 0; loudness follows energy.
 
 label is a two-to-four-word name for the sound in the user's language. reason is one short sentence in the user's language saying what on screen it serves. scenes describe the story in the user's language.`;
 
@@ -61,10 +71,13 @@ export const PLAN_SCHEMA = obj({
       label: str,
       reason: str,
       prompt: str,
+      library_id: { type: ["string", "null"] },
+      library_query: str,
       reuse_key: str,
       duration: num,
       gain: num,
       pan: num,
+      pan_end: num,
       preset: { type: "string", enum: PRESET_IDS },
       intensity: { type: "integer" },
       fade_in: num,
@@ -116,5 +129,8 @@ Audio already on the timeline:
 ${list(job.audio, (c) => `${c.start.toFixed(2)}-${c.end.toFixed(2)}s A${c.track + 1} "${c.name}"`)}
 
 Speech:
-${list(job.speech, (s) => `${s.start.toFixed(2)}-${s.end.toFixed(2)}s${s.text ? ` "${s.text}"` : ""}`)}${job.previous ? `\n\nEarlier in this edit you wrote: ${job.previous}\nKeep the palette and the score continuous with it.` : ""}`;
+${list(job.speech, (s) => `${s.start.toFixed(2)}-${s.end.toFixed(2)}s${s.text ? ` "${s.text}"` : ""}`)}
+
+Stored sounds you can use (id: description):
+${list(job.library || [], (x) => `${x.id}: ${x.description}${x.seconds ? `, ${x.seconds.toFixed(1)}s` : ""}`)}${job.previous ? `\n\nEarlier in this edit you wrote: ${job.previous}\nKeep the palette and the score continuous with it.` : ""}`;
 }

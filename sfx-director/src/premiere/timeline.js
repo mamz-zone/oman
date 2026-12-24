@@ -1,5 +1,6 @@
 import { AppError } from "../services/errors.js";
 import { ppro } from "../services/host.js";
+import { log } from "../services/log.js";
 
 const CLIP = 1, TRANSITION = 2; // Constants.TrackItemType
 
@@ -20,6 +21,7 @@ export function transaction(project, label, build) {
   project.lockedAccess(() => {
     ok = project.executeTransaction((compound) => build((action) => compound.addAction(action)), label);
   });
+  log("premiere", label, ok ? "committed" : "rejected");
   if (!ok) throw new AppError("PREMIERE_REJECTED", label);
 }
 

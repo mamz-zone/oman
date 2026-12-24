@@ -20,10 +20,10 @@ const frameFile = async (frame, ext) => readFileSync(ext === "bmp" ? bmpPath(fra
 const PLAN = {
   summary: "ملخص", scenes: [{ start: 0, end: 12, description: "مشهد", mood: "هادئ", energy: 4 }],
   sfx: [
-    { event_id: null, time: 0, sync: "start", category: "ambience", label: "جو", reason: "", prompt: "room tone", reuse_key: "amb", duration: 12, gain: -24, pan: 0, preset: "none", intensity: 0, fade_in: 1, fade_out: 1, importance: 4 },
-    ...["CUT", "ICON", "LAST"].map((k) => ({ event_id: k, time: 0, sync: k === "ICON" ? "start" : "peak", category: k === "ICON" ? "pop" : "impact", label: k, reason: "", prompt: k === "ICON" ? "pop" : "impact", reuse_key: k === "ICON" ? "pop" : "impact", duration: 1.5, gain: -8, pan: 0, preset: k === "ICON" ? "softUi" : "trailer", intensity: 60, fade_in: 0, fade_out: 0.1, importance: 9 })),
+    { event_id: null, time: 0, sync: "start", category: "ambience", label: "جو", reason: "", prompt: "room tone", reuse_key: "amb", duration: 12, gain: 0, pan: 0, preset: "none", intensity: 0, fade_in: 1, fade_out: 1, importance: 4 },
+    ...["CUT", "ICON", "LAST"].map((k) => ({ event_id: k, time: 0, sync: k === "ICON" ? "start" : "peak", category: k === "ICON" ? "pop" : "impact", label: k, reason: "", prompt: k === "ICON" ? "pop" : "impact", reuse_key: k === "ICON" ? "pop" : "impact", duration: 1.5, gain: 0, pan: 0, preset: k === "ICON" ? "softUi" : "trailer", intensity: 60, fade_in: 0, fade_out: 0.1, importance: 9 })),
   ],
-  music: [{ start: 0, end: 6, energy: 2, mood: "calm", styles: ["calm piano"], transition: "crossfade", gain: -24 }, { start: 6, end: 12, energy: 9, mood: "epic", styles: ["epic drums"], transition: "drop", gain: -16 }],
+  music: [{ start: 0, end: 6, energy: 2, mood: "calm", styles: ["calm piano"], transition: "crossfade", gain: 0 }, { start: 6, end: 12, energy: 9, mood: "epic", styles: ["epic drums"], transition: "drop", gain: 0 }],
 };
 const forEvents = (events) => ({ ...PLAN, sfx: PLAN.sfx.map((s) => ({ ...s, event_id: { CUT: events.find((e) => e.time === 3), ICON: events.find((e) => e.type === "element"), LAST: events.find((e) => e.time === 10) }[s.event_id]?.id ?? null })) });
 
@@ -41,10 +41,10 @@ function setup(options = {}, settings = {}) {
     if (url.includes("anthropic")) return json({ stop_reason: "end_turn", usage: { input_tokens: 9 }, content: [{ type: "thinking", thinking: "" }, { type: "text", text: JSON.stringify(forEvents(session.scan.events)) }] });
     throw new Error(`Unexpected request ${url}`);
   };
-  const session = new Session({ settings: { ...DEFAULT_SETTINGS, level: "pro", planner: "api", ...settings }, keys: { claude: "ck", eleven: "ek" }, report: options.report || (() => {}), isCancelled: options.isCancelled || (() => false) });
+  const session = new Session({ settings: { ...DEFAULT_SETTINGS, level: "pro", planner: "api", bestOfTwo: false, ...settings }, keys: { claude: "ck", eleven: "ek" }, report: options.report || (() => {}), isCancelled: options.isCancelled || (() => false) });
   return { host, session, requests };
 }
-async function run(ctx, voiceTracks) {
+export async function run(ctx, voiceTracks) {
   const seen = await Session.inspect();
   await ctx.session.analyse({ timeline: seen.timeline, voiceTracks: voiceTracks || seen.voiceTracks, notes: "" });
   const plan = await ctx.session.plan();
@@ -58,17 +58,17 @@ for (const windows of [false, true]) {
     const ctx = setup({ windows, voice: { name: "voice.wav", start: 0.5, end: 2 } });
     const { plan, result, placed } = await run(ctx);
     assert.deepEqual(result.failed, []);
-    assert.deepEqual([placed.sounds, placed.music, result.spent > 0], [4, 1, true]);
+    assert.deepEqual([placed.sounds, placed.music, result.spent > 0], [7, 1, true], "four planned, two subs and one riser added");
     const sfx = itemsOf(ctx.host, "sfx_"), hits = sfx.map((i) => i.start + audible(ctx.host, i).peak);
     for (const t of [3, 10]) assert.ok(hits.some((h) => Math.abs(h - t) < 0.02), `no hit at ${t}: ${hits}`);
     const pop = sfx.find((i) => i.name.includes("pop"));
     assert.ok(Math.abs(pop.start - 4.52) < 0.01 && audible(ctx.host, pop).onset < 0.03);
     assert.deepEqual(ctx.host.audio[0].items.map((i) => [i.name, i.start, i.end]), [["voice.wav", 0.5, 2]]);
     assert.ok(ctx.host.audio.some((t) => t.name === "SFX 1") && ctx.host.audio.some((t) => t.name === "Music 1"));
-    // "impact" is used twice but generated once.
-    assert.equal(ctx.requests.filter((r) => r.url.includes("sound-generation")).length, 3);
+    // "impact" is used twice but generated once; the added layers need three recordings.
+    assert.equal(ctx.requests.filter((r) => r.url.includes("sound-generation")).length, 6);
     assert.ok([...ctx.host.files.keys()].some((f) => f.includes(`Movies${ctx.host.sep}SFX Director${ctx.host.sep}Clips`)));
-    assert.equal(plan.sfx.length, 4);
+    assert.equal(plan.sfx.length, 7);
   });
 }
 
@@ -88,7 +88,7 @@ test("a second run costs nothing and earlier sounds can be removed", async () =>
   const ctx = setup({ voice: { name: "voice.wav", start: 0.5, end: 2 } });
   await run(ctx);
   const { timeline } = await Session.inspect();
-  assert.equal(await removeEarlier(timeline), 5);
+  assert.equal(await removeEarlier(timeline), 8);
   assert.deepEqual(ctx.host.audio.flatMap((t) => t.items.map((i) => i.name)), ["voice.wav"]);
   const before = ctx.requests.filter((r) => /sound-generation|music/.test(r.url)).length;
   await run(ctx);
@@ -133,7 +133,7 @@ test("Claude Code hand-off: a wrong plan is explained, a right one is used", asy
 test("one failed sound does not lose the others; account errors stop the run", async () => {
   const partial = setup({ eleven: (r, json) => (r[r.length - 1].body.text === "pop" ? json({ detail: { status: "invalid", message: "bad prompt" } }, 400) : new Response(HIT)) });
   const { result, placed } = await run(partial);
-  assert.deepEqual([result.failed.length, placed.sounds], [1, 3]);
+  assert.deepEqual([result.failed.length, placed.sounds], [1, 7]);
   const quota = setup({ eleven: (r, json) => json({ detail: { status: "quota_exceeded", message: "no credits" } }, 401) });
   await assert.rejects(run(quota), (e) => e.code === "ELEVEN_QUOTA" && e.detail === "no credits");
   assert.equal(itemsOf(quota.host, "sfx_").length, 0);
@@ -149,15 +149,16 @@ test("cancelling leaves the timeline alone", async () => {
 test("editing a placed clip keeps its hit in place, again and again", async () => {
   const ctx = setup();
   await run(ctx);
-  const { host } = ctx, find = () => itemsOf(host, "sfx_").find((i) => Math.abs(i.start + audible(host, i).peak - 10) < 0.03);
+  const { host } = ctx, find = () => itemsOf(host, "sfx_").find((i) => !/sub|riser/.test(i.name) && Math.abs(i.start + audible(host, i).peak - 10) < 0.03);
   const select = () => host.audio.forEach((t) => t.items.forEach((i) => (i.selected = i.name === find().name)));
+  const total = itemsOf(host, "sfx_").length;
   select();
   let clip = await loadSelectedClip();
   assert.equal(clip.settings.preset, "trailer");
   for (const change of [{ fx: { speed: 0.6 } }, { fx: { speed: 1.6 }, gain: -3 }, { preset: "hall", intensity: 100, fadeIn: 0.05 }]) {
     clip = await applyToClip(clip, { ...clip.settings, ...change });
-    assert.ok(find(), JSON.stringify(change));
-    assert.equal(itemsOf(host, "sfx_").length, 4, "no leftovers of the old clip");
+    assert.ok(find(), `${JSON.stringify(change)}: ${itemsOf(host, "sfx_").filter((i) => i.name.includes("impact")).map((i) => `${i.start.toFixed(3)}+${audible(host, i).peak.toFixed(3)} of ${(i.end - i.start).toFixed(2)}`)}`);
+    assert.equal(itemsOf(host, "sfx_").length, total, "no leftovers of the old clip");
   }
   select();
   const again = await loadSelectedClip();

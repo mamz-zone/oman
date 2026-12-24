@@ -6,24 +6,24 @@
  */
 import { decodeWav } from "../src/core/wav.js";
 
-const utf8 = (s) => new TextEncoder().encode(s);
+const utf8 = (s) => (typeof TextEncoder === "undefined" ? Uint8Array.from(unescape(encodeURIComponent(s)), (c) => c.charCodeAt(0)) : new TextEncoder().encode(s));
 
 export function createHost({ frameFile, fps = 25, duration = 12, windows = false, videoClips, audioTracks = 3, voice = null, inOut = null, transcript = null }) {
   const sep = windows ? "\\" : "/", home = windows ? "C:\\Users\\me" : "/Users/me", files = new Map(), dirs = new Set();
-  const log = { transactions: [], played: [], frames: 0, playhead: 0, clipboard: "" };
+  const log = { transactions: [], played: [], frames: 0, playhead: 0, clipboard: "", opened: [], sequences: [] };
   const norm = (p) => p.replace(/[\\/]+$/, "");
   const parent = (p) => norm(p).replace(/[\\/][^\\/]*$/, "");
   const addDir = (p) => { for (let d = norm(p); d && !dirs.has(d); d = parent(d)) { dirs.add(d); if (parent(d) === d || /^[A-Z]:$/.test(d)) break; } };
-  [home, `${home}${sep}Movies`, `${home}${sep}data`, `${home}${sep}tmp`].forEach(addDir);
+  [home, `${home}${sep}Movies`, `${home}${sep}Downloads`, `${home}${sep}data`, `${home}${sep}tmp`].forEach(addDir);
   const missing = (p) => Object.assign(new Error(`ENOENT: ${p}`), { code: "ENOENT" });
 
   const fs = {
     async lstat(p) { if (!files.has(norm(p)) && !dirs.has(norm(p))) throw missing(p); return { isFile: () => files.has(norm(p)), isDirectory: () => dirs.has(norm(p)) }; },
-    async readFile(p, o) { if (!files.has(p)) throw missing(p); const b = files.get(p); return o && o.encoding ? new TextDecoder().decode(b) : b.slice().buffer; },
+    async readFile(p, o) { if (!files.has(p)) throw missing(p); const b = files.get(p); return o && o.encoding ? (typeof TextDecoder === "undefined" ? new globalThis.TextDecoder2() : new TextDecoder()).decode(b) : b.slice().buffer; },
     async writeFile(p, d) { if (!dirs.has(parent(p))) throw missing(parent(p)); files.set(p, typeof d === "string" ? utf8(d) : new Uint8Array(d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0))); return 0; },
     async mkdir(p) { if (dirs.has(norm(p))) throw new Error("EEXIST"); if (!dirs.has(parent(p))) throw missing(parent(p)); dirs.add(norm(p)); return 0; },
     async unlink(p) { if (!files.delete(p)) throw missing(p); return 0; },
-    async readdir(p) { const base = norm(p) + sep; return [...files.keys(), ...dirs].filter((f) => f.startsWith(base) && !f.slice(base.length).includes(sep)).map((f) => f.slice(base.length)); },
+    async readdir(p) { if (!dirs.has(norm(p))) throw missing(p); const base = norm(p) + sep; return [...files.keys(), ...dirs].filter((f) => f.startsWith(base) && !f.slice(base.length).includes(sep)).map((f) => f.slice(base.length)); },
   };
 
   class Tick { constructor(s) { this.seconds = s; } }
@@ -38,7 +38,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
     async getProjectItem() { return this.source; }
   }
   const projectItem = (o) => ({ ...o, async getMediaFilePath() { return o.path; } });
-  const bin = (name) => ({ name, isBin: true, items: [], async getItems() { return this.items.slice(); }, createBinAction(n) { return action(() => this.items.push(bin(n))); } });
+  const bin = (name) => ({ name, isBin: true, items: [], async getItems() { return this.items.slice(); }, createBinAction(n) { return action(() => this.items.push(bin(n))); }, createRemoveItemAction(i) { return action(() => this.items.splice(this.items.indexOf(i), 1)); } });
   const root = bin("root");
   const makeTrack = (i, kind, items = []) => ({
     name: `${kind} ${i + 1}`, items,
@@ -50,7 +50,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
   if (voice) audio[0].items.push(new Item({ ...voice, source: projectItem({ name: voice.name, path: voice.path || `${home}${sep}Movies${sep}${voice.name}` }) }));
   const markers = [];
 
-  function overwrite(source, at, index) {
+  function overwrite(source, at, index, audio) {
     if (index > audio.length) throw new Error("Track index out of range");
     if (index === audio.length) audio.push(makeTrack(index, "Audio"));
     const track = audio[index], start = Math.round(at.seconds * fps * 1e4) / (fps * 1e4), end = start + source.duration;
@@ -71,13 +71,25 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
     async getFrameSize() { return { width: 1920, height: 1080 }; },
     async getEndTime() { return tick(duration); },
     async getInPoint() { return tick(inOut ? inOut[0] : -400000); }, async getOutPoint() { return tick(inOut ? inOut[1] : -400000); },
+    tracks: audio,
     async getVideoTrackCount() { return video.length; }, async getVideoTrack(i) { return video[i]; },
     async getAudioTrackCount() { return audio.length; }, async getAudioTrack(i) { return audio[i]; },
+    guid: "seq-1",
     async setPlayerPosition(t) { log.playhead = t.seconds; return true; },
   };
+  let active = null;
   const project = {
     name: "ad", path: `${windows ? "\\\\?\\" : ""}${home}${sep}Movies${sep}ad.prproj`,
-    async getActiveSequence() { return sequence; }, async getRootItem() { return root; },
+    async getActiveSequence() { return active || sequence; },
+    async setActiveSequence(q) { active = q; return true; },
+    async createSequenceFromMedia(name, items, target) {
+      const tracks = [makeTrack(0, "Audio"), makeTrack(1, "Audio")], notes = [];
+      tracks[0].items.push(new Item({ name: items[0].name, start: 0, end: items[0].duration, source: items[0] }));
+      active = { name, tracks, notes, async getAudioTrackCount() { return tracks.length; }, async getAudioTrack(i) { return tracks[i]; } };
+      log.sequences.push(name);
+      return active;
+    },
+    async deleteSequence(q) { log.sequences = log.sequences.filter((n) => n !== q.name); active = null; return true; }, async getRootItem() { return root; },
     lockedAccess(fn) { locked = true; try { fn(); } finally { locked = false; } },
     executeTransaction(fn, label) {
       if (!locked) throw new Error("executeTransaction outside lockedAccess");
@@ -112,23 +124,24 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
         } finally { busyExport = false; }
       },
     },
-    SequenceEditor: { getEditor: () => ({
-      createOverwriteItemAction: (item, time, v, a) => action(() => overwrite(item, time, a)),
+    SequenceEditor: { getEditor: (q) => { const audio = q.tracks || sequence.tracks; return {
+      createOverwriteItemAction: (item, time, v, a) => action(() => overwrite(item, time, a, audio)),
       createRemoveItemsAction: (selection) => { if (!selectionOpen) throw new Error("Selection used outside its callback"); const gone = new Set(selection.items); return action(() => audio.forEach((t) => (t.items = t.items.filter((i) => !gone.has(i))))); },
-    }) },
+    }; } },
     TrackItemSelection: { createEmptySelection(fn) { selectionOpen = true; try { fn({ items: [], addItem(i) { this.items.push(i); return true; } }); } finally { selectionOpen = false; } return true; } },
     Markers: { getMarkers: async () => ({ createAddMarkerAction: (name, type, time) => action(() => markers.push({ name, time: time.seconds })) }) },
-    SourceMonitor: { openFilePath: async (p) => (log.played.push(decodeWav(files.get(p))), true), play: async () => true },
+    SourceMonitor: { openFilePath: async (p) => (log.played.push(decodeWav(files.get(p))), true), play: async () => true, closeClip: async () => true },
     ...(transcript ? { Transcript: { hasTranscript: (i) => i.name === voice.name, exportToJSON: async () => JSON.stringify(transcript) } } : {}),
   };
 
   const secure = new Map();
   const uxp = {
     storage: {
-      localFileSystem: { getDataFolder: async () => ({ nativePath: `${home}${sep}data` }), getTemporaryFolder: async () => ({ nativePath: `${home}${sep}tmp` }), getFileForOpening: async () => null },
+      localFileSystem: { getDataFolder: async () => ({ nativePath: `${home}${sep}data` }), getTemporaryFolder: async () => ({ nativePath: `${home}${sep}tmp` }), getFileForOpening: async () => null, getFolder: async () => null },
       secureStorage: { async setItem(k, v) { secure.set(k, utf8(v)); }, async getItem(k) { if (!secure.has(k)) throw new Error("missing"); return secure.get(k); }, async removeItem(k) { secure.delete(k); } },
     },
-    shell: { openExternal: async () => "", openPath: async () => "" },
+    shell: { openExternal: async (u) => (log.opened.push(u), ""), openPath: async () => "" },
+    host: { name: "premierepro", version: "27.0.0" }, versions: { uxp: "uxp-9.4", plugin: "1.1.0" },
     entrypoints: { setup() {} },
   };
   return { modules: { premierepro, uxp, fs, os: { platform: () => (windows ? "win32" : "darwin"), homedir: () => home } }, files, dirs, audio, video, markers, log, sequence, project, home, sep };

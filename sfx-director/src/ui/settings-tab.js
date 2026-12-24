@@ -1,6 +1,7 @@
 import { CLAUDE_MODELS, testClaude } from "../services/claude-api.js";
 import { getBalance } from "../services/elevenlabs.js";
 import { uxp } from "../services/host.js";
+import { chooseFolder, downloadsFolder } from "../services/library.js";
 import { secrets } from "../services/settings.js";
 import { button, field, h, mount, segmented, select, slider, toggle } from "./dom.js";
 import { errorText, t } from "./i18n.js";
@@ -33,7 +34,7 @@ export function settingsTab(app) {
     };
     return h("div", { class: "field" },
       h("div", { class: "field-label" }, label),
-      h("div", { class: "row" }, input, button(t("set.key.save"), save, { kind: "small" })),
+      h("div", { class: "row" }, input, button(t("set.key.save"), () => app.guard(save), { kind: "small" })),
       hint && h("div", { class: "hint" }, hint),
       status,
       h("div", { class: "row links" },
@@ -41,6 +42,12 @@ export function settingsTab(app) {
         saved && button(t("set.key.remove"), async () => { await secrets.set(name, ""); app.keys[name] = ""; draw(); }, { kind: "link" })),
     );
   }
+
+  const folderField = (key, label, empty, removable) =>
+    field(label, h("div", { class: "row" },
+      h("div", { class: "grow path" }, s[key] || empty),
+      button(t("lib.choose"), () => app.guard(async () => { const path = await chooseFolder(); if (path) set(key)(path); }), { kind: "small" }),
+      removable && s[key] && button(t("set.key.remove"), () => set(key)(""), { kind: "small" })));
 
   function draw() {
     mount(
@@ -53,8 +60,13 @@ export function settingsTab(app) {
           return b ? t("set.balance", { left: b.left.toLocaleString("en-US"), limit: b.limit.toLocaleString("en-US") }) : t("set.balance.hidden");
         },
       }),
-      field(t("set.format"), select(["mp3_44100_128", "mp3_44100_192", "wav_48000"].map((id) => [id, t(`format.${id}`)]), s.audioFormat, set("audioFormat"), t("set.format"))),
+      field(t("set.format"), select(["auto", "mp3_44100_128", "mp3_44100_192", "wav_48000"].map((id) => [id, t(`format.${id}`)]), s.audioFormat, set("audioFormat"), t("set.format"))),
       slider(t("set.influence"), { min: 0, max: 1, step: 0.05, value: s.promptInfluence, format: (v) => `${Math.round(v * 100)}%`, onCommit: (v) => app.update({ promptInfluence: v }) }),
+      h("div", { class: "section-title" }, t("lib.title")),
+      toggle(t("lib.use"), s.useLibrary, set("useLibrary")),
+      h("div", { class: "hint" }, t("lib.hint")),
+      folderField("libraryFolder", t("lib.folder"), t("lib.folder.none"), true),
+      folderField("downloadsFolder", t("lib.downloads"), downloadsFolder(s), false),
       h("div", { class: "section-title" }, t("set.planner")),
       segmented([["code", t("set.planner.code")], ["api", t("set.planner.api")]], s.planner, set("planner")),
       h("div", { class: "hint" }, t(`set.planner.${s.planner}.hint`)),

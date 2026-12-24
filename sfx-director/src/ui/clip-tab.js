@@ -29,9 +29,9 @@ export function clipTab(app) {
       mount(root, h("div", { class: "empty" }, h("div", { class: "empty-text" }, t("clip.intro")), button(t("clip.load"), open, { kind: "primary" })));
       return;
     }
-    const { clip, settings: s } = state, width = app.width(), fx = { ...NEUTRAL_FX, ...s.fx }, length = clip.stereo[0].length / RATE;
+    const { clip, settings: s } = state, fx = { ...NEUTRAL_FX, ...s.fx }, length = clip.stereo[0].length / RATE;
     const wave = h("div", {}), eq = h("div", {});
-    const paint = () => mount(wave, drawWave(width, renderEdit(clip, s)));
+    const paint = () => mount(wave, drawWave(renderEdit(clip, s)));
     // Rendering long clips takes a moment, so wait until the slider rests.
     const refresh = () => {
       clearTimeout(timer);
@@ -39,11 +39,11 @@ export function clipTab(app) {
     };
     const set = (key) => (v) => { s[key] = v; refresh(); };
     const setFx = (key) => (v) => { s.fx = { ...s.fx, [key]: v }; refresh(); };
-    const eqPaint = () => mount(eq, drawEq(width, s.fx));
+    const eqPaint = () => mount(eq, drawEq(s.fx));
     const setEq = (i) => (v) => { const bands = [...(s.fx.eq || NEUTRAL_FX.eq)]; bands[i] = v; s.fx = { ...s.fx, eq: bands }; eqPaint(); refresh(); };
     const cut = (key, label, lo, hi) =>
       slider(label, { min: 0, max: 100, step: 1, value: (Math.log(fx[key] / lo) / Math.log(hi / lo)) * 100, format: (v) => hz(lo * (hi / lo) ** (v / 100)), onInput: (v) => { s.fx = { ...s.fx, [key]: lo * (hi / lo) ** (v / 100) }; eqPaint(); refresh(); } });
-    const fxSlider = (key, label, min = 0, max = 1, format = percent, step = 0.01) => slider(label, { min, max, step, value: fx[key], format, onInput: setFx(key) });
+    const fxSlider = (key, label, min = 0, max = 1, format = percent, step = 0.01) => slider(label, { min, max, step, value: fx[key], format, reset: NEUTRAL_FX[key], onInput: setFx(key) });
 
     mount(
       root,
@@ -68,12 +68,13 @@ export function clipTab(app) {
       segmented(["smooth", "linear", "equal", "slow", "fast"].map((id) => [id, t(`curve.${id}`)]), s.fadeCurve, (v) => { s.fadeCurve = v; draw(); }),
       h("div", { class: "section-title" }, t("clip.eq")),
       eq,
-      EQ_LABELS.map((label, i) => slider(label, { min: -18, max: 18, step: 0.5, value: (s.fx.eq || NEUTRAL_FX.eq)[i], format: db, onInput: setEq(i) })),
+      EQ_LABELS.map((label, i) => slider(label, { min: -18, max: 18, step: 0.5, value: (s.fx.eq || NEUTRAL_FX.eq)[i], format: db, reset: 0, onInput: setEq(i) })),
       cut("lowCut", t("clip.lowcut"), 20, 4000),
       cut("highCut", t("clip.highcut"), 200, 20000),
       h("div", { class: "section-title" }, t("clip.level")),
-      slider(t("item.gain"), { min: -40, max: 18, step: 0.5, value: s.gain, format: db, onInput: set("gain") }),
-      slider(t("item.pan"), { min: -1, max: 1, step: 0.05, value: s.pan, format: pan, onInput: set("pan") }),
+      slider(t("item.gain"), { min: -24, max: 18, step: 0.5, value: s.gain, format: db, reset: 0, onInput: set("gain") }),
+      slider(t("item.pan"), { min: -1, max: 1, step: 0.05, value: s.pan, format: pan, reset: 0, onInput: set("pan") }),
+      slider(t("item.panend"), { min: -1, max: 1, step: 0.05, value: s.panEnd ?? s.pan, format: pan, reset: 0, onInput: set("panEnd") }),
       fxSlider("pitch", t("clip.pitch"), -12, 12, (n) => t("unit.st", { n: signed(n, 1) }), 0.5),
       fxSlider("speed", t("clip.speed"), 0.5, 2, percent),
       slider(t("clip.trimstart"), { min: 0, max: Math.max(0.1, length * 0.9), step: 0.01, value: s.trimStart, format: sec, onInput: set("trimStart") }),
@@ -97,7 +98,7 @@ export function clipTab(app) {
       state.settings = copy(state.clip.settings);
       state.message = t("clip.applied");
       draw();
-      root.scrollTop = 0;
+      app.scrollTop();
     });
 
   draw();

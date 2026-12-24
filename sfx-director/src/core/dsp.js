@@ -39,6 +39,7 @@ export const DEFAULT_CLIP = {
   intensity: 100,
   gain: 0,
   pan: 0,
+  panEnd: null, // a number makes the sound travel there from `pan`
   fadeIn: 0.005,
   fadeOut: 0.05,
   fadeCurve: "smooth",
@@ -474,12 +475,12 @@ export function applyFades([l, r], fadeIn, fadeOut, curve = "smooth") {
   }
 }
 
-function applyPan([l, r], pan) {
-  // Balance law: centre is untouched, one side is attenuated.
-  const gl = pan > 0 ? Math.cos((pan * Math.PI) / 2) : 1, gr = pan < 0 ? Math.cos((pan * Math.PI) / 2) : 1;
-  for (let i = 0; i < l.length; i++) {
-    l[i] *= gl;
-    r[i] *= gr;
+/** Balance law: centre is untouched, one side is attenuated. The position may travel. */
+function applyPan([l, r], from, to) {
+  const n = l.length, block = 64;
+  for (let i = 0; i < n; i += block) {
+    const pan = from + (to - from) * (i / n), g = Math.cos((Math.abs(pan) * Math.PI) / 2), side = pan > 0 ? l : r;
+    for (let k = i; k < i + block && k < n; k++) side[k] *= g;
   }
 }
 
@@ -518,27 +519,36 @@ export function waveform([l, r], points) {
 /* ---------- full clip render ---------- */
 
 /**
- * Render a clip: trim, preset chain scaled by intensity, manual chain, level,
+ * Render a clip: trim, preset chain scaled by intensity, manual chain, the
+ * category's `finish` chain, `level` (a function that sets loudness), gain,
  * fades. `maxDuration` / `minDuration` fit the result to the timeline.
  *
  * @returns {{channels:[Float32Array,Float32Array], duration:number, anchor:(t:number)=>number}}
  */
-export function renderClip(stereo, settings, presetFx, { maxDuration, minDuration } = {}) {
+export function renderClip(stereo, settings, presetFx, { maxDuration, minDuration, finish, level } = {}) {
   const s = { ...DEFAULT_CLIP, ...settings };
   const total = stereo[0].length;
   const from = clamp(Math.round(s.trimStart * RATE), 0, Math.max(0, total - 1));
   const to = clamp(total - Math.round(s.trimEnd * RATE), from + 1, total);
   let out = [stereo[0].slice(from, to), stereo[1].slice(from, to)];
   if (s.reverse) out.forEach((c) => c.reverse());
+  if (level) {
+    // Same level into the chain whatever the recording, so compression and drive always bite alike.
+    const p = peakOf(out);
+    if (p > 1e-5) applyGain(out, 0.7 / p);
+  }
   const preset = scaleFx(presetFx || {}, s.intensity / 100), manual = { ...NEUTRAL_FX, ...s.fx };
   out = applyFx(out, preset);
   out = applyFx(out, manual);
+  if (finish && finish.fx) out = applyFx(out, scaleFx(finish.fx, finish.amount));
   if (typeof s.normalize === "number") {
     const p = peakOf(out);
     if (p > 1e-5) applyGain(out, dbToGain(s.normalize) / p);
   }
+  if (level) level(out);
   applyGain(out, dbToGain(s.gain));
-  if (s.pan) applyPan(out, clamp(s.pan, -1, 1));
+  const panTo = typeof s.panEnd === "number" ? s.panEnd : s.pan;
+  if (s.pan || panTo) applyPan(out, clamp(s.pan, -1, 1), clamp(panTo, -1, 1));
   let fadeOut = s.fadeOut;
   if (maxDuration && out[0].length > maxDuration * RATE) {
     const n = Math.max(1, Math.floor(maxDuration * RATE));

@@ -1,19 +1,36 @@
 import { RATE, dbToGain, landmarks, limit, renderClip, FADE_CURVES } from "./dsp.js";
+import { POWER, TARGETS, loudness, matchLoudness, musicTarget } from "./loudness.js";
+import { FINISH } from "./production.js";
 import { presetFx } from "./presets.js";
+
+/** Loudness and finishing for a category; stored with the clip so later edits sound the same. */
+export function productionFor(category, power, levelFinish) {
+  const p = POWER[power] || POWER.strong, t = TARGETS[category] || TARGETS.foley;
+  return { category, target: t.target + p.gain, window: t.window, finish: Math.min(1.3, p.finish * levelFinish) };
+}
+
+/** renderClip options that apply a stored production setting. */
+export const productionOptions = (production) =>
+  production
+    ? {
+        finish: production.finish > 0.01 ? { fx: FINISH[production.category], amount: production.finish } : null,
+        level: (stereo) => matchLoudness(stereo, production.target, production.window),
+      }
+    : {};
 
 /**
  * Render one planned sound and work out where it must start so that its start,
  * hit or end lands on the event. `lead` is how much of the render falls before
  * the clip's start.
  */
-export function renderSfx(stereo, item, { rangeStart = 0 } = {}) {
+export function renderSfx(stereo, item, { rangeStart = 0, power = "strong", levelFinish = 1 } = {}) {
   const raw = landmarks(stereo);
   if (raw.silent) throw new Error("SILENT_AUDIO");
   const loop = item.category === "ambience" && item.duration > stereo[0].length / RATE + 0.05 ? item.duration : 0;
   const source = loop ? loopTo(stereo, loop) : stereo;
   const trimStart = item.trimStart ?? (item.category === "ambience" ? 0 : Math.max(0, raw.onset - 0.004));
-  const settings = { ...clipSettings(item), trimStart, normalize: -1 };
-  const { channels, duration } = renderClip(source, settings, presetFx(item.preset));
+  const settings = { ...clipSettings(item), trimStart }, production = productionFor(item.category, power, levelFinish);
+  const { channels, duration } = renderClip(source, settings, presetFx(item.preset), productionOptions(production));
   const mark = landmarks(channels);
   const offset = item.sync === "peak" ? mark.peak : item.sync === "end" ? mark.end : 0;
   let start = item.time - offset + (item.nudge || 0), out = channels, lead = 0;
@@ -24,7 +41,7 @@ export function renderSfx(stereo, item, { rangeStart = 0 } = {}) {
     lead = start - rangeStart;
     start = rangeStart;
   }
-  return { channels: out, start, duration: Math.min(duration, out[0].length / RATE), settings, lead, loop };
+  return { channels: out, start, duration: Math.min(duration, out[0].length / RATE), settings, lead, loop, production };
 }
 
 /** The editable part of a planned sound, shared with the clip editor. */
@@ -34,6 +51,7 @@ export function clipSettings(item) {
     intensity: item.intensity,
     gain: item.gain,
     pan: item.pan,
+    panEnd: item.panEnd ?? null,
     fadeIn: item.fadeIn,
     fadeOut: item.fadeOut,
     fadeCurve: item.fadeCurve || "smooth",
@@ -100,29 +118,30 @@ const OVERLAP = { crossfade: 2, build: 1.2, drop: 0.08, hard_cut: 0.03 };
  * Cut music to its sections. `sources` maps section id to audio, or holds one
  * continuous piece under "score" that already follows the sections.
  * Neighbouring clips overlap for the crossfade, so they alternate between tracks.
+ * `hits` are the times of big impacts: the music makes room for each one, and
+ * falls silent just before a drop.
  */
-export function buildMusic(sections, sources, { speech = [], duckDb = -9 } = {}) {
+export function buildMusic(sections, sources, { speech = [], duckDb = -9, hits = [], power = "strong", dropGaps = false } = {}) {
   if (!sections.length) return [];
-  const level = (stereo) => {
-    let s = 0;
-    for (let i = 0; i < stereo[0].length; i += 7) s += stereo[0][i] ** 2 + stereo[1][i] ** 2;
-    return Math.sqrt(s / ((stereo[0].length / 7) * 2)) || 1e-6;
-  };
+  const lift = (POWER[power] || POWER.strong).gain / 2, target = (s) => musicTarget(s.energy) + s.gain + lift;
+  const slice = (stereo, from, to) => stereo.map((c) => c.subarray(Math.max(0, Math.round(from * RATE)), Math.round(to * RATE)));
   const clips = [];
   if (sources.score) {
     const from = sections[0].start, length = Math.round((sections[sections.length - 1].end - from) * RATE);
     const fitted = sources.score.map((c) => c.slice(0, length));
-    const gain = dbToGain(-16) / level(fitted);
-    // Follow each section's own level with short ramps instead of steps.
+    // Bring each section to its loudness, but keep most of the performance's own dynamics.
+    const wanted = sections.map((s) => target(s) - loudness(slice(fitted, s.start - from, s.end - from), 3));
+    const middle = wanted.reduce((sum, g) => sum + g, 0) / wanted.length;
+    const gains = wanted.map((g) => dbToGain(Math.max(middle - 6, Math.min(middle + 6, g))));
     const ramp = 0.6 * RATE;
     fitted.forEach((c) => {
       let index = 0;
       for (let i = 0; i < c.length; i++) {
         const t = from + i / RATE;
         while (index < sections.length - 1 && t >= sections[index].end) index++;
-        const now = dbToGain(sections[index].gain + 16), before = index ? dbToGain(sections[index - 1].gain + 16) : now;
-        const into = Math.min(1, ((t - sections[index].start) * RATE) / ramp);
-        c[i] *= gain * (before + (now - before) * into);
+        const before = index ? gains[index - 1] : gains[0];
+        const length = sections[index].transition === "drop" ? 0.02 * RATE : ramp;
+        c[i] *= before + (gains[index] - before) * Math.min(1, ((t - sections[index].start) * RATE) / length);
       }
     });
     clips.push({ id: "score", start: from, channels: fitted, track: 0, fadeIn: 0.4, fadeOut: 2 });
@@ -134,14 +153,17 @@ export function buildMusic(sections, sources, { speech = [], duckDb = -9 } = {})
       const start = i ? s.start - head / 2 : s.start;
       const end = s.end + tail / 2;
       const fitted = loopTo(source, end - start).map((c) => c.slice(0, Math.round((end - start) * RATE)));
-      const gain = dbToGain(s.gain) / level(fitted);
-      fitted.forEach((c) => c.forEach((v, k) => (c[k] = v * gain)));
+      matchLoudness(fitted, target(s), 3);
       clips.push({ id: s.id, start, channels: fitted, track: i % 2, fadeIn: head, fadeOut: next ? tail : 2 });
     });
   }
+  const talking = (t) => speech.some((s) => t > s.start - 0.5 && t < s.end + 0.2);
+  const gaps = dropGaps ? sections.slice(1).filter((s) => s.transition === "drop" && !talking(s.start)).map((s) => ({ start: s.start - 0.26, end: s.start - 0.012 })) : [];
   for (const c of clips) {
     fade(c.channels, c.fadeIn, c.fadeOut);
     duck(c.channels, c.start, speech, duckDb);
+    duck(c.channels, c.start, hits.map((t) => ({ start: t, end: t + 0.14 })), -5, 0.03, 0.55);
+    duck(c.channels, c.start, gaps, -48, 0.07, 0.01);
     limit(c.channels);
     c.duration = c.channels[0].length / RATE;
   }

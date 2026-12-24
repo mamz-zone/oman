@@ -10,7 +10,7 @@ import { fromUtf8, toBase64 } from "../src/services/bytes.js";
 const events = [{ id: "E1", time: 3, abrupt: true, type: "cut", strength: 1, endTime: 3 }, { id: "E2", time: 4.52, abrupt: true, type: "element", strength: 0.03, endTime: 4.52 }];
 const ctx = (over = {}) => ({ level: "pro", start: 0, end: 12, fps: 25, events, speech: [], ...over });
 const sound = (over = {}) => ({ event_id: "E1", time: 2.7, sync: "peak", category: "whoosh", label: "x", reason: "", prompt: "airy whoosh", reuse_key: "w", duration: 1, gain: -10, pan: 0, preset: "none", intensity: 50, fade_in: 0, fade_out: 0.1, importance: 5, ...over });
-const section = (start, end, energy, over = {}) => ({ start, end, energy, mood: "m", styles: [`style ${energy}`], transition: "crossfade", gain: -18, ...over });
+const section = (start, end, energy, over = {}) => ({ start, end, energy, mood: "m", styles: [`style ${energy}`], transition: "crossfade", gain: 0, ...over });
 const noise = (seconds, f = () => 0.4) => { let s = 9; const x = Float32Array.from({ length: Math.round(seconds * RATE) }, (_, i) => (((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1) * f(i / RATE)); return [x, x.slice()]; };
 const rms = (x, a, b) => { let s = 0; for (let i = Math.round(a * RATE); i < Math.round(b * RATE); i++) s += x[i] ** 2; return Math.sqrt(s / ((b - a) * RATE)); };
 
@@ -21,7 +21,7 @@ test("times come from measured events, not from the planner", () => {
 test("hostile or broken values are bounded", () => {
   const { sfx } = normalizePlan({ sfx: [sound({ gain: 900, pan: "left", duration: -4, preset: "../x", intensity: NaN, event_id: "E99", time: 5.013 }), sound({ prompt: "" }), sound({ event_id: null, time: 400 }), sound({ event_id: null, time: "1" })] }, ctx());
   assert.equal(sfx.length, 1);
-  assert.deepEqual([sfx[0].gain, sfx[0].pan, sfx[0].duration, sfx[0].preset, sfx[0].time], [6, 0, 0.5, "none", 5]);
+  assert.deepEqual([sfx[0].gain, sfx[0].pan, sfx[0].duration, sfx[0].preset, sfx[0].time], [8, 0, 0.5, "none", 5]);
   assert.throws(() => normalizePlan({ hello: 1 }, ctx()), /PLAN_INVALID/);
   assert.throws(() => normalizePlan(null, ctx()), /PLAN_INVALID/);
 });
@@ -30,12 +30,13 @@ test("level limits density and layers, keeping the most important", () => {
   const count = (level) => normalizePlan({ sfx: many }, ctx({ level })).sfx.length;
   assert.ok(count("simple") === 2 && count("simple") < count("medium") && count("medium") < count("pro"));
   const stack = [9, 8, 7, 6].map((importance) => sound({ importance, prompt: `p${importance}` }));
-  assert.deepEqual(normalizePlan({ sfx: stack }, ctx()).sfx.map((s) => s.importance), [9, 8, 7]);
+  assert.equal(normalizePlan({ sfx: [...stack, sound({ importance: 5, prompt: "p5" })] }, ctx()).sfx.length, 4, "four layers at most");
+  assert.deepEqual(normalizePlan({ sfx: stack }, ctx({ level: "medium" })).sfx.map((s) => s.importance), [9, 8]);
   assert.equal(normalizePlan({ sfx: stack }, ctx({ level: "simple" })).sfx.length, 1);
 });
 test("sounds under speech are lowered", () => {
   const at = (speech) => normalizePlan({ sfx: [sound()] }, ctx({ speech })).sfx[0].gain;
-  assert.equal(at([]) - at([{ start: 2, end: 4 }]), 3);
+  assert.equal(at([]) - at([{ start: 2, end: 4 }]), 4);
 });
 test("music follows the level", () => {
   const raw = [section(0, 4, 2), section(4.01, 8, 9, { transition: "drop" }), section(8, 11, 3)];
@@ -50,8 +51,8 @@ test("windows merge into one continuous score", () => {
   const b = normalizePlan({ sfx: [], music: [section(12, 24, 6)] }, ctx({ level: "medium", start: 12, end: 24 }));
   const plan = mergePlans([a, b], "medium");
   assert.deepEqual([plan.music.length, plan.music[0].end, plan.sfx[0].id], [1, 24, "S1"]);
-  const windows = splitWindows([{ time: 63, abrupt: true }], 0, 200, "pro");
-  assert.equal(windows[0].end, 63);
+  const windows = splitWindows([{ time: 43, abrupt: true }], 0, 200, "pro");
+  assert.equal(windows[0].end, 43);
   assert.equal(windows[windows.length - 1].end, 200);
   windows.slice(1).forEach((w, i) => assert.equal(w.start, windows[i].end));
 });
@@ -91,14 +92,14 @@ test("music dips under speech and recovers", () => {
   assert.ok(Math.abs(20 * Math.log10(under / open) + 12) < 0.5 && Math.abs(after / open - 1) < 0.05);
 });
 test("separate tracks crossfade; one score follows section levels", () => {
-  const sections = [{ ...section(0, 6, 2, { gain: -24 }), id: "M1" }, { ...section(6, 12, 9, { gain: -14 }), id: "M2" }];
+  const sections = [{ ...section(0, 6, 2), id: "M1" }, { ...section(6, 12, 9), id: "M2" }];
   const [a, b] = buildMusic(sections, { M1: noise(9), M2: noise(9) }, {});
   assert.deepEqual([a.track, b.track, b.start], [0, 1, 5]);
   assert.ok(Math.abs(a.start + a.duration - 7) < 0.01 && Math.abs(b.start + b.duration - 12) < 0.01);
   const [score] = buildMusic(sections, { score: noise(12.4) }, {});
   assert.ok(Math.abs(score.duration - 12) < 0.01);
   const step = 20 * Math.log10(rms(score.channels[0], 7.5, 9.5) / rms(score.channels[0], 2, 4));
-  assert.ok(Math.abs(step - 10) < 0.6, `${step} dB`);
+  assert.ok(Math.abs(step - 7.7) < 0.6, `${step} dB`);
 });
 test("composition plan keeps the edit's exact length within API limits", () => {
   const { chunks } = compositionPlan([section(0, 7.48, 2), section(7.48, 250.48, 9, { transition: "drop" })]);

@@ -38,6 +38,12 @@ export async function getBalance(key) {
   }
 }
 
+/** Best output the plan includes: WAV from Pro, 192 kbps from Creator, 128 kbps below. */
+export function bestFormat(tier) {
+  if (/pro|scale|business|enterprise|growing/i.test(tier || "")) return "wav_48000";
+  return /creator/i.test(tier || "") ? "mp3_44100_192" : "mp3_44100_128";
+}
+
 /**
  * Generate, or return the earlier recording of an identical request: a repeat
  * run never pays twice. `variation` asks for a new take on purpose.

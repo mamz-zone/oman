@@ -4,16 +4,16 @@
 
 إضافة لبريمير برو تقرأ التايملاين، وتحدد لحظات القطع وظهور الأيقونات والانتقالات بدقة الفريم. يصمم Claude المؤثرات المناسبة، ويولّدها ElevenLabs، ثم توضع في مكانها على مسارات منفصلة.
 
-<img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع">
+<img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** اختُبرت الإضافة على محاكاة لبريمير، ولم تُجرَّب بعد داخل بريمير نفسه. جرّبها أولًا على نسخة من مشروعك.
+> **الحالة:** الإصدار 1.1 مبني على ملاحظات من تشغيل حقيقي داخل بريمير، واختُبر على محاكاة له. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
 - Premiere Pro 25.6 أو أحدث، على Windows أو macOS.
 - مفتاح ElevenLabs API بصلاحيات Sound Effects وMusic وUser Read.
 - واحد من اثنين لربط Claude:
-  - **Claude Code** مسجّل باشتراكك في Claude، دون مفتاح.
+  - **تطبيق Claude** على الكمبيوتر باشتراك يشمل Claude Code، دون مفتاح.
   - **مفتاح Claude API**، ويُحسب حسب الاستخدام.
 
 ## التثبيت
@@ -30,16 +30,28 @@
 1. افتح التسلسل، واختر المستوى ونوع الفيديو. اكتب توجيهاتك إن أردت.
 2. حدد المسارات التي فيها كلام، لتنخفض الموسيقى تحتها.
 3. اضغط «حلّل التايملاين».
-4. إذا اخترت Claude Code، انسخ الأمر الظاهر والصقه في الطرفية. تكمل الإضافة وحدها عندما ينتهي.
+4. يُفتح تطبيق Claude على مجلد العمل والطلب مكتوب فيه. وافق على المجلد واضغط إرسال، وستكمل الإضافة وحدها عندما ينتهي.
 5. راجع الخطة، ثم «ولّد الأصوات»، ثم اسمعها وضعها على التايملاين.
 
 في الوضع التلقائي تُنفَّذ الخطوة الخامسة دون سؤال.
 
 | المستوى | المؤثرات | الموسيقى |
 |---|---|---|
-| بسيط | حتى 9 في الدقيقة، خفيفة | بدون |
-| متوسط | حتى 18 في الدقيقة، بطبقتين | ثابتة |
-| احترافي | حتى 36 في الدقيقة، بثلاث طبقات | أقسام تتنقل بين الهادئ والحماسي |
+| بسيط | حتى 10 في الدقيقة، خفيفة | بدون |
+| متوسط | حتى 24 في الدقيقة، بطبقتين | ثابتة |
+| احترافي | حتى 60 في الدقيقة، بأربع طبقات، مع عمق وتصاعد لكل ضربة كبيرة | أقسام تتنقل بين الهادئ والحماسي، وتفسح المجال للضربات |
+
+«قوة الأصوات» (طبيعي، قوي، ضخم) تتحكم في علوّ المكس كله. كل صوت يُضبط على العلوّ المناسب لنوعه بمعيار LUFS، ولا يتجاوز -1 dB.
+
+### مكتبة الأصوات
+
+قبل التوليد، تبحث الإضافة في كل صوت ولّدته من قبل وفي مجلد أصواتك الذي تحدده في الإعدادات. الصوت الموجود لا يستهلك رصيدًا.
+
+لا تتيح ElevenLabs البحث في مكتبتها العامة عبر API. لذلك يفتح زر «ابحث في مكتبة ElevenLabs» الصفحة المناسبة للصوت، وعندما تنزّل ملفًا منها تلتقطه الإضافة وتضعه مكانه.
+
+### الفحص
+
+تبويب «الفحص» يجرّب كل خطوة داخل بريمير ويحدد الاستدعاء الذي فشل. «فحص كامل» يجرّب التعديل أيضًا في تسلسل مؤقت ثم يحذفه. يمكنك إرسال التقرير إلى Claude بزر واحد ليشرح العطل وحله، ولا يتضمن التقرير مفاتيحك.
 
 ### تعديل أي صوت
 
@@ -54,7 +66,7 @@
 - **الملفات** تُحفظ في مجلد `SFX Director` بجوار مشروعك. لا تحذفه، فالمقاطع مرتبطة به.
 - **المفاتيح** مشفّرة على جهازك، ولا تُرسل إلا إلى Claude وElevenLabs.
 - **الموسيقى** المولّدة كمقطوعة واحدة حدها 10 دقائق.
-- لا تشغّل الإضافة Claude Code بنفسها ولا تصل إلى حسابك، لأن [شروط Anthropic](https://code.claude.com/docs/en/legal-and-compliance) لا تسمح للإضافات بتمرير الطلبات عبر اشتراك المستخدم.
+- لا ترسل الإضافة الطلب إلى Claude بدلًا منك ولا تصل إلى حسابك، لأن [شروط Anthropic](https://code.claude.com/docs/en/legal-and-compliance) لا تسمح للإضافات بتمرير الطلبات عبر اشتراك المستخدم.
 
 </div>
 
@@ -62,9 +74,9 @@
 
 A Premiere Pro panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** tested against a simulated Premiere, not yet inside Premiere itself. Try it on a copy of your project first.
+**Status:** version 1.1 follows feedback from a real run inside Premiere and is tested against a simulated one. If something fails, run **Full check** in the **Check** tab and send the report.
 
-Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read), and either Claude Code signed in to your Claude plan or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
+Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
 
 ### Development
 

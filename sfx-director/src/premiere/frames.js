@@ -2,6 +2,7 @@ import { decodeBmp, frameSignature } from "../core/bmp.js";
 import { AppError } from "../services/errors.js";
 import { clearGenerated, ensureDir, exists, isWindows, join, readBytes, remove, tempDir } from "../services/files.js";
 import { ppro, sleep } from "../services/host.js";
+import { log } from "../services/log.js";
 
 const SCAN_LONG_EDGE = 192, PLAN_LONG_EDGE = 560;
 
@@ -31,9 +32,14 @@ export class FrameExporter {
       const { sequence, fps } = this.timeline, path = join(this.dir, name);
       // Aim at the middle of the frame so rounding can never select its neighbour.
       const time = ppro().TickTime.createWithSeconds((frame + 0.5) / fps);
-      const ok = await ppro().Exporter.exportSequenceFrame(sequence, time, name, this.folder, size.width, size.height);
+      const started = Date.now(), ok = await ppro().Exporter.exportSequenceFrame(sequence, time, name, this.folder, size.width, size.height);
       for (let wait = 0; wait < 40; wait++) {
-        if (await exists(path)) return path;
+        if (await exists(path)) {
+          this.count = (this.count || 0) + 1;
+          this.totalMs = (this.totalMs || 0) + Date.now() - started;
+          if (this.count % 50 === 1) log("frames", `Exported ${name}`, `${this.count} frames, ${Math.round(this.totalMs / this.count)} ms each`);
+          return path;
+        }
         await sleep(25);
       }
       throw new AppError("FRAME_EXPORT", `${name} (${ok})`);

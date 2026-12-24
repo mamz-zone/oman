@@ -1,5 +1,6 @@
 import { CATEGORIES, LEVELS, SYNC } from "./levels.js";
 import { PRESETS } from "./presets.js";
+import { layerHeroMoments, varyRepeats } from "./production.js";
 import { round } from "./analysis.js";
 
 const num = (v, fallback, lo, hi) => {
@@ -43,7 +44,8 @@ export function normalizePlan(raw, ctx) {
       if (time < ctx.start - 0.01 || time > ctx.end + 0.01) return null;
       time = Math.round(Math.max(ctx.start, Math.min(ctx.end, time)) * ctx.fps) / ctx.fps;
       const category = CATEGORIES.includes(item.category) ? item.category : "foley";
-      const duck = speaking(time) && category !== "sub" ? 3 : 0;
+      const duck = speaking(time) && category !== "sub" ? 4 : 0;
+      const pan = round(num(item.pan, 0, -1, 1), 2);
       return {
         eventId: event ? event.id : null,
         time: round(time, 4),
@@ -54,8 +56,11 @@ export function normalizePlan(raw, ctx) {
         prompt,
         reuseKey: text(item.reuse_key, 60) || prompt,
         duration: round(num(item.duration, 1.5, 0.5, category === "ambience" ? 600 : 22), 2),
-        gain: round(num(item.gain, -12, -40, 6) + level.gainOffset - duck, 1),
-        pan: round(num(item.pan, 0, -1, 1), 2),
+        libraryId: ctx.library && ctx.library.has(item.library_id) ? item.library_id : null,
+        libraryQuery: text(item.library_query, 60),
+        gain: round(num(item.gain, 0, -12, 8) + level.gainOffset - duck, 1),
+        pan,
+        panEnd: round(num(item.pan_end, pan, -1, 1), 2),
         preset: PRESETS[item.preset] ? item.preset : "none",
         intensity: Math.round(num(item.intensity, 60, 0, 100)),
         fadeIn: round(num(item.fade_in, 0.005, 0, 10), 3),
@@ -76,6 +81,7 @@ export function normalizePlan(raw, ctx) {
     if (together < level.maxLayers) kept.push(item);
   }
   sfx = kept.sort((a, b) => a.time - b.time);
+  if (level.heroLayers) sfx = layerHeroMoments(sfx, { start: ctx.start, speech: ctx.speech, language: ctx.language });
 
   const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map((s) => ({
     start: num(s.start, ctx.start, ctx.start, ctx.end),
@@ -106,7 +112,7 @@ export function normalizeMusic(raw, ctx) {
       mood: text(s.mood, 60),
       styles: (Array.isArray(s.styles) ? s.styles : []).map((x) => text(x, 100)).filter(Boolean).slice(0, 16),
       transition: ["crossfade", "build", "drop", "hard_cut"].includes(s.transition) ? s.transition : "crossfade",
-      gain: round(num(s.gain, -18, -40, 0), 1),
+      gain: round(num(s.gain, 0, -10, 6), 1),
       file: null,
     }))
     .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start && s.styles.length)
@@ -138,6 +144,7 @@ export function mergePlans(plans, level) {
     else music.push({ ...section });
   }
   const sfx = plans.flatMap((p) => p.sfx).sort((a, b) => a.time - b.time);
+  varyRepeats(sfx);
   sfx.forEach((s, i) => (s.id = `S${i + 1}`));
   music.forEach((m, i) => (m.id = `M${i + 1}`));
   return { summary: plans.map((p) => p.summary).filter(Boolean).join("\n"), scenes: plans.flatMap((p) => p.scenes), sfx, music };
@@ -145,18 +152,24 @@ export function mergePlans(plans, level) {
 
 const MAX_GENERATED = 22;
 
-/** Unique ElevenLabs requests needed for the enabled sounds, so repeats are paid for once. */
-export function generationJobs(sfx) {
+/**
+ * Unique ElevenLabs requests needed for the enabled sounds, so repeats are paid
+ * for once. Sounds found in the user's library need none. `takes` recordings are
+ * requested for the most important moments, and the best one is used.
+ */
+export function generationJobs(sfx, takes = 1) {
   const jobs = new Map();
-  for (const item of sfx.filter((s) => s.enabled)) {
+  for (const item of sfx.filter((s) => s.enabled && !s.libraryId)) {
     const loop = item.duration > MAX_GENERATED;
     const seconds = loop ? MAX_GENERATED : item.duration;
     const key = `${item.reuseKey}|${item.prompt}|${loop}`;
+    const wanted = item.importance >= 8 && item.category !== "ambience" && !item.layer ? takes : 1;
     const job = jobs.get(key);
     if (job) {
       job.seconds = Math.max(job.seconds, seconds);
+      job.takes = Math.max(job.takes, wanted);
       job.items.push(item);
-    } else jobs.set(key, { prompt: item.prompt, seconds, loop, items: [item] });
+    } else jobs.set(key, { prompt: item.prompt, seconds, loop, takes: wanted, items: [item] });
   }
   return [...jobs.values()];
 }

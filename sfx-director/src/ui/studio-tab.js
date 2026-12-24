@@ -1,10 +1,14 @@
 import { LEVELS, STYLES } from "../core/levels.js";
+import { POWER } from "../core/loudness.js";
 import { PRESET_IDS } from "../core/presets.js";
 import { Session, estimateCredits, removeEarlier } from "../pipeline.js";
 import { playPreview } from "../premiere/preview.js";
 import { movePlayhead } from "../premiere/timeline.js";
-import { basename, cleanPath } from "../services/files.js";
+import { basename } from "../services/files.js";
+import { copyText } from "../services/clipboard.js";
+import { openClaudeApp } from "../services/claude-code.js";
 import { uxp } from "../services/host.js";
+import { chooseFile, downloadsFolder, pickFromElevenLabs } from "../services/library.js";
 import { button, field, h, mount, press, segmented, select, slider, toggle } from "./dom.js";
 import { COLORS, drawStrip } from "./draw.js";
 import { pan } from "./clip-tab.js";
@@ -45,6 +49,8 @@ export function studioTab(app) {
       h("div", { class: "levels row" }, Object.keys(LEVELS).map((id) =>
         press({ class: `level${s.level === id ? " on" : ""}`, role: "radio", "aria-checked": String(s.level === id), onPress: () => set("level")(id) }, art(id), h("div", { class: "level-name" }, t(`level.${id}`))))),
       h("div", { class: "hint" }, t(`level.${s.level}.note`)),
+      s.level !== "simple" && field(t("power.title"), segmented(Object.keys(POWER).map((id) => [id, t(`power.${id}`)]), s.power, set("power"))),
+      level.takes > 1 && toggle(t("takes.toggle"), s.bestOfTwo, set("bestOfTwo")),
       h("div", { class: "section-title" }, t("style.title")),
       h("div", { class: "chips" }, STYLES.map((id) => press({ class: `chip${s.style === id ? " on" : ""}`, onPress: () => set("style")(id) }, t(`style.${id}`)))),
       field(t("notes.title"), h("textarea", { class: "textarea", placeholder: t("notes.placeholder"), "aria-label": t("notes.title"), value: st.notes, onInput: (e) => (st.notes = e.target.value) })),
@@ -99,25 +105,46 @@ export function studioTab(app) {
     const bar = h("div", { class: "bar-fill", style: { width: `${Math.round(g.fraction * 100)}%` } });
     stageBox.bar = bar;
     if (g.stage === "waiting") {
+      const openApp = () => app.guard(() => openClaudeApp(g.root, "sfx", s.language), { alongside: true });
       mount(stageBox,
-        h("div", { class: "stage-title" }, t("code.title")),
-        h("div", { class: "body" }, t("code.step1")),
-        h("div", { class: "command" }, g.command.split("\n").map((line) => h("div", {}, line))),
-        h("div", { class: "row actions" },
-          button(t("code.copy"), () => app.guard(async () => { await copyText(g.command); app.notify(t("code.copied"), "good"); }), { kind: "primary" }),
-          button(t("code.folder"), () => uxp().shell.openPath(g.root))),
-        h("div", { class: "body" }, t("code.step2")),
-        g.rejected && h("div", { class: "note warn" }, t("code.rejected", { error: g.rejected })));
+        h("div", { class: "stage-title" }, t("app.title")),
+        h("div", { class: "body" }, t("app.text")),
+        button(t("app.open"), openApp, { kind: "primary wide" }),
+        h("div", { class: "body" }, t("app.again")),
+        g.rejected && h("div", { class: "note warn" }, t("code.rejected", { error: g.rejected })),
+        h("div", { class: "row links" }, button(t(st.terminal ? "code.hide" : "code.show"), () => { st.terminal = !st.terminal; stageShown = ""; paintStage(); }, { kind: "link" })),
+        st.terminal && terminalHelp(g));
+      if (!st.opened) {
+        st.opened = true;
+        openApp();
+      }
       return;
     }
     const title = t(`stage.${g.stage}`) + (g.parts > 1 ? ` ${g.part}/${g.parts}` : "");
     mount(stageBox, h("div", { class: "stage-title" }, title), h("div", { class: "bar" }, bar));
   }
 
+  /** The same job through a terminal, for people who prefer it. The box can also be selected by hand. */
+  const terminalHelp = (g) => {
+    const box = h("textarea", { class: "textarea command", "aria-label": t("code.step1"), value: g.command });
+    return [
+      h("div", { class: "body" }, t("code.step1")),
+      h("div", { class: "field" }, box),
+      h("div", { class: "row actions" },
+        button(t("code.copy"), async () => {
+          const result = await copyText(g.command);
+          app.notify(t(result.ok ? "code.copied" : "code.copyfail"), result.ok ? "good" : "warn");
+          if (!result.ok) box.focus();
+        }),
+        button(t("code.folder"), () => uxp().shell.openPath(g.root))),
+    ];
+  };
+
   async function run(work, back) {
     cancelled = false;
     st.view = "running";
     st.stage = null;
+    st.opened = false;
     draw();
     await app.idle();
     const ok = await app.guard(work);
@@ -162,7 +189,7 @@ export function studioTab(app) {
 
   function review() {
     const { plan, session } = st, credits = estimateCredits(plan, s), filesMissing = plan.music.length && s.musicSource === "files" && !plan.music.some((m) => m.file);
-    const strip = drawStrip(app.width(), { ...session.range, energy: session.scan.energy, sfx: plan.sfx, music: plan.music, speech: session.speech });
+    const strip = drawStrip({ ...session.range, energy: session.scan.energy, sfx: plan.sfx, music: plan.music, speech: session.speech });
     const nothing = !plan.sfx.some((x) => x.enabled) && !plan.music.length;
     return [
       strip,
@@ -172,7 +199,7 @@ export function studioTab(app) {
       plan.sfx.length ? plan.sfx.map(soundRow) : h("div", { class: "hint" }, t("review.empty")),
       plan.music.length > 0 && [h("div", { class: "section-title" }, t("review.music")), plan.music.map(musicRow)],
       h("div", { class: "footer" },
-        !st.generated && h("div", { class: "hint" }, t("review.credits", { sounds: credits.sounds, credits: credits.sfxCredits.toLocaleString("en-US") }), " ",
+        !st.generated && h("div", { class: "hint" }, credits.stored > 0 && `${t("review.stored", { n: credits.stored })} `, t("review.credits", { sounds: credits.sounds, credits: credits.sfxCredits.toLocaleString("en-US") }), " ",
           credits.musicCredits ? `+ ${credits.musicCredits.toLocaleString("en-US")}` : credits.musicSeconds ? t("review.music.unknown") : null, " ", !credits.measured && t("review.credits.approx")),
         filesMissing ? h("div", { class: "hint bad" }, t("music.pickfirst")) : null,
         h("div", { class: "row" },
@@ -189,23 +216,44 @@ export function studioTab(app) {
       press({ class: `check${item.enabled ? " on" : ""}`, role: "checkbox", "aria-checked": String(item.enabled), "aria-label": t("item.enable"), onPress: () => { item.enabled = !item.enabled; draw(); } }),
       press({ class: "time", onPress: () => app.guard(() => movePlayhead(item.time)) }, clock(item.time)),
       h("div", { class: "dot", style: { backgroundColor: COLORS[item.category] } }),
-      press({ class: "grow sound-name", "aria-expanded": String(open), onPress: () => { st.open = open ? null : item.id; draw(); } }, rtl(item.label), h("div", { class: "sound-reason" }, rtl(item.reason || t(`cat.${item.category}`)))),
+      press({ class: "grow sound-name", "aria-expanded": String(open), onPress: () => { st.open = open ? null : item.id; draw(); } }, rtl(item.label), h("div", { class: "sound-reason" }, rtl(item.reason) || t(`cat.${item.category}`)), item.libraryId && h("div", { class: "badge" }, t("lib.badge"))),
       item.audio && button(t("item.listen"), () => app.guard(() => playPreview(st.session.render(item).channels)), { kind: "small" }),
       button(t(open ? "item.close" : "item.edit"), () => { st.open = open ? null : item.id; draw(); }, { kind: "small" }));
     return h("div", { class: `sound${open ? " open" : ""}${item.enabled ? "" : " off"}` }, head, item.error && h("div", { class: "hint bad" }, t("item.failed", { error: errorText({ code: item.error }) })), open && details(item));
   }
+
+  /** Open the ElevenLabs library at the right page, then use whatever the user downloads. */
+  const findInLibrary = (item) =>
+    app.guard(async () => {
+      let stop = false;
+      const folder = downloadsFolder(s);
+      app.notify([t("lib.waiting", { folder: basename(folder) }), button(t("run.cancel"), () => (stop = true), { kind: "small" })], "row");
+      const path = await pickFromElevenLabs(item.libraryQuery || t(`cat.${item.category}`), folder, () => stop);
+      app.notify(null);
+      if (path) await useFile(item, path);
+    });
+  const useFile = async (item, path) => {
+    await st.session.useFile(item, path, { describe: `${item.libraryQuery || item.category}: ${basename(path)}` });
+    draw();
+    await playPreview(st.session.render(item).channels);
+  };
 
   function details(item) {
     const put = (key) => (v) => (item[key] = v), changed = h("div", { class: "hint" });
     return h("div", { class: "details" },
       field(t("item.prompt"), h("textarea", { class: "textarea ltr", "aria-label": t("item.prompt"), value: item.prompt, onInput: (e) => { item.prompt = e.target.value; item.reuseKey = item.id; if (item.audio) mount(changed, t("item.prompt.changed")); } })),
       changed,
-      item.audio && button(t("item.regenerate"), () => app.guard(async () => { await st.session.regenerate(item); draw(); await playPreview(st.session.render(item).channels); })),
+      h("div", { class: "row actions" },
+        button(t("lib.search"), () => findInLibrary(item), { kind: "small" }),
+        button(t("lib.file"), () => app.guard(async () => { const path = await chooseFile(); if (path) await useFile(item, path); }), { kind: "small" }),
+        item.libraryId && !st.generated && button(t("lib.generate"), () => { item.libraryId = null; item.audio = null; draw(); }, { kind: "small" })),
+      st.generated && button(t("item.regenerate"), () => app.guard(async () => { await st.session.regenerate(item); draw(); await playPreview(st.session.render(item).channels); })),
       !item.audio && slider(t("item.duration"), { min: 0.5, max: item.category === "ambience" ? 120 : 22, step: 0.1, value: item.duration, format: sec, onInput: put("duration") }),
       field(t("item.preset"), select(PRESET_IDS.map((id) => [id, t(`preset.${id}`)]), item.preset, put("preset"), t("item.preset"))),
       slider(t("item.intensity"), { min: 0, max: 100, step: 1, value: item.intensity, format: (v) => `${v}%`, onInput: put("intensity") }),
-      slider(t("item.gain"), { min: -40, max: 6, step: 0.5, value: item.gain, format: db, onInput: put("gain") }),
-      slider(t("item.pan"), { min: -1, max: 1, step: 0.05, value: item.pan, format: pan, onInput: put("pan") }),
+      slider(t("item.gain"), { min: -18, max: 12, step: 0.5, value: item.gain, format: db, reset: 0, onInput: put("gain") }),
+      slider(t("item.pan"), { min: -1, max: 1, step: 0.05, value: item.pan, format: pan, reset: 0, onInput: put("pan") }),
+      slider(t("item.panend"), { min: -1, max: 1, step: 0.05, value: item.panEnd ?? item.pan, format: pan, reset: 0, onInput: put("panEnd") }),
       slider(t("item.fadein"), { min: 0, max: Math.max(1, item.duration), step: 0.01, value: item.fadeIn, format: sec, onInput: put("fadeIn") }),
       slider(t("item.fadeout"), { min: 0, max: Math.max(1, item.duration), step: 0.01, value: item.fadeOut, format: sec, onInput: put("fadeOut") }),
       slider(t("item.nudge"), { min: -1, max: 1, step: 0.01, value: item.nudge || 0, format: sec, onInput: put("nudge") }),
@@ -219,14 +267,14 @@ export function studioTab(app) {
       s.musicSource === "files"
         ? h("div", { class: "row file" }, button(t("music.file.choose"), () => pickMusic(m), { kind: "small" }), h("div", { class: "grow hint" }, m.file ? basename(m.file) : t("music.file.formats")))
         : !st.generated && field(t("music.styles"), h("input", { type: "text", class: "input ltr", "aria-label": t("music.styles"), value: m.styles.join(", "), onInput: (e) => { const styles = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); if (styles.length) m.styles = styles; } })),
-      slider(t("item.gain"), { min: -40, max: 0, step: 0.5, value: m.gain, format: db, onInput: (v) => (m.gain = v) }));
+      slider(t("item.gain"), { min: -12, max: 12, step: 0.5, value: m.gain, format: db, reset: 0, onInput: (v) => (m.gain = v) }));
   }
 
   const pickMusic = (m) =>
     app.guard(async () => {
-      const file = await uxp().storage.localFileSystem.getFileForOpening({ types: ["mp3", "wav", "aif", "aiff"] });
-      if (!file) return;
-      m.file = cleanPath(file.nativePath);
+      const path = await chooseFile();
+      if (!path) return;
+      m.file = path;
       draw();
     });
 
@@ -238,6 +286,7 @@ export function studioTab(app) {
       h("div", { class: "stage-title" }, t("done.title")),
       h("div", { class: "body" }, t("done.text", { sounds: st.placed.sounds, music: st.placed.music })),
       o.spent ? h("div", { class: "body" }, t("done.spent", { n: o.spent.toLocaleString("en-US"), left: o.balance.left.toLocaleString("en-US") })) : o.spent === 0 ? h("div", { class: "body" }, t("done.free")) : null,
+      o.reused > 0 && h("div", { class: "body" }, t("done.reused", { n: o.reused })),
       failed > 0 && h("div", { class: "note warn" }, t("done.failed", { n: failed })),
       h("div", { class: "body" }, t("done.next")),
       h("div", { class: "row actions" }, button(t("done.edit"), () => app.show("clip"), { kind: "primary" }), button(t("run.again"), () => { st.view = "setup"; draw(); inspect(); })),
@@ -248,9 +297,4 @@ export function studioTab(app) {
   draw();
   if (st.view === "setup" && !st.source) inspect();
   return root;
-}
-
-async function copyText(text) {
-  // UXP's write() takes a plain object keyed by type.
-  await navigator.clipboard.write({ "text/plain": text });
 }
