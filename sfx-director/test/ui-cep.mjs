@@ -27,7 +27,7 @@ cpSync(process.env.PANEL || `${root}dist-cep`, panel, { recursive: true });
 
 const app = join(work, "app");
 mkdirSync(app);
-await build({ stdin: { contents: `export { createCep } from "./test/mock-cep.mjs";`, resolveDir: root }, bundle: true, platform: "node", format: "cjs", outfile: join(app, "mock.js"), define: { "import.meta.url": "globalThis.__root" }, target: "node14", logLevel: "error" });
+await build({ stdin: { contents: `export { createCep } from "./test/mock-cep.mjs"; export { song } from "./test/ending-song.mjs"; export { encodeWav } from "./src/core/wav.js";`, resolveDir: root }, bundle: true, platform: "node", format: "cjs", outfile: join(app, "mock.js"), define: { "import.meta.url": "globalThis.__root" }, target: "node14", logLevel: "error" });
 writeFileSync(join(app, "package.json"), JSON.stringify({ name: "stand-in", main: "main.js" }));
 writeFileSync(join(app, "preload.js"), `
   const fs = require("fs"), path = require("path");
@@ -38,7 +38,7 @@ writeFileSync(join(app, "preload.js"), `
     fs.readFileSync = (p, ...rest) => (/cep\\/host\\.jsx$/.test(String(p)) ? read(${JSON.stringify(join(panel, "host.jsx"))}, ...rest) : read(p, ...rest));
     const disk = { get: (p) => new Uint8Array(read(p)), set: (p, b) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, b); }, has: (p) => fs.existsSync(p), keys: () => [][Symbol.iterator]() };
     const pixel = (f, u, v) => (f < 100 ? [40 + 60 * u, 90, 120] : f < 200 ? [200, 120 * v, 60] : [30, 160 * u, 40]);
-    window.__host = require(${JSON.stringify(join(app, "mock.js"))}).createCep({ disk, home: ${JSON.stringify(home)}, pixel, layers: [{ name: "C.mp4", start: 8, end: 12 }, { name: "B.mp4", start: 4, end: 8 }, { name: "A.mp4", start: 0, end: 4 }] });
+    window.__mock = require(${JSON.stringify(join(app, "mock.js"))}); window.__host = window.__mock.createCep({ disk, home: ${JSON.stringify(home)}, pixel, layers: [{ name: "song.wav", audio: true, start: 0, end: 11 }, { name: "C.mp4", start: 8, end: 12 }, { name: "B.mp4", start: 4, end: 8 }, { name: "A.mp4", start: 0, end: 4 }] });
     delete globalThis.__sfxScript;
     const bridge = window.__adobe_cs__;
     bridge.getHostEnvironment = () => JSON.stringify({ appName: "AEFT", appVersion: "27.0" });
@@ -68,7 +68,21 @@ async function person() {
   await until("the end", () => find("انتهى"));
   words("done"); await snap("3-done");
   const layers = window.__host.layers().map((l) => [l.name, +l.startTime.toFixed(2), l.hasAudio ? l.property("ADBE Audio Group").property("ADBE Audio Levels").numKeys : 0]);
-  document.querySelectorAll(".tab")[2].click();
+  window.__host.files.set(`${window.__host.home}${window.__host.sep}Movies${window.__host.sep}song.wav`, new Uint8Array(window.__mock.encodeWav({ sampleRate: 48000, channels: window.__mock.song({ seconds: 11 }) })));
+  window.__host.layers().forEach((l) => (l.selected = l.source.name === "song.wav"));
+  window.__host.app.project.activeItem.time = 6.1;
+  await press("نهاية الموسيقى");
+  await press("افتح الموسيقى المحددة");
+  await press("Reverb");
+  await until("the ending", () => document.querySelector(".wave"));
+  words("ending"); await snap("6-ending");
+  await wait(300);
+  await press("ضع النهاية على التايملاين");
+  await until("the ending on the timeline", () => says("انتهت الموسيقى بـ"));
+  const tail = () => JSON.stringify(window.__host.layers().filter((l) => /song|ending/.test(l.source.name)).map((l) => [l.source.name.replace(/_.*_/, "_"), +l.inPoint.toFixed(2), +l.outPoint.toFixed(2)])), ended = tail();
+  await press("أعد الموسيقى كما كانت");
+  await until("the music again", () => says("رجعت الموسيقى كما كانت"));
+  if (tail() !== '[["song.wav",0,11]]' || !/ending_reverb/.test(ended)) throw new Error(`Ending: ${ended}, then ${tail()}`);
   await press("الفحص");
   await press("فحص كامل");
   await until("the report", () => says("أرسل التقرير إلى Claude"), 80000);

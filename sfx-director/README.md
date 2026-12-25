@@ -4,9 +4,9 @@
 
 إضافة لبريمير برو وAfter Effects تقرأ التايملاين، وتحدد لحظات القطع وظهور الأيقونات والانتقالات بدقة الفريم. يصمم Claude المؤثرات المناسبة، ويولّدها ElevenLabs، ثم توضع في مكانها على مسارات منفصلة.
 
-<img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
+<img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/ending.png" width="260" alt="شاشة نهاية الموسيقى"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 2.1 يضيف مهندس الصوت والـ Fade على التايملاين ونسختين لـ After Effects (العادية والـ Beta). اجتاز الاختبارات الآلية، ولم يُجرَّب بعد داخل البرنامجين نفسيهما. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
+> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 2.1 أضاف مهندس الصوت والـ Fade على التايملاين ونسختين لـ After Effects (العادية والـ Beta)، والإصدار 2.2 يضيف قسم «نهاية الموسيقى». اجتازا الاختبارات الآلية، ولم يُجرَّبا بعد داخل البرنامجين نفسيهما. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
@@ -81,6 +81,24 @@
 
 اختر القوة: بدون، خفيف، متوازن، قوي. وعند فتح أي صوت في المراجعة ترى ما فُعل به، ويمكنك تغييره له وحده.
 
+### نهاية الموسيقى
+
+حدد الموسيقى على التايملاين، وضع المؤشر حيث تريدها أن تتوقف، وافتح «نهاية الموسيقى». اضغط على أي نهاية لتسمعها مع موسيقاك، ثم ضعها:
+
+| النهاية | ما تسمعه |
+|---|---|
+| Reverb | تتوقف ويبقى صداها في قاعة كبيرة |
+| Echo | آخر ضربة تتكرر على الإيقاع وتبتعد |
+| Riser + Whoosh | صعود تدريجي، ثم Whoosh عميق وصدى |
+| Tape Stop | تتباطأ وينزل صوتها كشريط أُطفئ |
+| Filter Out | تُكتم تدريجيًا |
+| Stop + Hit | توقف مفاجئ مع ضربة عميقة |
+| Fade Out | انخفاض ناعم حتى الصمت |
+
+- يُضبط التوقف على أقرب نغمة، ولك التحكم بالطول والقوة.
+- كل شيء يُصنع من موسيقاك نفسها دون رصيد. الـ Riser والـ Whoosh والضربة يمكن أخذها من مجلدك أو من ElevenLabs.
+- تُحذف بقية الموسيقى بعد التوقف، ويمكنك تبديل النهاية أو إعادة الموسيقى كما كانت بزر واحد.
+
 ### مكتبة الأصوات
 
 قبل التوليد، تبحث الإضافة في كل صوت ولّدته من قبل وفي مجلد أصواتك الذي تحدده في الإعدادات. الصوت الموجود لا يستهلك رصيدًا.
@@ -89,7 +107,7 @@
 
 ### الفحص
 
-تبويب «الفحص» يغطي كل أجزاء الإضافة في أكثر من 60 فحصًا: الواجهة، ومعالجة الصوت، والتحليل والاختيار، ونموذج CLAP، والملفات ومجلد أصواتك، والتايملاين، والخدمات. يحدد كل فحص الخطوة التي فشلت بالضبط. «فحص كامل» يجرّب التعديل أيضًا (الوضع والـ Fade والاستبدال والحذف) في تسلسل مؤقت ثم يحذفه. يمكنك إرسال التقرير إلى Claude بزر واحد ليشرح العطل وحله، ولا يتضمن التقرير مفاتيحك.
+تبويب «الفحص» يغطي كل أجزاء الإضافة في أكثر من 60 فحصًا: الواجهة، ومعالجة الصوت، والتحليل والاختيار، ونموذج CLAP، والملفات ومجلد أصواتك، والتايملاين، والخدمات. يحدد كل فحص الخطوة التي فشلت بالضبط. «فحص كامل» يجرّب التعديل أيضًا (الوضع والـ Fade والاستبدال والنهايات والحذف) في تسلسل مؤقت ثم يحذفه. يمكنك إرسال التقرير إلى Claude بزر واحد ليشرح العطل وحله، ولا يتضمن التقرير مفاتيحك.
 
 ### تعديل أي صوت
 
@@ -112,7 +130,7 @@
 
 A Premiere Pro and After Effects panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 2.1 adds the sound engineer (multiband compression, depth, length), fades as level keyframes, and two editions for After Effects (stable and Beta). It passes the automated tests but has not yet been tried inside either program, nor on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
+**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 2.1 adds the sound engineer (multiband compression, depth, length), fades as level keyframes, and two editions for After Effects (stable and Beta). Version 2.2 adds the **Music ending** tab: seven ways to stop the selected music at the playhead (reverb, echo, riser + whoosh, tape stop, filter out, stop + hit, fade out), made from the music itself. They pass the automated tests but have not yet been tried inside either program, nor on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
 Needs Premiere Pro 25.6+ or After Effects 2022+ (CLAP needs 2025+), or After Effects (Beta) 27.1+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**. For stable After Effects, extract `SFX-Director-AfterEffects-*.zip`, run `Install`, restart After Effects and open **Window > Extensions > SFX Director**.
 

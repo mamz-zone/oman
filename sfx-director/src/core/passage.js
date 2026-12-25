@@ -33,9 +33,14 @@ function centre(x) {
  * hiss becomes wind in a canyon, cloth becomes a slow heavy movement.
  */
 function depthLayer(mono, at, length) {
-  const reach = Math.round(1.2 * RATE), from = clamp(Math.round(at * RATE) - reach, 0, Math.max(0, mono.length - 2 * reach)), piece = mono.slice(from, from + 2 * reach);
+  const reach = Math.round(1.2 * RATE), from = clamp(Math.round(at * RATE) - reach, 0, Math.max(0, mono.length - 2 * reach)), slow = clamp(centre(mono.subarray(from, from + 2 * reach)) / 75, 1, 40);
+  // Played so slowly, only the first moment of it is heard, so silence before the sound is passed over.
+  const step = 480, last = Math.max(from, Math.min(mono.length, from + 2 * reach) - Math.ceil(length / slow) - step), quiet = energy(mono.subarray(from, from + 2 * reach)) * 1e-5;
+  let begin = from;
+  while (begin < last && energy(mono.subarray(begin, begin + step)) < quiet) begin += step;
+  const piece = mono.slice(begin, from + 2 * reach);
   // Only what lies under 150 Hz is kept, so it is made at a sixteenth of the rate and is cheap.
-  const S = 16, slow = clamp(centre(piece) / 75, 1, 40), size = Math.ceil(length / S) + 2, whole = Math.floor((piece.length * slow) / S);
+  const S = 16, size = Math.ceil(length / S) + 2, whole = Math.floor((piece.length * slow) / S);
   let deep = resample(piece, S / slow, Math.min(whole, size));
   if (deep.length < size) {
     const out = new Float32Array(size), n = deep.length, c = Math.max(1, Math.min(Math.round((0.6 * RATE) / S), n >> 2));
@@ -263,7 +268,7 @@ export function buildPassage(recording, p) {
   }
   // Its level follows from what is missing, so every passage is equally deep.
   const all = (energy(moved[0].subarray(...scope)) + energy(moved[1].subarray(...scope))) / 2, own = moved.reduce((sum, x) => sum + energy(twice(x.subarray(scope[0], scope[1]), "lowpass", EDGES[0])), 0) / 2;
-  const part = Math.min(0.75, gainOf(wanted[0] + d.low) ** 2 * 1.25), missing = Math.max((part / (1 - part)) * Math.max(0, all - own) - own, 0.08 * all), scale = Math.sqrt(missing / energy(layer.subarray(...scope)));
+  const part = Math.min(0.75, gainOf(wanted[0] + d.low) ** 2 * 1.25), missing = Math.max((part / (1 - part)) * Math.max(0, all - own) - own, 0.08 * all), scale = Math.sqrt(missing / Math.max(0.004, energy(layer.subarray(...scope))));
   for (let i = 0; i < total; i++) {
     moved[0][i] += layer[i] * scale;
     moved[1][i] += layer[i] * scale;

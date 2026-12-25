@@ -5,6 +5,7 @@ import { build } from "esbuild";
 import { useHost } from "../scripts/hosts.mjs";
 import { createAe } from "./mock-ae.mjs";
 import { createCep } from "./mock-cep.mjs";
+import { song } from "./ending-song.mjs";
 import { TMP } from "./fixture.mjs";
 import { decodeWav, encodeWav } from "../src/core/wav.js";
 import { RATE } from "../src/core/dsp.js";
@@ -17,8 +18,8 @@ const create = edition === "cep" ? createCep : createAe;
 const root = new URL("..", import.meta.url).pathname;
 mkdirSync(TMP, { recursive: true });
 // The edition for After Effects, put together exactly as the package is.
-await build({ stdin: { contents: `export * from "./src/pipeline.js"; export * from "./src/clip.js"; export { closeSounds } from "./src/services/sound-index.js"; export { readTimeline } from "./src/premiere/timeline.js"; export { HOST } from "./src/premiere/about.js";`, resolveDir: root }, plugins: [useHost(edition)], bundle: true, format: "esm", platform: "node", external: ["premierepro", "aftereffects", "uxp"], outfile: `${TMP}${edition}.mjs`, logLevel: "error" });
-const { Session, removeEarlier, applyToClip, loadSelectedClip, closeSounds, readTimeline, HOST } = await import(`${TMP}${edition}.mjs`);
+await build({ stdin: { contents: `export * from "./src/pipeline.js"; export * from "./src/clip.js"; export * from "./src/ending.js"; export { closeSounds } from "./src/services/sound-index.js"; export { readTimeline } from "./src/premiere/timeline.js"; export { HOST } from "./src/premiere/about.js";`, resolveDir: root }, plugins: [useHost(edition)], bundle: true, format: "esm", platform: "node", external: ["premierepro", "aftereffects", "uxp"], outfile: `${TMP}${edition}.mjs`, logLevel: "error" });
+const { Session, removeEarlier, applyToClip, loadSelectedClip, closeSounds, readTimeline, HOST, loadMusic, makeEnding, applyEnding, removeEnding } = await import(`${TMP}${edition}.mjs`);
 
 let seed = 5;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
@@ -55,6 +56,28 @@ test("a composition is read: edges, opacity fades, sound layers, work area, nest
   const empty = setup();
   empty.host.app.project.activeItem = null;
   await assert.rejects(readTimeline(), (e) => e.code === "NO_SEQUENCE");
+});
+
+test("music gets an ending in a layer of its own, which can be swapped and undone", async () => {
+  const music = song({ seconds: 11 }), { host } = setup({ layers: [{ name: "above.png", start: 0, end: 12 }, { name: "song.wav", audio: true, start: 0, end: 11 }] });
+  host.files.set(`${host.home}${host.sep}Movies${host.sep}song.wav`, new Uint8Array(encodeWav({ sampleRate: RATE, channels: music })));
+  const comp = host.app.project.activeItem, find = (re) => host.layers().find((l) => re.test(l.source.name)), pick = (re) => host.layers().forEach((l) => (l.selected = re.test(l.source.name)));
+  pick(/song/);
+  comp.time = 6.1;
+  let m = await loadMusic();
+  assert.ok(Math.abs(m.stop - 5.99) < 0.03 && m.room > 5.9, `${m.stop} ${m.room}`);
+  assert.deepEqual({ ...(await applyEnding(m, makeEnding(m, { kind: "echo" }))) }, { kept: true, extras: 0 });
+  let end = find(/ending_echo/);
+  assert.ok(Math.abs(find(/song/).outPoint - end.startTime) < 1e-6 && end.startTime <= m.stop && end.index === find(/song/).index - 1);
+  m = await loadMusic({ again: m });
+  assert.equal(m.kind, "echo");
+  await applyEnding(m, makeEnding(m, { kind: "reverb" }));
+  assert.equal(host.layers().length, 3);
+  end = find(/ending_reverb/);
+  assert.ok(end.outPoint <= 12.05, "stays inside the composition");
+  pick(/ending/);
+  await removeEnding(await loadMusic());
+  assert.deepEqual(host.layers().map((l) => [l.source.name, l.outPoint]), [["above.png", 12], ["song.wav", 11]]);
 });
 
 for (const options of [{}, { ignoresResolution: true, windows: true }]) test(`a whole run${options.windows ? " on Windows, where saved frames ignore the resolution" : ""}: found, chosen, treated, placed and faded`, async () => {

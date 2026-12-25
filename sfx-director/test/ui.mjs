@@ -14,7 +14,7 @@ if (!existsSync(`${TMP}hit.mp3`)) {
   execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=1.5:r=44100:a=0.9:c=pink", "-af", "volume='if(lt(t,0.2),0,if(lt(t,0.6),0.08,if(lt(t,0.75),1,0.05)))':eval=frame", "-ac", "2", "-b:a", "128k", `${TMP}hit.mp3`]);
   execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=14:r=48000:a=0.4:c=brown", "-ac", "2", "-b:a", "192k", `${TMP}music.mp3`]);
 }
-const mock = (await build({ stdin: { contents: `export { createHost } from "./test/mock-host.mjs"`, resolveDir: root }, bundle: true, write: false, format: "iife", globalName: "mock" })).outputFiles[0].text;
+const mock = (await build({ stdin: { contents: `export { createHost } from "./test/mock-host.mjs"; export { song } from "./test/ending-song.mjs"; export { encodeWav } from "./src/core/wav.js";`, resolveDir: root }, bundle: true, write: false, format: "iife", globalName: "mock" })).outputFiles[0].text;
 const server = createServer((req, res) => {
   const url = req.url.split("?")[0];
   const send = (type, body) => (res.writeHead(200, { "content-type": type }), res.end(body));
@@ -249,7 +249,49 @@ try {
   await page.getByText("استُبدل المقطع").waitFor();
   expect((await page.evaluate(() => window.__host.log.transactions.length)) <= before + 2, "one undo step for the clip and one for its fades");
 
+  // The ending of a piece of music, chosen by ear, swapped and undone.
+  await page.evaluate(() => {
+    const h = window.__host, items = h.audio.flatMap((t) => t.items), like = items[0], path = "/Users/me/Movies/song.wav", length = 11;
+    items.forEach((i) => (i.selected = false));
+    h.files.set(path, new Uint8Array(window.mock.encodeWav({ sampleRate: 48000, channels: window.mock.song({ seconds: 11 }) })));
+    const track = Object.assign(Object.create(Object.getPrototypeOf(h.audio[0])), h.audio[0], { name: "Music", items: [] });
+    track.items.push(Object.assign(Object.create(Object.getPrototypeOf(like)), like, { name: "song.wav", start: 0, end: length, inPoint: 0, volume: undefined, selected: true, source: { name: "song.wav", duration: length, getMediaFilePath: async () => path } }));
+    h.audio.push(track);
+    h.log.playhead = 6.1;
+    window.__music = () => track.items.map((i) => [i.name.replace(/_[a-z0-9]+_ending/, ""), +i.start.toFixed(2), +i.end.toFixed(2)]);
+  });
   await page.locator(".tab").nth(2).click();
+  await shot("21-ending-empty");
+  await click("افتح الموسيقى المحددة");
+  await page.locator(".ending").first().waitFor();
+  expect((await page.locator(".ending").count()) === 7, "seven endings");
+  for (const name of ["Reverb", "Echo", "Riser + Whoosh", "Tape Stop", "Filter Out", "Stop + Hit", "Fade Out"]) {
+    const heard = await page.evaluate(() => window.__host.log.played.length);
+    await page.locator(".ending", { hasText: name }).click();
+    await page.waitForFunction((n) => window.__host.log.played.length > n, heard);
+    await page.waitForTimeout(60);
+    if (name === "Riser + Whoosh") { await shot("22-ending", true); await noOverflow("ending"); }
+  }
+  await page.locator(".ending", { hasText: "Reverb" }).click();
+  await page.locator(".ending.on", { hasText: "Reverb" }).waitFor();
+  await page.waitForTimeout(300);
+  await click("ضع النهاية على التايملاين");
+  await page.getByText("انتهت الموسيقى بـ").waitFor();
+  await shot("23-ending-done", true); await noOverflow("ending done");
+  let tracks = await page.evaluate(() => window.__music());
+  console.log(JSON.stringify(tracks));
+  expect(tracks.length === 2 && tracks[0][2] === tracks[1][1] && /reverb/.test(tracks[1][0]), "the music and its ending follow each other");
+  await page.locator(".ending", { hasText: "Echo" }).click();
+  await page.waitForTimeout(400);
+  await click("بدّل النهاية على التايملاين");
+  await page.locator(".note.good", { hasText: "Echo" }).waitFor();
+  tracks = await page.evaluate(() => window.__music());
+  expect(tracks.length === 2 && /echo/.test(tracks[1][0]), "the ending is swapped");
+  await click("أعد الموسيقى كما كانت");
+  await page.getByText("رجعت الموسيقى كما كانت").waitFor();
+  expect(JSON.stringify(await page.evaluate(() => window.__music())) === '[["song.wav",0,11]]', "the music is whole again");
+
+  await page.locator(".tab").nth(3).click();
   await click("فحص كامل");
   await page.getByText("أرسل التقرير إلى Claude").waitFor({ timeout: 40000 });
   await shot("13-check", true); await noOverflow("check");
@@ -263,7 +305,7 @@ try {
   expect(lamps.fail === 0 && lamps.ok > 50, "the full check must pass");
   await click("أرسل التقرير إلى Claude");
   await page.waitForFunction(() => window.__host.log.opened.some((u) => u.startsWith("claude://code/new")));
-  await page.locator(".tab").nth(3).click();
+  await page.locator(".tab").nth(4).click();
   await click("English"); await shot("9-settings-en", true);
   await click("Claude app (your plan)");
   await click("Studio");

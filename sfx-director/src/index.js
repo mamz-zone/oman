@@ -7,10 +7,11 @@ import { checkTab } from "./ui/check-tab.js";
 import { button, h, mount, press, setTextDirection, slider } from "./ui/dom.js";
 import { errorText, isRtl, setLanguage, t, useDirectionMarks } from "./ui/i18n.js";
 import { clipTab } from "./ui/clip-tab.js";
+import { endingTab } from "./ui/ending-tab.js";
 import { settingsTab } from "./ui/settings-tab.js";
 import { studioTab } from "./ui/studio-tab.js";
 
-const TABS = { studio: studioTab, clip: clipTab, check: checkTab, settings: settingsTab };
+const TABS = { studio: studioTab, clip: clipTab, ending: endingTab, check: checkTab, settings: settingsTab };
 
 const app = {
   settings: { ...DEFAULT_SETTINGS },

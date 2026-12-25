@@ -3,6 +3,7 @@ import { MULTIBAND_EDGES, energy, multiband, splitBands } from "../core/bands.js
 import { GRID_X, GRID_Y, decodeBmp } from "../core/bmp.js";
 import { castSounds } from "../core/casting.js";
 import { MAX_PROMPT, craftPrompt } from "../core/craft.js";
+import { ENDINGS, LENGTHS, buildEnding, nearestNote } from "../core/ending.js";
 import { decodeAudio } from "../core/decode.js";
 import { DEFAULT_CLIP, NEUTRAL_FX, RATE, renderClip } from "../core/dsp.js";
 import { hear, heardAs, quickStereo } from "../core/ear.js";
@@ -106,6 +107,21 @@ export const ENGINE_CHECKS = [
       await sleep(0);
     }
     return out.join("; ");
+  } },
+  { id: "sound.endings", group: "sound", run: async () => {
+    const song = piano(Array.from({ length: 22 }, (_, i) => 0.4 + i * 0.82), 18), at = nearestNote(song, 12.8), out = [], part = (c, a, b) => level(c[0].subarray(Math.max(0, Math.round(a * RATE)), Math.round(b * RATE)));
+    need(at !== null && Math.abs(at - 12.7) < 0.03, `The stop is set at ${at === null ? "nothing" : fixed(at, 3)} s, the note is at 12.700 s`);
+    for (const kind of ENDINGS) {
+      const { channels: c, lead } = buildEnding({ stereo: song, at }, { kind, length: LENGTHS[kind][2], amount: 1, onNote: true, beat: 0.82 }), from = Math.round(at * RATE) - Math.round(lead * RATE), length = c[0].length / RATE;
+      let seam = 0;
+      for (let i = 0; i < 240; i++) seam = Math.max(seam, Math.abs(c[0][i] - song[0][from + i]));
+      need(c.every((x) => x.every(Number.isFinite)) && seam < 0.01, `${kind}: a jump of ${fixed(seam, 3)} where it joins the music`);
+      need(part(c, length - 0.1, length) < part(c, 0, lead) - 35, `${kind}: does not end in silence`);
+      need(kind === "fade" || kind === "filter" || part(c, lead, lead + 0.4) > part(c, 0, lead) - 16, `${kind}: too quiet after the stop`);
+      out.push(`${kind} ${fixed(length)} s`);
+      await sleep(0);
+    }
+    return out.join(", ");
   } },
   { id: "sound.fades", group: "sound", run: async () => {
     const soft = whoosh(1.5, 0.5), cut = air(3, () => 0.6), a = chooseFades(soft, { category: "whoosh", gentle: true, moment: 1.5 }), b = chooseFades(cut, { category: "whoosh", gentle: true, moment: 1.5 }), points = fadePoints({ ...b, from: 0, length: 3 });

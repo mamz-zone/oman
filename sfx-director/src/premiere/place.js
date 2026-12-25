@@ -92,13 +92,17 @@ export async function removeOurs(project, sequence, library, kinds, only = () =>
       if (entry && kinds.includes(entry.kind) && only(entry, clip.name)) ours.push(clip.item);
     }
   }
-  if (!ours.length) return 0;
+  if (ours.length) await removeItems(project, sequence, ours, "SFX Director: remove sounds");
+  return ours.length;
+}
+
+export async function removeItems(project, sequence, items, label) {
   // The selection is only valid inside its callback, so the whole edit happens there.
   let failure = null;
   ppro().TrackItemSelection.createEmptySelection((selection) => {
     try {
-      for (const item of ours) selection.addItem(item, true);
-      transaction(project, "SFX Director: remove sounds", (add) =>
+      for (const item of items) selection.addItem(item, true);
+      transaction(project, label, (add) =>
         add(editorOf(sequence).createRemoveItemsAction(selection, false, ppro().Constants.MediaType.AUDIO, false)),
       );
     } catch (error) {
@@ -106,7 +110,6 @@ export async function removeOurs(project, sequence, library, kinds, only = () =>
     }
   });
   if (failure) throw failure;
-  return ours.length;
 }
 
 export async function addMarkers(project, sequence, sounds) {
@@ -117,7 +120,7 @@ export async function addMarkers(project, sequence, sounds) {
 }
 
 /** The volume line of a clip: the Level setting of its built-in volume, whatever the interface language. */
-async function volumeLine(item) {
+export async function volumeLine(item) {
   const chain = await item.getComponentChain();
   let fallback = null;
   for (let i = 0, n = chain.getComponentCount(); i < n; i++) {
@@ -133,7 +136,7 @@ async function volumeLine(item) {
   return fallback;
 }
 /** Values arrive wrapped, in some versions twice. */
-function plainNumber(v) {
+export function plainNumber(v) {
   for (let i = 0; i < 4 && v && typeof v === "object"; i++) v = v.value;
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }

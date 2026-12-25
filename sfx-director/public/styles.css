@@ -186,3 +186,17 @@ body {
 .treatment { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 8px; color: #b9d8c4; font-size: 11px; }
 .treatment-part { padding: 3px 8px; margin: 0 0 4px 4px; border-radius: 10px; background-color: #26382d; }
 .player { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; }
+
+/* music endings */
+.end-time { font-size: 20px; color: #ffffff; margin: 0 4px; }
+.end-moved { margin: 0 8px; }
+.end-from { margin-top: 14px; }
+.ending { margin: 6px 0; padding: 9px 11px; border-radius: 5px; background-color: #282828; border: 1px solid #282828; cursor: pointer; }
+.ending:hover { background-color: #303030; }
+.ending.on { border-color: #f0783c; background-color: #332720; }
+.ending:focus { outline: 2px solid #9fc7e6; outline-offset: 1px; }
+.ending .hint { margin-top: 3px; }
+.ending-name { color: #ffffff; }
+.ending-tag { font-size: 11px; color: #e9b949; margin: 0 4px; }
+.ending-tag.placed { color: #9ad17b; }
+.end-time { margin-bottom: 4px; }

@@ -36,11 +36,12 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
     async getName() { return this.name; } async getStartTime() { return tick(this.start); } async getEndTime() { return tick(this.end); }
     async getInPoint() { return tick(this.inPoint); } async getSpeed() { return this.speed; } async getIsSelected() { return this.selected; }
     async getProjectItem() { return this.source; }
+    createSetEndAction(t) { return action(() => { if (!options.noStretch) this.end = Math.min(Math.round(t.seconds * fps) / fps, this.start + (this.source.duration || 1e9) - this.inPoint); }); }
     async getComponentChain() {
       if (!this.volume) {
         const item = this, param = (displayName, start) => {
           const p = { displayName, value: start, keys: [], varying: false, async getStartValue() { return { value: { value: p.value } }; }, async areKeyframesSupported() { return typeof p.value === "number"; }, isTimeVarying: () => p.varying, getKeyframeListAsTickTimes: () => p.keys.map((k) => tick(k.time)),
-            createKeyframe: (v) => ({ value: { value: v }, position: tick(0) }), createSetTimeVaryingAction: (v) => action(() => { p.varying = v; if (v && !p.keys.length && !options.lateKeys) p.keys = []; }),
+            createKeyframe: (v) => ({ value: { value: v }, position: tick(0) }), getValueAtTime: async (time) => { const ks = p.keys, t = time.seconds; if (!ks.length) return { value: p.value }; const b = ks.findIndex((k) => k.time >= t); if (b <= 0) return { value: (b ? ks[ks.length - 1] : ks[0]).value }; const x = ks[b - 1], y = ks[b]; return { value: x.value + ((y.value - x.value) * (t - x.time)) / (y.time - x.time) }; }, createSetValueAction: (k) => { const v = k.value.value; return action(() => { p.value = v; }); }, createSetTimeVaryingAction: (v) => action(() => { p.varying = v; if (v && !p.keys.length && !options.lateKeys) p.keys = []; }),
             createAddKeyframeAction: (k) => { const time = k.position.seconds, value = k.value.value, before = p.varying; return action(() => { if (options.noFades) throw new Error("refused"); if (options.lateKeys && !before) return; p.keys = [...p.keys.filter((x) => Math.abs(x.time - time) > 1e-6), { time, value }].sort((a, b) => a.time - b.time); }); } };
           return p;
         }, component = (match, params) => ({ getMatchName: async () => match, getDisplayName: async () => "مستوى الصوت", getParamCount: () => params.length, getParam: (i) => params[i] });
@@ -72,7 +73,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
     track.items = track.items.flatMap((c) => {
       if (c.end <= start + 1e-6 || c.start >= end - 1e-6) return [c];
       const out = [];
-      if (c.start < start) out.push(new Item({ ...c, end: start }));
+      if (c.start < start) out.push(new Item({ ...c, end: start, selected: false }));
       if (c.end > end) out.push(new Item({ ...c, start: end, inPoint: c.inPoint + end - c.start }));
       return out;
     });
@@ -90,7 +91,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
     async getVideoTrackCount() { return video.length; }, async getVideoTrack(i) { return video[i]; },
     async getAudioTrackCount() { return audio.length; }, async getAudioTrack(i) { return audio[i]; },
     guid: "seq-1",
-    async setPlayerPosition(t) { log.playhead = t.seconds; return true; },
+    async getPlayerPosition() { return tick(log.playhead); }, async setPlayerPosition(t) { log.playhead = t.seconds; return true; },
   };
   let active = null;
   const project = {

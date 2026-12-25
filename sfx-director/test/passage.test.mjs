@@ -69,3 +69,12 @@ test("the two sides differ, so the space is wide", () => {
   for (let i = Math.round(4.5 * RATE); i < l.length; i++) { lr += l[i] * r[i]; ll += l[i] ** 2; rr += r[i] ** 2; }
   assert.ok(Math.abs(lr / Math.sqrt(ll * rr)) < 0.6);
 });
+
+test("a recording that starts with a little silence dies away like any other", () => {
+  for (const hush of [0, 0.05, 0.12]) for (const colour of [0.05, 0.9]) {
+    let seed = 7, y = 0;
+    const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1, x = Float32Array.from({ length: (hush + 1.2) * 48000 }, (_, i) => { const t = i / 48000 - hush; y += colour * (next() - y); return t < 0 ? 0 : (y / Math.sqrt(colour)) * 0.5 * (t < 0.6 ? (t / 0.6) ** 1.5 : Math.exp(-(t - 0.6) * 6)); });
+    const [l] = buildPassage([x, x.slice()], { category: "whoosh", gentle: true, lead: 1.4, tail: 1.1, ring: 3, depth: "deep" }), level = (a, b) => { let s = 0; for (let i = Math.round(a * 48000); i < b * 48000; i++) s += l[i] ** 2; return 10 * Math.log10(s / ((b - a) * 48000) + 1e-12); };
+    assert.ok(level(3.6, 3.9) < level(1.2, 1.8) - 18 && level(4.4, 4.7) < level(3.6, 3.9), `${hush} s of silence, colour ${colour}: ${level(3.6, 3.9)} against ${level(1.2, 1.8)}`);
+  }
+});

@@ -10,6 +10,7 @@ import { resolveDesign } from "./core/types.js";
 import { HOST } from "./premiere/about.js";
 import { API_CHECKS, EDIT_CHECKS, FRAME_CHECKS, cleanUp } from "./premiere/checks.js";
 import { addMarkers, placeClips, removeOurs, replaceOnTrack, setFades } from "./premiere/place.js";
+import { bringBack, joinEnding, playhead, roomAfter } from "./premiere/ending.js";
 import { playPreview } from "./premiere/preview.js";
 import { activeContext, editPoints, guessVoiceTracks, markTranscripts, readAudioTracks, readTimeline } from "./premiere/timeline.js";
 import { testClaude } from "./services/claude-api.js";
@@ -220,6 +221,25 @@ const CHECKS = [
     need((await removeOurs(ctx.timeline.project, ctx.test, library, ["sfx"])) === 1, "Nothing was removed");
     const after = (await readAudioTracks(ctx.test)).flatMap((t) => t.clips).length;
     need(after === before - 1, `${before} sounds before, ${after} after: only one should go`);
+  } },
+  { id: "edit.ending", group: "edit", full: true, needs: "edit.sequence", run: async (ctx) => {
+    const { project, fps } = ctx.timeline, [song, first, second] = await testFiles(ctx, [6, 2, 3]), same = (c, path) => basename(path).startsWith(c.name.replace(/\.wav$/, "")), at = (s) => Math.round(s * fps), clips = async () => (await readAudioTracks(ctx.test)).flatMap((t) => t.clips);
+    need(Number.isFinite(await playhead(ctx.timeline.sequence)), "The playhead position could not be read");
+    await placeClips(project, ctx.test, [{ path: song, frame: at(1), lane: 0 }], () => "SFX 1");
+    const find = async (path) => (await clips()).find((c) => same(c, path)), music = await find(song), end = music.end;
+    need((await roomAfter(ctx.test, music, end)) > 0, "The space after the music could not be read");
+    let result = null;
+    for (const [path, stop, old] of [[first, 4, null], [second, 3, first]]) {
+      result = await joinEnding(project, ctx.test, { clip: await find(song), path, frame: at(stop), end, old: old && (await find(old)) });
+      const now = (await clips()).filter((c) => same(c, song)), tail = await find(path);
+      need(result && tail && Math.abs(tail.start - at(stop) / fps) < 0.002, `The ending is not at ${stop}.000 s`);
+      need(now.length === 1 && Math.abs(now[0].end - tail.start) < 0.002, `${now.length} pieces of music are left, the first ends at ${now[0] ? now[0].end.toFixed(3) : "?"} s`);
+      need(!old || !(await find(old)), "The earlier ending is still there");
+    }
+    const back = await bringBack(project, ctx.test, { clip: await find(song), old: await find(second), end }), whole = await find(song);
+    need(!(await find(second)), "The ending was not removed");
+    if (!back || Math.abs(whole.end - end) > 0.05) return warn(`Placed and swapped. The music was not lengthened again: it ends at ${whole.end.toFixed(3)} instead of ${end.toFixed(3)} s`);
+    return result.kept ? "placed, swapped and undone" : warn("Placed, swapped and undone, but the volume was not copied");
   } },
   { id: "edit.monitor", group: "edit", full: true, run: async () => {
     // A soft short tone, so it can be heard that listening works.

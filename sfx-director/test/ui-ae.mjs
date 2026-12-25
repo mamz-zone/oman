@@ -21,10 +21,10 @@ class Buffer extends Uint8Array {
   write(s, at) { [...s].forEach((c, i) => (this[at + i] = c.charCodeAt(0))); }
 }
 globalThis.Buffer = Buffer;`;
-const mock = (await build({ stdin: { contents: `export { createAe } from "./test/mock-ae.mjs"`, resolveDir: root }, bundle: true, write: false, format: "iife", globalName: "mock", plugins: [{ name: "node", setup(b) { b.onResolve({ filter: /^node:zlib$/ }, () => ({ path: "zlib", namespace: "shim" })); b.onLoad({ filter: /.*/, namespace: "shim" }, () => ({ contents: shim })); } }] })).outputFiles[0].text;
+const mock = (await build({ stdin: { contents: `export { createAe } from "./test/mock-ae.mjs"; export { song } from "./test/ending-song.mjs"; export { encodeWav } from "./src/core/wav.js";`, resolveDir: root }, bundle: true, write: false, format: "iife", globalName: "mock", plugins: [{ name: "node", setup(b) { b.onResolve({ filter: /^node:zlib$/ }, () => ({ path: "zlib", namespace: "shim" })); b.onLoad({ filter: /.*/, namespace: "shim" }, () => ({ contents: shim })); } }] })).outputFiles[0].text;
 
 function setup() {
-  const h = window.mock.createAe({ pixel: (f, u, v) => (f < 100 ? [40 + 60 * u, 90, 120] : f < 200 ? [200, 120 * v, 60] : [30, 160 * u, 40]), layers: [{ name: "C.mp4", start: 8, end: 12 }, { name: "B.mp4", start: 4, end: 8 }, { name: "A.mp4", start: 0, end: 4 }] });
+  const h = window.mock.createAe({ pixel: (f, u, v) => (f < 100 ? [40 + 60 * u, 90, 120] : f < 200 ? [200, 120 * v, 60] : [30, 160 * u, 40]), layers: [{ name: "song.wav", audio: true, start: 0, end: 11 }, { name: "C.mp4", start: 8, end: 12 }, { name: "B.mp4", start: 4, end: 8 }, { name: "A.mp4", start: 0, end: 4 }] });
   window.__host = h; window.__sfxHost = h.modules;
   window.__calls = 0;
   window.fetch = async () => { window.__calls++; throw new Error("offline"); };
@@ -76,7 +76,27 @@ try {
   console.log(JSON.stringify(layers));
   expect(layers.filter(([n, , keys]) => /^sfx_/.test(n) && keys >= 2).length >= 2, "sounds are layers with fades");
   expect((await page.evaluate(() => window.__calls)) === 0, "no request leaves the computer");
+  await page.evaluate(() => {
+    const h = window.__host;
+    h.files.set("/Users/me/Movies/song.wav", new Uint8Array(window.mock.encodeWav({ sampleRate: 48000, channels: window.mock.song({ seconds: 11 }) })));
+    h.layers().forEach((l) => (l.selected = l.source.name === "song.wav"));
+    h.app.project.activeItem.time = 6.1;
+  });
   await page.locator(".tab").nth(2).click();
+  await words("ending empty");
+  await click("افتح الموسيقى المحددة");
+  await page.locator(".ending", { hasText: "Reverb" }).click();
+  await page.waitForTimeout(500);
+  await words("ending"); await shot("6-ending");
+  await click("ضع النهاية على التايملاين");
+  await page.getByText("انتهت الموسيقى بـ").waitFor();
+  const tail = () => page.evaluate(() => window.__host.layers().filter((l) => /song|ending/.test(l.source.name)).map((l) => [l.source.name.replace(/_.*_/, "_"), +l.inPoint.toFixed(2), +l.outPoint.toFixed(2)]));
+  console.log(JSON.stringify(await tail()));
+  expect((await tail()).length === 2, "the ending is a layer of its own");
+  await click("أعد الموسيقى كما كانت");
+  await page.getByText("رجعت الموسيقى كما كانت").waitFor();
+  expect(JSON.stringify(await tail()) === '[["song.wav",0,11]]', "the music is whole again");
+  await page.locator(".tab").nth(3).click();
   await words("check");
   await click("فحص كامل");
   await page.getByText("أرسل التقرير إلى Claude").waitFor({ timeout: 50000 });
@@ -87,7 +107,7 @@ try {
   expect(rows.ok > 45, "every check is shown");
   // Chromium cannot open a file: address from a page, so only listening may fail here.
   expect(rows.fail <= 1, "the full check must pass");
-  await page.locator(".tab").nth(3).click(); await words("settings"); await shot("5-settings");
+  await page.locator(".tab").nth(4).click(); await words("settings"); await shot("5-settings");
   expect(!errors.length, `page errors: ${errors.join(" | ")}`);
   console.log("UI AE OK");
 } catch (error) {

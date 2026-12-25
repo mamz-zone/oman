@@ -106,7 +106,7 @@ var SFX_DIRECTOR = (function () {
   function describe(comp) {
     return {
       id: comp.id, name: comp.name, width: comp.width, height: comp.height, frameRate: comp.frameRate, duration: comp.duration, pixelAspect: comp.pixelAspect,
-      numLayers: comp.numLayers, workAreaStart: comp.workAreaStart, workAreaDuration: comp.workAreaDuration
+      numLayers: comp.numLayers, workAreaStart: comp.workAreaStart, workAreaDuration: comp.workAreaDuration, time: comp.time
     };
   }
   function audioOf(comp) {
@@ -305,6 +305,42 @@ var SFX_DIRECTOR = (function () {
           }
         }
         return { done: done, problems: problems };
+      });
+    },
+
+    /** End the music and put an ending right behind it, at the volume the music had there. */
+    joinEnding: function (o) {
+      return step("music ending", function () {
+        var comp = compOf(o.comp), music = layerAt(comp, o.music.at, o.music.name), old = o.old ? layerAt(comp, o.old.at, o.old.name) : null, kept = true, value = null, extras = 0, ending;
+        try {
+          value = music.property("ADBE Audio Group").property("ADBE Audio Levels").valueAtTime(o.time, false);
+          extras = music.property("ADBE Effect Parade").numProperties;
+        } catch (e) {
+          kept = false;
+        }
+        if (old) {
+          old.locked = false;
+          old.remove();
+        }
+        music.outPoint = o.time;
+        ending = comp.layers.add(compOf(o.item));
+        ending.startTime = o.time;
+        ending.comment = "SFX Director";
+        ending.moveBefore(music);
+        if (value && (value[0] || value[1])) ending.property("ADBE Audio Group").property("ADBE Audio Levels").setValue([value[0], value[1]]);
+        music.selected = false;
+        ending.selected = true;
+        return { kept: kept, extras: extras };
+      });
+    },
+    bringBack: function (o) {
+      return step("whole music", function () {
+        var comp = compOf(o.comp), music = layerAt(comp, o.music.at, o.music.name), old = layerAt(comp, o.old.at, o.old.name);
+        old.locked = false;
+        old.remove();
+        music.outPoint = o.end;
+        music.selected = true;
+        return Math.abs(music.outPoint - o.end) < 0.01;
       });
     },
 

@@ -60,6 +60,28 @@ const AR = {
   "err.MUSIC_TOO_LONG": "الموسيقى أطول من 10 دقائق. حدد نطاقًا أقصر، أو اختر مقطوعة لكل قسم.", "err.MUSIC_NO_FILES": "اختر ملف موسيقى واحدًا على الأقل.", "err.SILENT_AUDIO": "كان الصوت الناتج صامتًا. ولّد نسخة أخرى.", "err.UNSUPPORTED_AUDIO": "صيغة الملف غير مدعومة. استخدم WAV أو AIFF أو MP3.", "err.FILE_MISSING": "تعذرت قراءة الملف الأصلي.",
   "err.NO_CLIP_SELECTED": "حدد مقطعًا صوتيًا على التايملاين أولًا.", "err.ONE_CLIP_ONLY": "حدد مقطعًا صوتيًا واحدًا فقط.", "err.CLIP_HAS_NO_FILE": "هذا المقطع غير مرتبط بملف صوتي.", "err.CLIP_SPEED": "سرعة هذا المقطع معدّلة في بريمير. أعدها إلى 100%، ثم غيّر السرعة من هنا.",
   "err.unknown": "حدث خطأ غير متوقع.",
+  /* music ending */
+  "tab.ending": "نهاية الموسيقى",
+  "end.intro": "حدد الموسيقى على التايملاين، وضع المؤشر حيث تريدها أن تتوقف، ثم اختر نهاية احترافية بالاستماع.", "end.load": "افتح الموسيقى المحددة",
+  "end.where": "موضع التوقف", "end.playhead": "عند المؤشر", "end.clipend": "آخر المقطع", "end.refresh": "حدّث الموضع", "end.outside": "المؤشر خارج الموسيقى، فأخذنا آخر المقطع. ضع المؤشر فوقها ثم اضغط «حدّث الموضع».",
+  "end.snap": "اضبط التوقف على أقرب نغمة", "end.moved": "ضُبط على أقرب نغمة ({n} ث)", "end.on": "على النغمة تمامًا", "end.nonote": "لا نغمة واضحة قريبة، فبقي حيث وضعته",
+  "end.choose": "اضغط على نهاية لتسمعها", "end.suggested": "مقترحة", "end.placed": "الحالية",
+  "end.reverb": "Reverb", "end.reverb.hint": "تتوقف الموسيقى ويبقى صداها في قاعة كبيرة حتى يتلاشى",
+  "end.echo": "Echo", "end.echo.hint": "آخر ضربة تتكرر على الإيقاع وتبتعد شيئًا فشيئًا",
+  "end.riser": "Riser + Whoosh", "end.riser.hint": "صعود تدريجي حتى التوقف، ثم Whoosh عميق وصدى",
+  "end.tape": "Tape Stop", "end.tape.hint": "تتباطأ الموسيقى وينزل صوتها كشريط أُطفئ",
+  "end.filter": "Filter Out", "end.filter.hint": "تُكتم الموسيقى تدريجيًا كأنها تغوص",
+  "end.hit": "Stop + Hit", "end.hit.hint": "توقف مفاجئ مع ضربة عميقة وصدى طويل",
+  "end.fade": "Fade Out", "end.fade.hint": "انخفاض ناعم وطبيعي حتى الصمت",
+  "end.length": "الطول", "end.amount.echo": "قوة الصدى", "end.amount.filter": "عمق الكتم", "end.amount.sound": "قوة الصوت المضاف",
+  "end.from.riser": "مصدر الـ Riser والـ Whoosh", "end.from.hit": "مصدر الضربة", "end.from.music": "من الموسيقى", "end.from.folder": "من مجلدي", "end.from.eleven": "ElevenLabs",
+  "end.from.music.hint": "يُصنع من الموسيقى نفسها، فيبقى على مقامها. مجاني.", "end.from.folder.hint": "نختار من مجلد أصواتك ما يناسب نهاية هادئة وعميقة.", "end.from.eleven.hint": "يولَّد صوت جديد ويستهلك رصيدًا قليلًا.",
+  "end.another": "صوت آخر", "end.missing": "لم نجد كل ما يناسب، فصنعنا الباقي من الموسيقى.", "end.wait.folder": "نبحث في مجلدك عن صوت مناسب…", "end.wait.eleven": "نولّد الصوت في ElevenLabs…",
+  "end.listen": "استمع", "end.apply": "ضع النهاية على التايملاين", "end.swap": "بدّل النهاية على التايملاين", "end.restore": "أعد الموسيقى كما كانت",
+  "end.applied": "انتهت الموسيقى بـ {name} عند {time}. اختر غيرها للتبديل، أو أعد الموسيقى كما كانت.", "end.restored": "رجعت الموسيقى كما كانت.",
+  "end.volume": "تعذر نقل مستوى صوت المقطع إلى النهاية، فراجعه.", "end.effects": "على المقطع الأصلي تأثيرات لا تنتقل إلى النهاية. انسخها إليها إن أردت.",
+  "err.NO_MUSIC_SELECTED": "حدد مقطع الموسيقى على التايملاين أولًا.", "err.MUSIC_TOO_SHORT": "ما قبل موضع التوقف قصير جدًا. ضع المؤشر أبعد من بداية الموسيقى.", "err.ENDING_ALONE": "هذه نهاية من الإضافة، ولم نجد موسيقاها قبلها. حدد الموسيقى نفسها.", "err.RESTORE_BY_HAND": "حُذفت النهاية، لكن بريمير لم يُطل الموسيقى. اسحب طرفها، أو تراجع بـ Ctrl+Z.",
+  "ck.sound.endings": "نهايات الموسيقى السبع", "ck.edit.ending": "وضع نهاية للموسيقى وتبديلها وإعادتها",
   "tab.check": "الفحص",
   "power.title": "قوة الأصوات",
   "power.natural": "طبيعي",
@@ -413,6 +435,28 @@ const EN = {
   "err.MUSIC_TOO_LONG": "The music is longer than 10 minutes. Set a shorter range or choose one piece per section.", "err.MUSIC_NO_FILES": "Choose at least one music file.", "err.SILENT_AUDIO": "The result was silent. Generate a new take.", "err.UNSUPPORTED_AUDIO": "This file format is not supported. Use WAV, AIFF or MP3.", "err.FILE_MISSING": "The original file could not be read.",
   "err.NO_CLIP_SELECTED": "Select an audio clip on the timeline first.", "err.ONE_CLIP_ONLY": "Select only one audio clip.", "err.CLIP_HAS_NO_FILE": "This clip is not linked to an audio file.", "err.CLIP_SPEED": "This clip's speed was changed in Premiere. Set it back to 100%, then change the speed here.",
   "err.unknown": "Something unexpected went wrong.",
+  /* music ending */
+  "tab.ending": "Music ending",
+  "end.intro": "Select the music on the timeline, put the playhead where it should stop, then pick a professional ending by ear.", "end.load": "Open selected music",
+  "end.where": "Where it stops", "end.playhead": "At the playhead", "end.clipend": "End of the clip", "end.refresh": "Update position", "end.outside": "The playhead is not on the music, so the end of the clip is used. Move the playhead onto it, then press Update position.",
+  "end.snap": "Set the stop on the nearest note", "end.moved": "Set on the nearest note ({n} s)", "end.on": "Exactly on the note", "end.nonote": "No clear note nearby, so it stays where you put it",
+  "end.choose": "Press an ending to hear it", "end.suggested": "Suggested", "end.placed": "Current",
+  "end.reverb": "Reverb", "end.reverb.hint": "The music stops and rings on in a large hall until it fades",
+  "end.echo": "Echo", "end.echo.hint": "The last beat repeats in time and drifts away",
+  "end.riser": "Riser + Whoosh", "end.riser.hint": "A gradual rise into the stop, then a deep whoosh and its echo",
+  "end.tape": "Tape Stop", "end.tape.hint": "The music slows and drops in pitch like a tape switched off",
+  "end.filter": "Filter Out", "end.filter.hint": "The music is gradually muffled, as if it sinks",
+  "end.hit": "Stop + Hit", "end.hit.hint": "A sudden stop on a deep hit with a long echo",
+  "end.fade": "Fade Out", "end.fade.hint": "A soft, natural fall into silence",
+  "end.length": "Length", "end.amount.echo": "Echo strength", "end.amount.filter": "How muffled", "end.amount.sound": "Strength of the added sound",
+  "end.from.riser": "Where the riser and whoosh come from", "end.from.hit": "Where the hit comes from", "end.from.music": "The music", "end.from.folder": "My folder", "end.from.eleven": "ElevenLabs",
+  "end.from.music.hint": "Made from the music itself, so it stays in key. Free.", "end.from.folder.hint": "Picks from your sound folder what suits a calm, deep ending.", "end.from.eleven.hint": "Generates a new sound and uses a few credits.",
+  "end.another": "Another sound", "end.missing": "Not everything suitable was found, so the rest is made from the music.", "end.wait.folder": "Looking for a suitable sound in your folder…", "end.wait.eleven": "Generating the sound in ElevenLabs…",
+  "end.listen": "Listen", "end.apply": "Put the ending on the timeline", "end.swap": "Swap the ending on the timeline", "end.restore": "Restore the music",
+  "end.applied": "The music ends with {name} at {time}. Pick another to swap it, or restore the music.", "end.restored": "The music is back as it was.",
+  "end.volume": "The clip's volume could not be copied to the ending; please check it.", "end.effects": "The original clip has effects that do not carry over to the ending. Copy them to it if you want.",
+  "err.NO_MUSIC_SELECTED": "Select the music clip on the timeline first.", "err.MUSIC_TOO_SHORT": "There is too little music before the stop. Put the playhead further from where the music begins.", "err.ENDING_ALONE": "This is an ending from the plugin, but its music was not found before it. Select the music itself.", "err.RESTORE_BY_HAND": "The ending was removed, but Premiere did not lengthen the music. Drag its edge, or undo with Ctrl+Z.",
+  "ck.sound.endings": "The seven music endings", "ck.edit.ending": "Placing, swapping and undoing a music ending",
   "tab.check": "Check",
   "power.title": "Sound power",
   "power.natural": "Natural",
@@ -731,7 +775,7 @@ let marks = true;
 /** Some hosts draw direction marks as empty boxes; the panel measures this at start and turns them off. */
 export const useDirectionMarks = (value) => (marks = value);
 export const rtl = (text) => (marks && isRtl() && text ? `\u202B${text}\u202C` : text);
-const ltr = (text) => (marks ? `\u202A${text}\u202C` : text);
+export const ltr = (text) => (marks ? `\u202A${text}\u202C` : text);
 
 export function t(key, values) {
   let text = words(current)[key] ?? LANGUAGES[current][key] ?? EN[key] ?? key;

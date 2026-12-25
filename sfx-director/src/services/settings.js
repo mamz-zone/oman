@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS = {
   downloadsFolder: "", // where the browser saves files; empty means the usual one
   musicSource: "elevenlabs", // or "files"
   musicShape: "score", // "score": one evolving piece, "tracks": a separate piece per section
+  ending: {}, // choices of the music ending tab: kind, where, snap, amount, sound and lengths
   sfxCreditsPerSecond: null, // learned from the account balance after each run
   musicCreditsPerSecond: null,
 };
