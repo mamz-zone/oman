@@ -1,12 +1,10 @@
-import { FOLDER } from "../services/registry.js";
 import { frameSignature } from "../core/bmp.js";
 import { decodePng } from "../core/png.js";
 import { AppError } from "../services/errors.js";
 import { clearGenerated, ensureDir, exists, join, readBytes, remove, tempDir } from "../services/files.js";
 import { sleep } from "../services/host.js";
 import { log } from "../services/log.js";
-import { ourFolder } from "./library.js";
-import { transaction } from "./timeline.js";
+import { buildStage, closeStages, dropStage, mayRead, saveStage } from "./stage.js";
 
 const SCAN_EDGE = 192, PLAN_EDGE = 560, NAME = "SFX Director scan", PATIENCE = 90000;
 const even = (v) => Math.max(2, Math.round(v / 2) * 2);
@@ -25,46 +23,35 @@ export class FrameExporter {
   }
 
   async prepare(edit = "x") {
+    await mayRead();
     this.edit = edit;
     this.dir = await ensureDir(join(await tempDir(), "frames"));
     await clearGenerated(this.dir, new RegExp(`^(s\\d+\\.png|t\\d+\\.png|p\\d+\\.jpg|p_(?!${edit}_)[0-9a-z]+_\\d+\\.(jpg|png))$`));
-    this.close(); // left over from a run that was interrupted
+    await this.close(); // left over from a run that was interrupted
   }
 
   /** Rendering at a fraction of the size is fastest. Where saved frames ignore it, a small composition is used. */
   async stage(edge) {
     if (this.stages[edge]) return this.stages[edge];
     const { width, height } = this.timeline, factor = Math.max(1, Math.round(Math.max(width, height) / edge));
-    let comp = this.build(width, height, factor);
+    let comp = await buildStage(this.timeline, NAME, width, height, factor);
     if (factor > 1) {
       const probe = decodePng(await this.save(comp, 0, `t${edge}.png`));
       if (probe.width > (width / factor) * 1.5) {
         log("frames", "Saved frames ignore the resolution setting", `${probe.width}x${probe.height}`);
-        transaction(this.timeline.project, "SFX Director: read frames", () => comp.remove());
+        await dropStage(this.timeline, comp);
         const k = edge / Math.max(width, height);
-        comp = this.build(even(width * k), even(height * k), 1);
+        comp = await buildStage(this.timeline, NAME, even(width * k), even(height * k), 1);
       }
     }
     return (this.stages[edge] = comp);
-  }
-
-  build(width, height, factor) {
-    const { project, sequence, fps, duration } = this.timeline;
-    return transaction(project, "SFX Director: read frames", () => {
-      const comp = project.native.items.addComp(NAME, width, height, sequence.pixelAspect || 1, duration, fps), layer = comp.layers.add(sequence);
-      comp.parentFolder = ourFolder(project);
-      layer.startTime = 0;
-      if (width !== this.timeline.width) layer.property("ADBE Transform Group").property("ADBE Scale").setValue([(width / this.timeline.width) * 100, (height / this.timeline.height) * 100]);
-      comp.resolutionFactor = [factor, factor];
-      return comp;
-    });
   }
 
   /** Save one frame and wait until the file is whole: After Effects writes it in its own time. */
   save(comp, frame, name) {
     const run = async () => {
       // Just inside the frame, so rounding in either direction still finds it.
-      const path = join(this.dir, name), started = Date.now(), call = comp.saveFrameToPng((frame + 0.2) / this.timeline.fps, path);
+      const path = join(this.dir, name), started = Date.now(), hurry = await saveStage(comp, (frame + 0.2) / this.timeline.fps, path);
       let nudged = false;
       for (;;) {
         if (await exists(path)) {
@@ -79,9 +66,9 @@ export class FrameExporter {
         }
         const waited = Date.now() - started;
         if (waited > PATIENCE) throw new AppError("FRAME_EXPORT", name);
-        if (waited > 4000 && !nudged && call && typeof call.wait === "function") {
+        if (waited > 4000 && !nudged && hurry) {
           nudged = true;
-          call.wait();
+          hurry();
         }
         await sleep(waited < 300 ? 8 : 60);
       }
@@ -122,17 +109,10 @@ export class FrameExporter {
   }
 
   /** Remove every temporary composition. */
-  close() {
+  async close() {
     this.stages = {};
     try {
-      const { project } = this.timeline, { native } = project, old = [];
-      for (let i = 1; i <= native.numItems; i++) if (native.item(i).name === NAME) old.push(native.item(i));
-      if (old.length) transaction(project, "SFX Director: read frames", () => {
-        const folder = old[0].parentFolder;
-        old.forEach((c) => c.remove());
-        // The folder was made for this composition when nothing else is in it.
-        if (folder && folder.name === FOLDER && folder.numItems === 0) folder.remove();
-      });
+      await closeStages(this.timeline, NAME);
     } catch (error) {
       log("frames", "Could not remove the temporary composition", error.message);
     }

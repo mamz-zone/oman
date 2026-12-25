@@ -1,21 +1,69 @@
-/** Zip dist/ into the .ccx file Creative Cloud installs. */
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+/** Make the files people install: .ccx for Creative Cloud, and a folder with an installer for older After Effects. */
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { HOSTS } from "./hosts.mjs";
-import { crc32, deflateRawSync } from "node:zlib";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = new URL("..", import.meta.url).pathname, { version } = JSON.parse(readFileSync(`${root}public/manifest.json`));
+const list = (dir, at = "") => readdirSync(dir + at).sort().flatMap((n) => (statSync(dir + at + n).isDirectory() ? list(dir, `${at}${n}/`) : [at + n]));
 
-for (const host of Object.values(HOSTS)) pack(host);
-
-function pack(host) {
+mkdirSync(`${root}release`, { recursive: true });
+for (const host of Object.values(HOSTS)) {
   const dist = `${root}${host.dist}/`;
-  if (!existsSync(dist)) return;
-  const manifest = JSON.parse(readFileSync(`${dist}manifest.json`));
-  const list = (dir) => readdirSync(dist + dir).sort().flatMap((n) => (statSync(dist + dir + n).isDirectory() ? list(`${dir}${n}/`) : [dir + n]));
+  if (!existsSync(dist)) continue;
+  const out = `${root}release/${host.file}-${version}${existsSync(`${dist}hearing/model.js`) ? "" : "-light"}`;
+  if (host.cep) packFolder(dist, `${out}.zip`);
+  else write(`${out}.ccx`, list(dist).map((name) => [name, readFileSync(dist + name)]));
+}
+
+/**
+ * After Effects opens an older panel only when its folder is signed, by anyone.
+ * Adobe's own ZXPSignCmd does that; ZXPSIGN is the command that starts it, for
+ * example "wine /path/ZXPSignCmd.exe".
+ */
+function packFolder(dist, out) {
+  if (!process.env.ZXPSIGN) return void console.log("Not packed: set ZXPSIGN to pack the edition for older After Effects");
+  const id = "com.mamzzone.sfxdirector.classic", key = `${root}.cache/sign.p12`, password = "sfx-director", work = mkdtempSync(join(tmpdir(), "sfx-pack-"));
+  // Short plain names inside one folder, because the tool may run through another system's path rules.
+  const sign = (...args) => execFileSync("sh", ["-c", `${process.env.ZXPSIGN} "$@"`, "sign", ...args], { cwd: work, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    cpSync(dist, join(work, id), { recursive: true });
+    if (!existsSync(key)) {
+      // Made here and never shared; the signature only shows that no file was changed.
+      sign("-selfSignedCert", "OM", "Muscat", "SFX Director", "SFX Director", password, "key.p12", "-validityDays", "7300");
+      mkdirSync(`${root}.cache`, { recursive: true });
+      cpSync(join(work, "key.p12"), key);
+    }
+    cpSync(key, join(work, "key.p12"));
+    sign("-sign", id, "panel.zxp", "key.p12", password);
+    if (!/verified successfully/i.test(sign("-verify", "panel.zxp"))) throw new Error("The signature is not valid");
+    const signed = unzip(readFileSync(join(work, "panel.zxp")));
+    if (!signed.some(([name]) => name === "META-INF/signatures.xml")) throw new Error("The signature is missing");
+    const extra = readdirSync(`${root}src/cep/install`).map((name) => [name, Buffer.from(readFileSync(`${root}src/cep/install/${name}`, "utf8").replace(/\r?\n/g, "\r\n"))]);
+    write(out, [...extra, ...signed.map(([name, data]) => [`${id}/${name}`, data])]);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function unzip(zip) {
+  const files = [], end = zip.lastIndexOf("PK\x05\x06", undefined, "latin1");
+  for (let n = zip.readUInt16LE(end + 10), at = zip.readUInt32LE(end + 16); n > 0; n--) {
+    const method = zip.readUInt16LE(at + 10), size = zip.readUInt32LE(at + 20), length = zip.readUInt16LE(at + 28), head = zip.readUInt32LE(at + 42), name = zip.toString("utf8", at + 46, at + 46 + length);
+    const from = head + 30 + zip.readUInt16LE(head + 26) + zip.readUInt16LE(head + 28), data = zip.subarray(from, from + size);
+    if (!name.endsWith("/")) files.push([name, method ? inflateRawSync(data) : data]);
+    at += 46 + length + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+  }
+  return files;
+}
+
+function write(out, files) {
   const local = [], central = [];
   let offset = 0;
-  for (const name of list("")) {
-    const data = readFileSync(dist + name), packed = deflateRawSync(data, { level: 9 }), file = Buffer.from(name);
+  for (const [name, data] of files) {
+    const packed = deflateRawSync(data, { level: 9 }), file = Buffer.from(name);
     const common = Buffer.alloc(26);
     common.writeUInt16LE(20, 0); // version needed
     common.writeUInt16LE(0x800, 2); // UTF-8 names
@@ -37,8 +85,6 @@ function pack(host) {
   end.writeUInt16LE(count, 10);
   end.writeUInt32LE(directory.length, 12);
   end.writeUInt32LE(offset, 16);
-  mkdirSync(`${root}release`, { recursive: true });
-  const out = `${root}release/${host.file}-${manifest.version}${existsSync(`${dist}hearing/model.js`) ? "" : "-light"}.ccx`;
   writeFileSync(out, Buffer.concat([...local, directory, end]));
   console.log(out);
 }

@@ -12,7 +12,7 @@ import { copyText } from "../services/clipboard.js";
 import { openClaudeApp } from "../services/claude-code.js";
 import { sleep, uxp } from "../services/host.js";
 import { chooseFile, chooseFolder, downloadsFolder, pickFromElevenLabs } from "../services/library.js";
-import { isIncluded, state as hearingState } from "../services/hearing.js";
+import { canHear, state as hearingState } from "../services/hearing.js";
 import { hearAll, heardCount, openSounds, understoodCount } from "../services/sound-index.js";
 import { button, field, h, mount, press, segmented, select, slider, toggle } from "./dom.js";
 import { COLORS, drawStrip } from "./draw.js";
@@ -83,7 +83,7 @@ export function studioTab(app) {
     st.reading = true;
     st.folderError = null;
     try {
-      st.clap = await isIncluded();
+      st.clap = await canHear();
       st.folder = await openSounds(s.libraryFolder, { fresh });
     } catch (error) {
       st.folder = null;

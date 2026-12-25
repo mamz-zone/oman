@@ -73,7 +73,7 @@ export class Session {
     try {
       await this.read(request);
     } finally {
-      if (this.exporter) this.exporter.close();
+      if (this.exporter) await this.exporter.close();
     }
   }
 

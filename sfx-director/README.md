@@ -6,12 +6,13 @@
 
 <img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 2.0 يضيف مهندس الصوت والـ Fade على التايملاين ونسخة After Effects. اجتاز الاختبارات الآلية، ولم يُجرَّب بعد داخل البرنامجين نفسيهما. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
+> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 2.1 يضيف مهندس الصوت والـ Fade على التايملاين ونسختين لـ After Effects (العادية والـ Beta). اجتاز الاختبارات الآلية، ولم يُجرَّب بعد داخل البرنامجين نفسيهما. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
 - Premiere Pro 25.6 أو أحدث، على Windows أو macOS.
-- أو **After Effects (Beta)‎ 27.1** أو أحدث. نسخة After Effects 27.0 العادية لا تشغّل إضافات UXP الخارجية بعد، وهذا قيد من أدوبي.
+- أو **After Effects 2022 أو أحدث** (النسخة العادية). نموذج CLAP يحتاج 2025 أو أحدث؛ قبلها تُقاس الأصوات دونه.
+- أو **After Effects (Beta)‎ 27.1** أو أحدث، ولها ملف خاص بصيغة UXP.
 - مفتاح ElevenLabs API بصلاحيات Sound Effects وMusic وUser Read.
 - واحد من اثنين لربط Claude:
   - **تطبيق Claude** على الكمبيوتر باشتراك يشمل Claude Code، دون مفتاح.
@@ -19,7 +20,8 @@
 
 ## التثبيت
 
-1. نزّل ملف ‎`.ccx` من مجلد [release](release): `SFX-Director` لبريمير، و`SFX-Director-AfterEffects` لأفتر إفكتس. يمكن تثبيت الاثنين معًا.
+1. نزّل ملف ‎`.ccx` من مجلد [release](release): `SFX-Director` لبريمير، و`SFX-Director-AfterEffects-Beta` لنسخة الـ Beta من After Effects.
+   - **After Effects العادية:** نزّل `SFX-Director-AfterEffects` (ملف ‎`.zip`)، وفك ضغطه كاملًا، ثم افتح `Install`. بعدها أعد تشغيل After Effects وافتح ‎`Window > Extensions > SFX Director`.
 2. افتحه بنقرتين، ووافق على التثبيت في Creative Cloud. سيظهر تنبيه بأن الإضافة من خارج متجر أدوبي.
 3. في البرنامج، افتح **Window > UXP Plugins > SFX Director**.
 4. في «الإعدادات»، الصق مفتاح ElevenLabs واضغط «حفظ واختبار».
@@ -110,9 +112,9 @@
 
 A Premiere Pro and After Effects panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 2.0 adds the sound engineer (multiband compression, depth, length), fades as level keyframes, and an edition for After Effects. It passes the automated tests but has not yet been tried inside either program, nor on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
+**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 2.1 adds the sound engineer (multiband compression, depth, length), fades as level keyframes, and two editions for After Effects (stable and Beta). It passes the automated tests but has not yet been tried inside either program, nor on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
-Needs Premiere Pro 25.6+ or After Effects (Beta) 27.1+ (After Effects 27.0 does not load third-party UXP plugins yet), an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
+Needs Premiere Pro 25.6+ or After Effects 2022+ (CLAP needs 2025+), or After Effects (Beta) 27.1+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**. For stable After Effects, extract `SFX-Director-AfterEffects-*.zip`, run `Install`, restart After Effects and open **Window > Extensions > SFX Director**.
 
 ### Development
 
@@ -123,7 +125,7 @@ npm run test:ui   # drives the panel in Chromium, needs Playwright
 npm run pack      # writes both packages to release/
 ```
 
-To run it from source, run `npm run build` and load `dist/manifest.json` (Premiere) or `dist-ae/manifest.json` (After Effects) in the Adobe UXP Developer Tool.
+To run it from source, run `npm run build` and load `dist/manifest.json` (Premiere) or `dist-ae/manifest.json` (After Effects) in the Adobe UXP Developer Tool. `dist-cep/` is the CEP panel for stable After Effects; `npm run pack` signs it when `ZXPSIGN` names the command that starts Adobe's ZXPSignCmd. `ELECTRON=/path/to/electron node test/ui-cep.mjs` drives it in a browser with Node.
 
 - `src/core`: frame analysis, planning, audio processing. No Premiere dependency.
 - `src/services`: Claude, ElevenLabs, files, settings.

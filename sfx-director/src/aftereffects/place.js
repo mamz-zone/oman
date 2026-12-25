@@ -2,7 +2,7 @@ import { AppError } from "../services/errors.js";
 import { basename } from "../services/files.js";
 import { ae } from "../services/host.js";
 import { log } from "../services/log.js";
-import { fadePoints } from "../core/engineer.js";
+import { decibelPoints, fadePoints } from "../core/engineer.js";
 import { importFiles } from "./library.js";
 import { frameClock, readAudioTracks, transaction } from "./timeline.js";
 
@@ -82,9 +82,6 @@ export async function addMarkers(project, comp, sounds) {
   });
 }
 
-/** Decibels for a share of the full level; After Effects draws straight lines between them. */
-const SILENT = -48, toDb = (share) => (share <= 0 ? SILENT : Math.max(SILENT, 20 * Math.log10(share)));
-
 /** Draw fades as Audio Levels keyframes. Returns how many layers got them. */
 export async function setFades(project, comp, list) {
   const wanted = new Map(list.map((f) => [basename(f.path), f]));
@@ -94,16 +91,8 @@ export async function setFades(project, comp, list) {
   transaction(project, "SFX Director: fades", () => {
     for (const { item, name } of layers) {
       try {
-        const levels = item.property("ADBE Audio Group").property("ADBE Audio Levels"), base = levels.value, points = [], given = fadePoints(wanted.get(name));
-        given.forEach(([time, share], i) => {
-          // One point on the way makes the line in decibels sound like a natural fade.
-          if (i && given[i - 1][1] !== share) {
-            const [t0, s0] = given[i - 1], k = share > s0 ? 0.4 : 0.6;
-            points.push([t0 + (time - t0) * k, 0.4]);
-          }
-          points.push([time, share]);
-        });
-        for (const [time, share] of points) levels.setValueAtTime(item.startTime + time, [base[0] + toDb(share), base[1] + toDb(share)]);
+        const levels = item.property("ADBE Audio Group").property("ADBE Audio Levels"), base = levels.value, points = decibelPoints(fadePoints(wanted.get(name)));
+        for (const [time, level] of points) levels.setValueAtTime(item.startTime + time, [base[0] + level, base[1] + level]);
         if (levels.numKeys >= points.length) done++;
       } catch (error) {
         log("fades", `No audio levels on ${name}`, error.message);

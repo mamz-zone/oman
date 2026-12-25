@@ -151,6 +151,20 @@ export function fadePoints({ fadeIn, fadeOut, from, length }) {
   return out;
 }
 
+/** The same fades in decibels, for a host that draws straight lines between decibels. */
+export function decibelPoints(given) {
+  const SILENT = -48, points = [];
+  given.forEach(([time, share], i) => {
+    // One point on the way makes such a line sound like a natural fade.
+    if (i && given[i - 1][1] !== share) {
+      const [t0, s0] = given[i - 1], k = share > s0 ? 0.4 : 0.6;
+      points.push([t0 + (time - t0) * k, 0.4]);
+    }
+    points.push([time, share]);
+  });
+  return points.map(([time, share]) => [time, share <= 0 ? SILENT : Math.max(SILENT, 20 * Math.log10(share))]);
+}
+
 /** The same fades applied to samples, so listening in the panel sounds like the timeline. */
 export function withFades(channels, points) {
   if (!points.length) return channels;

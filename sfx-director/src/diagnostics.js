@@ -17,7 +17,7 @@ import { prepareWorkspace } from "./services/claude-code.js";
 import { copyText, readText as readClipboard } from "./services/clipboard.js";
 import { getAccount } from "./services/elevenlabs.js";
 import { basename, dataDir, dirname, exists, homeDir, join, readBytes, remove, tempDir, writeText } from "./services/files.js";
-import { isIncluded, resetHearing, startHearing, state, understand } from "./services/hearing.js";
+import { TOO_OLD, isIncluded, resetHearing, startHearing, state, understand } from "./services/hearing.js";
 import { os, sleep, uxp } from "./services/host.js";
 import { downloadsFolder, listSounds } from "./services/library.js";
 import { log, logText, recentError } from "./services/log.js";
@@ -72,11 +72,13 @@ const CHECKS = [
   { id: "hearing.start", group: "hearing", full: true, run: async () => {
     if (!(await isIncluded())) return warn("This package does not include the hearing model");
     resetHearing();
-    need(await startHearing(), state().reason);
+    const ready = await startHearing(), old = state().reason === TOO_OLD;
+    if (old) return warn("Needs After Effects 2025 or later. Sounds are judged by measurement alone");
+    need(ready, state().reason);
     return `CLAP ready after ${state().ms} ms`;
   } },
   { id: "hearing.sound", group: "hearing", full: true, needs: "hearing.start", run: async () => {
-    if (!(await isIncluded())) return warn("Skipped: no hearing model");
+    if (!(await isIncluded()) || state().reason === TOO_OLD) return warn("Skipped: no hearing model");
     // Air that rises and passes: it must be understood as a whoosh.
     let y = 0, seed = 7;
     const x = Float32Array.from({ length: 48000 }, (_, i) => { seed = (seed * 16807) % 2147483647; y += 0.35 * ((seed / 2147483647) * 2 - 1 - y); return y * Math.exp(-(((i / 48000 - 0.45) / 0.16) ** 2)); }), packed = await understand([x, x]);
@@ -258,7 +260,7 @@ export async function runDiagnostics(ctx, { full, onResult, isCancelled = () => 
       }
     }
   } finally {
-    if (ctx.exporter) ctx.exporter.close();
+    if (ctx.exporter) await ctx.exporter.close();
     if (full && (ctx.bin || ctx.test || ctx.files)) {
       const problems = await cleanUp(ctx);
       add({ id: "edit.cleanup", group: "edit", status: problems.length ? "warn" : "ok", detail: problems.join("; "), ms: 0 });

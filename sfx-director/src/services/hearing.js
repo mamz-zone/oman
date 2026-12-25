@@ -42,12 +42,24 @@ function close() {
   waiting = new Map();
 }
 
+/** The model needs a browser from 2021 or later (WebAssembly SIMD); After Effects 2022 to 2024 bring an older one. */
+const SIMD = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
+export const TOO_OLD = "the browser inside this program is too old for it";
+const tooOld = () => Boolean(globalThis.__sfxOldPanel) && !WebAssembly.validate(SIMD);
+
+/** Whether this package has the model and this program could run it. */
+export const canHear = async () => !tooOld() && isIncluded();
+
 /** Start the model once. Resolves with true when it can hear. */
 export function startHearing() {
   if (status.state === "unavailable") return Promise.resolve(false);
   starting = starting || (async () => {
     if (!(await isIncluded())) {
       status = { state: "unavailable", reason: "not included in this package" };
+      return false;
+    }
+    if (tooOld()) {
+      status = { state: "unavailable", reason: TOO_OLD };
       return false;
     }
     let done;

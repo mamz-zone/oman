@@ -27,8 +27,8 @@ export function encodePng({ width, height, rgb, alpha = null }, { colour = 2, de
 }
 
 /** @param {{pixel:(frame:number,u:number,v:number)=>number[]}} o picture of the composition; u and v run 0-1 */
-export function createAe({ pixel, fps = 25, duration = 12, width = 1920, height = 1080, layers = [], ignoresResolution = false, workArea = null, fullPath = true, windows = false, delay = 1, ...rest }) {
-  const base = createHost({ frameFile: async () => new Uint8Array(), windows }), { files, home, sep } = base, log = { undo: [], frames: [], openGroups: 0, maxItems: 0 };
+export function createAe({ pixel, fps = 25, duration = 12, width = 1920, height = 1080, layers = [], ignoresResolution = false, workArea = null, fullPath = true, windows = false, delay = 1, later = (work, ms) => setTimeout(work, ms), asFile = (path) => path, pathOf = (file) => { if (typeof file !== "string") throw new Error("Expected a path"); return file; }, ...rest }) {
+  const base = createHost({ frameFile: async () => new Uint8Array(), windows }), { sep } = base, files = rest.disk || base.files, home = rest.home || base.home, log = { undo: [], frames: [], openGroups: 0, maxItems: 0 };
   const edit = () => { if (!log.openGroups) throw new Error("Changed the project outside an undo group"); };
   let ids = 1;
   const items = [];
@@ -39,7 +39,7 @@ export function createAe({ pixel, fps = 25, duration = 12, width = 1920, height 
   const property = (matchName, value) => {
     const p = { matchName, value, keys: [], get numKeys() { return p.keys.length; }, keyTime: (i) => p.keys[i - 1].time, keyValue: (i) => p.keys[i - 1].value, setValue(v) { edit(); p.value = v; },
       nearestKeyIndex: (t) => 1 + p.keys.reduce((b, k, i) => (Math.abs(k.time - t) < Math.abs(p.keys[b].time - t) ? i : b), 0),
-      setValueAtTime(time, v) { edit(); if (Array.isArray(value) && (!Array.isArray(v) || v.length !== value.length || !v.every(Number.isFinite))) throw new Error("Value does not match"); p.keys = [...p.keys.filter((k) => Math.abs(k.time - time) > 1e-6), { time, value: v }].sort((a, b) => a.time - b.time); } };
+      setValueAtTime(time, v) { edit(); if (Array.isArray(value) && (!Array.isArray(v) || v.length !== value.length || ![...v].every(Number.isFinite))) throw new Error("Value does not match"); p.keys = [...p.keys.filter((k) => Math.abs(k.time - time) > 1e-6), { time, value: v }].sort((a, b) => a.time - b.time); } };
     return p;
   };
   const group = (matchName, list) => ({ matchName, numProperties: list.length, property: (k) => (typeof k === "number" ? list[k - 1] : list.find((p) => p.matchName === k)) || null });
@@ -66,11 +66,11 @@ export function createAe({ pixel, fps = 25, duration = 12, width = 1920, height 
       } },
       remove() { edit(); items.splice(items.indexOf(comp), 1); comp.gone = true; },
       saveFrameToPng(time, path) {
-        if (typeof path !== "string") throw new Error("Expected a path");
+        path = pathOf(path);
         const factor = ignoresResolution ? 1 : comp.resolutionFactor[0], frame = Math.floor(time * rate + 1e-6), pw = Math.ceil(w / factor), ph = Math.ceil(h / factor);
         const show = pw > 700 ? () => [0, 0, 0] : (x, y) => pixel(frame, (x + 0.5) / pw, (y + 0.5) / ph), bytes = encodePng({ width: pw, height: ph, rgb: show });
         log.frames.push(pw);
-        setTimeout(() => { files.set(path, bytes.subarray(0, bytes.length >> 1)); setTimeout(() => files.set(path, bytes), delay); }, delay);
+        later(() => { files.set(path, bytes.subarray(0, bytes.length >> 1)); setTimeout(() => files.set(path, bytes), delay); }, delay);
         return { wait() {} };
       },
     });
@@ -83,13 +83,13 @@ export function createAe({ pixel, fps = 25, duration = 12, width = 1920, height 
   class MarkerValue { constructor(comment) { this.comment = comment; } }
   const folder = (name) => { const f = guard({ id: ids++, name, get numItems() { return items.filter((i) => i.parentFolder === f).length; }, remove() { for (const i of items.filter((x) => x.parentFolder === f)) i.remove(); items.splice(items.indexOf(f), 1); } }); items.push(f); return f; };
   const project = {
-    file: fullPath ? `${home}${sep}Movies${sep}film.aep` : null, activeItem: null, get numItems() { return items.length; },
+    file: fullPath ? asFile(`${home}${sep}Movies${sep}film.aep`) : null, activeItem: null, get numItems() { return items.length; },
     item: (i) => { if (!items[i - 1]) throw new Error("Item index out of range"); return items[i - 1]; },
     items: { addFolder: (n) => (edit(), folder(n)), addComp: (...a) => (edit(), makeComp(...a)) },
     importFile(o) {
       edit();
       if (!(o instanceof ImportOptions)) throw new Error("ImportOptions expected");
-      const audio = decodeWav(files.get(o.file)), item = guard({ id: ids++, name: o.file.split(sep).pop(), file: o.file, duration: audio.channels[0].length / audio.sampleRate, hasAudio: true, hasVideo: false, parentFolder: null, remove() { edit(); items.splice(items.indexOf(item), 1); item.gone = true; } });
+      const path = pathOf(o.file), audio = decodeWav(files.get(path)), item = guard({ id: ids++, name: path.split(sep).pop(), file: o.file, duration: audio.channels[0].length / audio.sampleRate, hasAudio: true, hasVideo: false, parentFolder: null, remove() { edit(); items.splice(items.indexOf(item), 1); item.gone = true; } });
       items.push(item);
       return item;
     },
@@ -99,7 +99,7 @@ export function createAe({ pixel, fps = 25, duration = 12, width = 1920, height 
   log.openGroups++;
   const comp = makeComp("Wedding", width, height, 1, duration, fps);
   for (const l of [...layers].reverse()) {
-    const source = l.comp ? l.comp(makeComp) : { id: ids++, name: l.name, file: l.file || `${home}${sep}Movies${sep}${l.name}`, duration: 100, hasVideo: !l.audio, hasAudio: !!l.audio, frameRate: fps }, layer = comp.layers.add(source, { selected: false });
+    const source = l.comp ? l.comp(makeComp) : { id: ids++, name: l.name, file: asFile(l.file || `${home}${sep}Movies${sep}${l.name}`), duration: 100, hasVideo: !l.audio, hasAudio: !!l.audio, frameRate: fps }, layer = comp.layers.add(source, { selected: false });
     layer.startTime = l.start - (l.offset || 0);
     layer.inPoint = l.start;
     layer.outPoint = l.end;
@@ -108,5 +108,5 @@ export function createAe({ pixel, fps = 25, duration = 12, width = 1920, height 
   if (workArea) [comp.workAreaStart, comp.workAreaDuration] = [workArea[0], workArea[1] - workArea[0]];
   log.openGroups--;
   project.activeItem = comp;
-  return { ...base, modules: { ...base.modules, premierepro: undefined, aftereffects: { app, ImportOptions, MarkerValue, ...rest.module }, uxp: { ...base.modules.uxp, host: { name: "aftereffects", version: "27.1.0" } } }, app, comp, items, ae: log, layers: () => Array.from({ length: comp.numLayers }, (_, i) => comp.layer(i + 1)) };
+  return { ...base, files, home, pathOf, modules: { ...base.modules, premierepro: undefined, aftereffects: { app, ImportOptions, MarkerValue, ...rest.module }, uxp: { ...base.modules.uxp, host: { name: "aftereffects", version: "27.1.0" } } }, app, comp, items, ImportOptions, MarkerValue, ae: log, layers: () => Array.from({ length: comp.numLayers }, (_, i) => comp.layer(i + 1)) };
 }

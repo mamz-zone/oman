@@ -35,6 +35,6 @@ export async function buildHearing({ out: target, fetchModel = false }) {
   };
   script("engine", readFileSync(`${root}node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm`));
   script("model", readFileSync(cached));
-  writeFileSync(`${out}index.html`, `<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"><title>Hearing</title></head>\n<body><script src="./page.js"></script></body>\n</html>\n`);
+  writeFileSync(`${out}index.html`, `<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"><title>Hearing</title></head>\n<body><script>window.process = window.require = window.module = undefined;</script><script src="./page.js"></script></body>\n</html>\n`);
   return true;
 }
