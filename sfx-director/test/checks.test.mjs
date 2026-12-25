@@ -16,7 +16,8 @@ for (const host of ["premiere", "aftereffects"]) {
   await build({ stdin: { contents: `export * from "./src/diagnostics.js"; export { loadSettings, saveSettings } from "./src/services/settings.js"; export { LANGUAGES, words, setLanguage, t } from "./src/ui/i18n.js";`, resolveDir: root }, plugins: [useHost(host)], bundle: true, format: "esm", platform: "node", external: ["premierepro", "aftereffects", "uxp"], outfile: `${TMP}checks-${host}.mjs`, logLevel: "error" });
   editions[host] = await import(`${TMP}checks-${host}.mjs`);
 }
-const media = { premiere: (o) => createHost({ frameFile: async (f, ext) => readFileSync(ext === "bmp" ? bmpPath(f) : jpgPath(f)), voice: { name: "voice.wav", start: 0.5, end: 2 }, ...o }), aftereffects: (o) => createAe({ pixel: (f, u, v) => (f < 100 ? [40, 90 * u, 120] : [200, 120 * v, 60]), layers: [{ name: "B.mp4", start: 4, end: 12 }, { name: "A.mp4", start: 0, end: 4 }, { name: "voice.wav", audio: true, start: 1, end: 3 }], ...o }) };
+// The film was made at 25 frames a second; Premiere stands at 50, unlike the sequence the checks edit in.
+const media = { premiere: (o) => createHost({ frameFile: async (f, ext) => readFileSync((ext === "bmp" ? bmpPath : jpgPath)(f >> 1)), voice: { name: "voice.wav", start: 0.5, end: 2 }, fps: 50, ...o }), aftereffects: (o) => createAe({ pixel: (f, u, v) => (f < 100 ? [40, 90 * u, 120] : [200, 120 * v, 60]), layers: [{ name: "B.mp4", start: 4, end: 12 }, { name: "A.mp4", start: 0, end: 4 }, { name: "voice.wav", audio: true, start: 1, end: 3 }], ...o }) };
 
 async function check(host, options = {}, full = true) {
   const edition = editions[host], mock = media[host](options), folder = `${mock.home}${mock.sep}sounds`, settings = { ...DEFAULT_SETTINGS, source: "folder", libraryFolder: folder, planner: "code" };

@@ -6,7 +6,7 @@
 
 <img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/ending.png" width="260" alt="شاشة نهاية الموسيقى"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 2.1 أضاف مهندس الصوت والـ Fade على التايملاين ونسختين لـ After Effects (العادية والـ Beta)، والإصدار 2.2 يضيف قسم «نهاية الموسيقى». اجتازا الاختبارات الآلية، ولم يُجرَّبا بعد داخل البرنامجين نفسيهما. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
+> **الحالة:** جُرّب الإصدار 2.2.0 داخل Premiere Pro 27.0.1 على ويندوز: وضع الأصوات والـ Fade ونهاية الموسيقى وإعادتها على مشروع حقيقي، ونجح 58 فحصًا. فشل فحصان بسبب خطأ في الفحص نفسه، وأُصلح في 2.2.1. نسختا After Effects (العادية والـ Beta) اجتازتا الاختبارات الآلية ولم تُجرَّبا بعد داخل البرنامج، ولم تُجرَّب الإضافة على ماك. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
@@ -130,7 +130,7 @@
 
 A Premiere Pro and After Effects panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 2.1 adds the sound engineer (multiband compression, depth, length), fades as level keyframes, and two editions for After Effects (stable and Beta). Version 2.2 adds the **Music ending** tab: seven ways to stop the selected music at the playhead (reverb, echo, riser + whoosh, tape stop, filter out, stop + hit, fade out), made from the music itself. They pass the automated tests but have not yet been tried inside either program, nor on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
+**Status:** version 2.2.0 was used inside Premiere Pro 27.0.1 on Windows: it placed and faded sounds and added and undid a music ending in a real project, and 58 checks passed. Two checks failed through a mistake in the checks themselves, fixed in 2.2.1. The two After Effects editions (stable and Beta) pass the automated tests but have not yet been tried inside the program, and nothing has been tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
 Needs Premiere Pro 25.6+ or After Effects 2022+ (CLAP needs 2025+), or After Effects (Beta) 27.1+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**. For stable After Effects, extract `SFX-Director-AfterEffects-*.zip`, run `Install`, restart After Effects and open **Window > Extensions > SFX Director**.
 

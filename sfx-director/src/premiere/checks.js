@@ -5,7 +5,7 @@ import { readBytes } from "../services/files.js";
 import { ppro, sleep } from "../services/host.js";
 import { FrameExporter } from "./frames.js";
 import { discard } from "./library.js";
-import { readAudioTracks, tick, transaction } from "./timeline.js";
+import { frameClock, readAudioTracks, tick, transaction } from "./timeline.js";
 
 /** Checks of the calls this plugin makes to Premiere, one per step, so a failure names the exact call. */
 export const API_CHECKS = [
@@ -63,7 +63,7 @@ export const EDIT_CHECKS = [
     const { project } = ctx.timeline;
     ctx.test = await project.createSequenceFromMedia(TEST, [ppro().ClipProjectItem.cast(ctx.items[0])], ctx.bin);
     need(ctx.test, "Project.createSequenceFromMedia returned nothing");
-    return `${await ctx.test.getAudioTrackCount()} audio tracks`;
+    return `${await ctx.test.getAudioTrackCount()} audio tracks, ${(await frameClock(ctx.test)).fps.toFixed(2)} fps`;
   } },
   { id: "edit.newtrack", group: "edit", full: true, needs: "edit.sequence", run: async (ctx) => {
     const before = await ctx.test.getAudioTrackCount();

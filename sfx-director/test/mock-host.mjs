@@ -36,7 +36,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
     async getName() { return this.name; } async getStartTime() { return tick(this.start); } async getEndTime() { return tick(this.end); }
     async getInPoint() { return tick(this.inPoint); } async getSpeed() { return this.speed; } async getIsSelected() { return this.selected; }
     async getProjectItem() { return this.source; }
-    createSetEndAction(t) { return action(() => { if (!options.noStretch) this.end = Math.min(Math.round(t.seconds * fps) / fps, this.start + (this.source.duration || 1e9) - this.inPoint); }); }
+    createSetEndAction(t) { return action(() => { if (!options.noStretch) this.end = Math.min(Math.round(t.seconds * (this.fps || fps)) / (this.fps || fps), this.start + (this.source.duration || 1e9) - this.inPoint); }); }
     async getComponentChain() {
       if (!this.volume) {
         const item = this, param = (displayName, start) => {
@@ -65,7 +65,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
   if (voice) audio[0].items.push(new Item({ ...voice, source: projectItem({ name: voice.name, path: voice.path || `${home}${sep}Movies${sep}${voice.name}` }) }));
   const markers = [];
 
-  function overwrite(source, at, index, audio) {
+  function overwrite(source, at, index, audio, fps) {
     if (index > audio.length) throw new Error("Track index out of range");
     if (index === audio.length) audio.push(makeTrack(index, "Audio"));
     // Observed in Premiere 27.0.1: starts move to the nearest frame and ends are cut to whole frames.
@@ -77,7 +77,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
       if (c.end > end) out.push(new Item({ ...c, start: end, inPoint: c.inPoint + end - c.start }));
       return out;
     });
-    track.items.push(new Item({ name: source.name, start, end, source }));
+    track.items.push(new Item({ name: source.name, start, end, source, fps }));
     track.items.sort((a, b) => a.start - b.start);
   }
 
@@ -101,7 +101,8 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
     async createSequenceFromMedia(name, items, target) {
       const tracks = [makeTrack(0, "Audio"), makeTrack(1, "Audio")], notes = [];
       tracks[0].items.push(new Item({ name: items[0].name, start: 0, end: items[0].duration, source: items[0] }));
-      active = { name, tracks, notes, async getSettings() { return { getVideoFrameRate: () => ({ value: fps }) }; }, async getAudioTrackCount() { return tracks.length; }, async getAudioTrack(i) { return tracks[i]; } };
+      // Sound has no frame rate, so Premiere chooses one itself: 29.97 was seen while the user's sequence had 50.
+      active = { name, tracks, notes, fps: 30000 / 1001, async getSettings() { return { getVideoFrameRate: () => ({ value: 30000 / 1001 }) }; }, async getAudioTrackCount() { return tracks.length; }, async getAudioTrack(i) { return tracks[i]; } };
       log.sequences.push(name);
       return active;
     },
@@ -140,8 +141,8 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
         } finally { busyExport = false; }
       },
     },
-    SequenceEditor: { getEditor: (q) => { const audio = q.tracks || sequence.tracks; return {
-      createOverwriteItemAction: (item, time, v, a) => action(() => overwrite(item, time, a, audio)),
+    SequenceEditor: { getEditor: (q) => { const audio = q.tracks || sequence.tracks, rate = q.fps || fps; return {
+      createOverwriteItemAction: (item, time, v, a) => action(() => overwrite(item, time, a, audio, rate)),
       createRemoveItemsAction: (selection) => { if (!selectionOpen) throw new Error("Selection used outside its callback"); const gone = new Set(selection.items); return action(() => audio.forEach((t) => (t.items = t.items.filter((i) => !gone.has(i))))); },
     }; } },
     TrackItemSelection: { createEmptySelection(fn) { selectionOpen = true; try { fn({ items: [], addItem(i) { this.items.push(i); return true; } }); } finally { selectionOpen = false; } return true; } },

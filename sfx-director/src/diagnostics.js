@@ -12,7 +12,7 @@ import { API_CHECKS, EDIT_CHECKS, FRAME_CHECKS, cleanUp } from "./premiere/check
 import { addMarkers, placeClips, removeOurs, replaceOnTrack, setFades } from "./premiere/place.js";
 import { bringBack, joinEnding, playhead, roomAfter } from "./premiere/ending.js";
 import { playPreview } from "./premiere/preview.js";
-import { activeContext, editPoints, guessVoiceTracks, markTranscripts, readAudioTracks, readTimeline } from "./premiere/timeline.js";
+import { activeContext, editPoints, frameClock, guessVoiceTracks, markTranscripts, readAudioTracks, readTimeline } from "./premiere/timeline.js";
 import { testClaude } from "./services/claude-api.js";
 import { prepareWorkspace } from "./services/claude-code.js";
 import { copyText, readText as readClipboard } from "./services/clipboard.js";
@@ -191,10 +191,10 @@ const CHECKS = [
     return `${Object.keys(schema.properties).length} parts in the plan, folder ready`;
   } },
 
-  /* editing, in a temporary sequence */
+  /* editing, in a temporary sequence. It has a frame rate of its own, so frames are always counted with that one. */
   ...EDIT_CHECKS,
   { id: "edit.place", group: "edit", full: true, needs: "edit.sequence", run: async (ctx) => {
-    const { project, fps } = ctx.timeline, [a, b] = await testFiles(ctx, [2, 2]);
+    const { project } = ctx.timeline, { fps } = await frameClock(ctx.test), [a, b] = await testFiles(ctx, [2, 2]);
     await placeClips(project, ctx.test, [{ path: a, frame: Math.round(1.5 * fps), lane: 0 }, { path: b, frame: Math.round(2.5 * fps), lane: 1 }], (lane) => `SFX ${lane + 1}`);
     const tracks = await readAudioTracks(ctx.test), find = (path) => tracks.flatMap((t) => t.clips.map((c) => ({ ...c, track: t.index }))).find((c) => basename(path).startsWith(c.name.replace(/\.wav$/, ""))), one = find(a), two = find(b);
     need(one && two, "A placed sound is not there");
@@ -209,7 +209,7 @@ const CHECKS = [
     return `${fadePoints(fade).length} points: up in 0.5 s, down in 0.8 s`;
   } },
   { id: "edit.replace", group: "edit", full: true, needs: "edit.place", run: async (ctx) => {
-    const { project, fps } = ctx.timeline, [next] = await testFiles(ctx, [2]), same = (c, path) => basename(path).startsWith(c.name.replace(/\.wav$/, "")), at = (await readAudioTracks(ctx.test)).find((t) => t.clips.some((c) => same(c, ctx.placed.path)));
+    const { project } = ctx.timeline, { fps } = await frameClock(ctx.test), [next] = await testFiles(ctx, [2]), same = (c, path) => basename(path).startsWith(c.name.replace(/\.wav$/, "")), at = (await readAudioTracks(ctx.test)).find((t) => t.clips.some((c) => same(c, ctx.placed.path)));
     await replaceOnTrack(project, ctx.test, { path: next, frame: Math.round(ctx.placed.start * fps), track: at.index });
     const clips = (await readAudioTracks(ctx.test)).flatMap((t) => t.clips);
     need(clips.some((c) => same(c, next)) && !clips.some((c) => same(c, ctx.placed.path)), "The old sound is still there");
@@ -223,7 +223,7 @@ const CHECKS = [
     need(after === before - 1, `${before} sounds before, ${after} after: only one should go`);
   } },
   { id: "edit.ending", group: "edit", full: true, needs: "edit.sequence", run: async (ctx) => {
-    const { project, fps } = ctx.timeline, [song, first, second] = await testFiles(ctx, [6, 2, 3]), same = (c, path) => basename(path).startsWith(c.name.replace(/\.wav$/, "")), at = (s) => Math.round(s * fps), clips = async () => (await readAudioTracks(ctx.test)).flatMap((t) => t.clips);
+    const { project } = ctx.timeline, { fps } = await frameClock(ctx.test), [song, first, second] = await testFiles(ctx, [6, 2, 3]), same = (c, path) => basename(path).startsWith(c.name.replace(/\.wav$/, "")), at = (s) => Math.round(s * fps), clips = async () => (await readAudioTracks(ctx.test)).flatMap((t) => t.clips);
     need(Number.isFinite(await playhead(ctx.timeline.sequence)), "The playhead position could not be read");
     await placeClips(project, ctx.test, [{ path: song, frame: at(1), lane: 0 }], () => "SFX 1");
     const find = async (path) => (await clips()).find((c) => same(c, path)), music = await find(song), end = music.end;
@@ -232,7 +232,7 @@ const CHECKS = [
     for (const [path, stop, old] of [[first, 4, null], [second, 3, first]]) {
       result = await joinEnding(project, ctx.test, { clip: await find(song), path, frame: at(stop), end, old: old && (await find(old)) });
       const now = (await clips()).filter((c) => same(c, song)), tail = await find(path);
-      need(result && tail && Math.abs(tail.start - at(stop) / fps) < 0.002, `The ending is not at ${stop}.000 s`);
+      need(result && tail && Math.abs(tail.start - at(stop) / fps) < 0.002, `Asked for ${stop}.000 s, the ending is ${tail ? `at ${tail.start.toFixed(3)} s` : "missing"}`);
       need(now.length === 1 && Math.abs(now[0].end - tail.start) < 0.002, `${now.length} pieces of music are left, the first ends at ${now[0] ? now[0].end.toFixed(3) : "?"} s`);
       need(!old || !(await find(old)), "The earlier ending is still there");
     }
