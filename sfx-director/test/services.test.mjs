@@ -24,7 +24,7 @@ function setup(options = {}) {
   globalThis.__sfxHost = host.modules;
   let text = "user text";
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: options.clipboard || { writeText: async (v) => { if (typeof v !== "string") throw new Error("string only"); text = v; }, readText: async () => text } } });
-  globalThis.fetch = async () => json({ character_count: 1, character_limit: 100, tier: "pro" });
+  globalThis.fetch = async () => json({ first_name: "Test", subscription: { character_count: 1, character_limit: 100, tier: "pro" } });
   return { host, ctx: { ...ui, settings: { ...DEFAULT_SETTINGS }, keys: { eleven: "sk_secret_123456789", claude: "" } }, clip: () => text };
 }
 const status = (results) => Object.fromEntries(results.map((r) => [r.id, r.status]));
@@ -33,7 +33,7 @@ for (const windows of [false, true]) {
   test(`full check passes and leaves no trace (${windows ? "Windows" : "macOS"})`, async () => {
     const { host, ctx, clip } = setup({ windows });
     const before = JSON.stringify(host.audio.map((t) => t.items.length)), seen = [];
-    const results = await runDiagnostics(ctx, { full: true, onResult: (r) => seen.push(r.id) });
+    const results = await runDiagnostics({ ...ctx, settings: await loadSettings() }, { full: true, onResult: (r) => seen.push(r.id) });
     assert.deepEqual(results.filter((r) => r.status !== "ok" && r.group !== "hearing").map((r) => [r.id, r.detail]), []);
     assert.ok(results.filter((r) => r.group === "hearing").every((r) => r.status === "warn"), "a package without the model says so and is not a fault");
     assert.equal(seen.length, results.length);
@@ -57,7 +57,7 @@ test("a fault is named exactly and dependent checks are skipped", async () => {
   host.modules.premierepro.Exporter.exportSequenceFrame = async () => { throw new Error("Disk full"); };
   host.modules.premierepro.SequenceEditor.getEditor = () => ({ createOverwriteItemAction() { throw new Error("Track index out of range"); } });
   const results = await runDiagnostics(ctx, { full: true, onResult() {} }), s = status(results);
-  assert.deepEqual([s["frames.bmp"], s["frames.repeat"], s["frames.jpg"]], ["fail", "skip", "skip"]);
+  assert.deepEqual([s["frames.bmp"], s["frames.repeat"], s["frames.picture"]], ["fail", "skip", "skip"]);
   assert.match(results.find((r) => r.id === "frames.bmp").detail, /Disk full/);
   assert.deepEqual([s["edit.newtrack"], s["edit.position"], s["edit.cleanup"]], ["fail", "skip", "ok"]);
   assert.match(results.find((r) => r.id === "edit.newtrack").detail, /Track index out of range/);

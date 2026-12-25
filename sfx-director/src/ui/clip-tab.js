@@ -1,6 +1,6 @@
 import { DEFAULT_CLIP, NEUTRAL_FX, RATE } from "../core/dsp.js";
 import { PRESETS, PRESET_GROUPS, PRESET_IDS } from "../core/presets.js";
-import { applyToClip, loadSelectedClip, renderEdit } from "../premiere/clip.js";
+import { applyToClip, hearEdit, loadSelectedClip } from "../clip.js";
 import { playPreview } from "../premiere/preview.js";
 import { button, h, mount, press, segmented, slider, toggle } from "./dom.js";
 import { drawEq, drawWave } from "./draw.js";
@@ -31,7 +31,7 @@ export function clipTab(app) {
     }
     const { clip, settings: s } = state, fx = { ...NEUTRAL_FX, ...s.fx }, length = clip.stereo[0].length / RATE;
     const wave = h("div", {}), eq = h("div", {});
-    const paint = () => mount(wave, drawWave(renderEdit(clip, s)));
+    const paint = () => mount(wave, drawWave(hearEdit(clip, s)));
     // Rendering long clips takes a moment, so wait until the slider rests.
     const refresh = () => {
       clearTimeout(timer);
@@ -51,7 +51,7 @@ export function clipTab(app) {
       wave,
       h("div", { class: "row actions" },
         button(t("clip.original"), () => app.guard(() => playPreview(clip.stereo.map((c) => c.slice())))),
-        button(t("clip.listen"), () => app.guard(() => playPreview(renderEdit(clip, s)))),
+        button(t("clip.listen"), () => app.guard(() => playPreview(hearEdit(clip, s)))),
         button(t("clip.reset"), () => { state.settings = clip.entry.kind === "sfx" ? { ...copy(DEFAULT_CLIP), trimStart: s.trimStart, gain: s.gain } : { ...copy(DEFAULT_CLIP), fadeIn: 0, fadeOut: 0 }; draw(); }),
       ),
       state.message && h("div", { class: "note good" }, state.message),
@@ -85,7 +85,7 @@ export function clipTab(app) {
       fxSlider("delay", t("clip.delay")), fxSlider("delayTime", t("clip.delaytime"), 0.03, 1, sec),
       fxSlider("width", t("clip.width"), 0, 2), fxSlider("chorus", t("clip.chorus")),
       h("div", { class: "section-title" }, t("clip.character")),
-      fxSlider("punch", t("clip.punch"), -1, 1), fxSlider("comp", t("clip.comp")), fxSlider("drive", t("clip.drive")), fxSlider("crush", t("clip.crush")),
+      fxSlider("punch", t("clip.punch"), -1, 1), fxSlider("comp", t("clip.comp")), fxSlider("multiband", t("clip.multiband")), fxSlider("drive", t("clip.drive")), fxSlider("crush", t("clip.crush")),
       h("div", { class: "footer" }, button(t("clip.apply"), apply, { kind: "primary wide" })),
     );
     eqPaint();

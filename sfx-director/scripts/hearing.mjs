@@ -13,14 +13,14 @@ const REPOSITORY = "Xenova/clap-htsat-unfused", FILE = "onnx/audio_model_quantiz
 const root = new URL("..", import.meta.url).pathname, cached = `${root}.cache/clap-audio-q8.onnx`;
 const good = () => existsSync(cached) && createHash("sha256").update(readFileSync(cached)).digest("hex") === SHA;
 
-export async function buildHearing({ fetchModel = false } = {}) {
+export async function buildHearing({ out: target, fetchModel = false }) {
   if (!good() && fetchModel) {
     mkdirSync(`${root}.cache`, { recursive: true });
     execFileSync("curl", ["-sSL", "--fail", "--max-time", "300", "-o", cached, `https://huggingface.co/${REPOSITORY}/resolve/main/${FILE}`], { stdio: "inherit" });
     if (!good()) throw new Error("The downloaded model is not the expected file");
   }
   if (!good()) return false;
-  const out = `${root}dist/hearing/`;
+  const out = `${target}/hearing/`;
   mkdirSync(out, { recursive: true });
   await build({
     entryPoints: [`${root}src/hearing/page.js`], outfile: `${out}page.js`, bundle: true, minify: true, format: "iife", platform: "browser", target: "es2021", legalComments: "eof", logLevel: "error",

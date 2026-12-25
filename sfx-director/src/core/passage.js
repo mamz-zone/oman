@@ -5,25 +5,14 @@
  * recording was like, every passage has the same shape, balance and space, so
  * they belong together while their material stays their own.
  */
+import { energy, filter, splitBands, steep as twice } from "./bands.js";
 import { RATE, biquad, resample, timeStretch } from "./dsp.js";
+import { bodyOf, engineer, fitLength } from "./engineer.js";
 import { contour } from "./listen.js";
 import { climax } from "./sync.js";
 
-const HOP = 480, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), gainOf = (db) => 10 ** (db / 20);
+const round2 = (v) => Math.round(v * 100) / 100, HOP = 480, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), gainOf = (db) => 10 ** (db / 20);
 
-function filter(x, c) {
-  let z1 = 0, z2 = 0;
-  const out = new Float32Array(x.length);
-  for (let i = 0; i < x.length; i++) {
-    const v = x[i], y = c.b0 * v + z1;
-    z1 = c.b1 * v - c.a1 * y + z2;
-    z2 = c.b2 * v - c.a2 * y;
-    out[i] = y;
-  }
-  return out;
-}
-const twice = (x, type, freq) => filter(filter(x, biquad(type, freq, 0.54)), biquad(type, freq, 1.31));
-const energy = (x) => x.reduce((s, v) => s + v * v, 0) / x.length + 1e-14;
 const db = (e) => 10 * Math.log10(e);
 
 /* ---------- balance ---------- */
@@ -31,20 +20,6 @@ const db = (e) => 10 * Math.log10(e);
 const EDGES = [160, 500, 1800, 5500];
 /** Level of each band relative to the whole: what makes a passage deep instead of thin. */
 const BALANCE = { gentle: [-4.5, -4, -8.5, -17, -28], lively: [-5, -4.5, -6.5, -12.5, -20] };
-
-/** Split into five bands that add up to the original. */
-function bands(x) {
-  const out = [];
-  let rest = x;
-  for (const f of EDGES) {
-    const low = twice(rest, "lowpass", f), high = new Float32Array(x.length);
-    for (let i = 0; i < x.length; i++) high[i] = rest[i] - low[i];
-    out.push(low);
-    rest = high;
-  }
-  out.push(rest);
-  return out;
-}
 
 /** Centre of the recording's energy in Hz, from its zero crossings around the loudest part. */
 function centre(x) {
@@ -269,7 +244,7 @@ export function buildPassage(recording, p) {
   });
 
   // Balance: each band to its place, within reason, so nothing is turned into noise.
-  const wanted = BALANCE[gentle ? "gentle" : "lively"], split = dry.map(bands), body = [Math.round((lead * 0.5) * RATE), Math.round((lead + tail * 0.5) * RATE)];
+  const wanted = BALANCE[gentle ? "gentle" : "lively"], split = dry.map((x) => splitBands(x, EDGES)), body = [Math.round((lead * 0.5) * RATE), Math.round((lead + tail * 0.5) * RATE)];
   const level = wanted.map((_, k) => energy(split[0][k].subarray(...body)) + energy(split[1][k].subarray(...body))), whole = level.reduce((a, b) => a + b, 0);
   const gains = wanted.map((w, k) => gainOf(clamp(w + (k === 0 ? d.low : 0) - db(level[k] / whole), k === 0 ? -14 : -26, k === 0 ? 8 : 9)));
   const deep = depthLayer(source[0].map((v, i) => (v + source[1][i]) / 2), at, total);
@@ -294,6 +269,14 @@ export function buildPassage(recording, p) {
     moved[1][i] += layer[i] * scale;
   }
 
+  // The engineer holds the finished body together before it enters the room.
+  let report = null;
+  if (p.engineer) {
+    const treated = engineer(moved, { category, gentle }, p.engineer);
+    report = { ...treated.report, stretch: slow > 1.08 ? round2(slow) : 1 };
+    treated.channels.forEach((x, c) => moved[c].set(x));
+  }
+
   // Space: echoes into the hall. The room answers most after the change, not over the swell.
   const echo = echoes(moved, gentle ? 0.46 : 0.31, 0.5), send = moved.map((x, c) => x.map((v, i) => v + echo[c][i] * 0.55)), wet = hall(send, Math.max(1.4, ring * 1.15), gentle ? 0.5 : 0.4);
   const level0 = Math.sqrt(moved.reduce((s, x) => s + energy(x), 0) / Math.max(1e-14, wet.reduce((s, x) => s + energy(x), 0))), wetGain = level0 * gainOf((gentle ? -1.5 : -3.5) + d.wet), change = Math.round(lead * RATE);
@@ -305,6 +288,7 @@ export function buildPassage(recording, p) {
     }
     return y;
   });
+  if (report) out.report = report;
   // The very end always reaches silence by itself.
   const fade = Math.round(Math.min(ring * 0.6, 1.8) * RATE), first = Math.round(0.03 * RATE);
   for (const x of out) {
@@ -319,7 +303,15 @@ export function buildPassage(recording, p) {
  * shape are kept. It only gets a beginning that cannot startle, its whole
  * natural end, and, if wanted, the hall the other passages share.
  */
-function placeInHall(source, p) {
+function placeInHall(recording, p) {
+  let source = recording, report = null;
+  if (p.engineer) {
+    // First as long as the change it belongs to, then balanced; both only as far as it stays itself.
+    const before = bodyOf(recording, p.category), fitted = fitLength(recording, { category: p.category, lead: p.lead, tail: p.tail, tone: p.tone }), treated = engineer(fitted.channels, { category: p.category, gentle: p.gentle }, p.engineer);
+    const after = bodyOf(fitted.channels, p.category);
+    report = { ...treated.report, stretch: Math.max(fitted.before, fitted.after), from: round2(before.before + before.after), to: round2(after.before + after.after) };
+    source = p.depth === "none" ? treated.channels : deepen(treated.channels, p, treated.report);
+  }
   const { lead, gentle, category } = p, d = p.depth === "none" ? null : DEPTH[p.depth] || DEPTH.deep, at = climax(source, category), length = source[0].length / RATE;
   const rest = Math.min(length - at, p.tail + p.ring + 2.5, p.left ?? Infinity), ring = d ? Math.min(p.ring * d.ring, Math.max(0, (p.left ?? Infinity) - p.tail)) : 0, total = Math.max(1, Math.round((lead + Math.max(rest, d ? p.tail + ring : 0)) * RATE)), offset = Math.round((lead - at) * RATE);
   const cut = offset < 0, ease = Math.round((cut ? Math.min(lead * 0.6, 1.5) : gentle ? 0.06 : 0.004) * RATE), end = Math.min(total, offset + source[0].length), out = source.map((x) => {
@@ -330,6 +322,7 @@ function placeInHall(source, p) {
     if (offset + x.length > total) for (let i = 0, n = Math.min(total, Math.round(1.2 * RATE)); i < n; i++) y[total - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / n);
     return y;
   });
+  if (report) out.report = report;
   if (!d) return out;
   const moment = Math.round(lead * RATE), loud = (list, a, b) => list.reduce((sum, x) => sum + energy(x.subarray(Math.max(0, a), b)), 0), around = loud(out, moment - Math.round(0.3 * RATE), moment + Math.round(0.3 * RATE));
   const echo = echoes(out, gentle ? 0.46 : 0.31, 0.45), wet = hall(out.map((x, c) => x.map((v, i) => v + echo[c][i] * 0.4)), Math.max(1.4, ring * 1.1), gentle ? 0.5 : 0.4);
@@ -346,4 +339,21 @@ function placeInHall(source, p) {
     out.forEach((x, c) => { for (let i = 0; i < Math.min(n, total); i++) x[i] += back[c][i] * into * (i < moment ? Math.min(1, i / 2400) : Math.max(0, 1 - (i - moment) / 9600)); });
   }
   return out;
+}
+
+/**
+ * Give a thin sound a floor: a deep layer made from the sound itself, following
+ * its own rise and fall, up to a natural share of the whole.
+ */
+function deepen(source, p, report) {
+  const wanted = (p.gentle ? -7 : -8.5) + (DEPTH[p.depth] || DEPTH.deep).low * 0.6, own = report.heard ? report.heard.bands[0].level + (report.bands[0] ? report.bands[0].gain * 0.5 : 0) : 0;
+  if (own >= wanted - 1) return source;
+  const n = source[0].length, mono = source[0].map((v, i) => (v + source[1][i]) / 2), layer = depthLayer(mono, climax(source, p.category), n), env = contour(source), top = env.reduce((a, b) => Math.max(a, b), -120);
+  const smooth = env.map((_, b) => { let s = 0, c = 0; for (let k = Math.max(0, b - 9); k <= Math.min(env.length - 1, b + 9); k++, c++) s += 10 ** (env[k] / 10); return Math.max(-60, db(s / c + 1e-12) - top); });
+  for (let i = 0; i < n; i++) {
+    const q = i / HOP, b = q | 0;
+    layer[i] *= gainOf(smooth[b] + (smooth[Math.min(smooth.length - 1, b + 1)] - smooth[b]) * (q - b));
+  }
+  const share = Math.min(0.4, gainOf(wanted) ** 2), scale = Math.sqrt((((energy(source[0]) + energy(source[1])) / 2) * share) / (1 - share) / energy(layer));
+  return source.map((x) => x.map((v, i) => v + layer[i] * scale));
 }

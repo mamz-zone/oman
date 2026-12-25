@@ -2,15 +2,16 @@
 
 # SFX Director
 
-إضافة لبريمير برو تقرأ التايملاين، وتحدد لحظات القطع وظهور الأيقونات والانتقالات بدقة الفريم. يصمم Claude المؤثرات المناسبة، ويولّدها ElevenLabs، ثم توضع في مكانها على مسارات منفصلة.
+إضافة لبريمير برو وAfter Effects تقرأ التايملاين، وتحدد لحظات القطع وظهور الأيقونات والانتقالات بدقة الفريم. يصمم Claude المؤثرات المناسبة، ويولّدها ElevenLabs، ثم توضع في مكانها على مسارات منفصلة.
 
 <img src="docs/studio.png" width="260" alt="شاشة الاستوديو"> <img src="docs/review.png" width="260" alt="شاشة مراجعة الخطة"> <img src="docs/clip.png" width="260" alt="شاشة تعديل مقطع"> <img src="docs/check.png" width="260" alt="شاشة الفحص">
 
-> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 1.8 يضيف نموذج CLAP، فيتعرف على الأصوات في مجلدك بنفسه على جهازك. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
+> **الحالة:** نجح الإصدار 1.2 في كل الفحوص الـ 28 داخل Premiere Pro 27.0.1 على ويندوز. الإصدار 2.0 يضيف مهندس الصوت والـ Fade على التايملاين ونسخة After Effects. اجتاز الاختبارات الآلية، ولم يُجرَّب بعد داخل البرنامجين نفسيهما. لم تُجرَّب الإضافة على ماك بعد. إذا ظهر عطل، شغّل «فحص كامل» من تبويب «الفحص» وأرسل التقرير.
 
 ## المتطلبات
 
 - Premiere Pro 25.6 أو أحدث، على Windows أو macOS.
+- أو **After Effects (Beta)‎ 27.1** أو أحدث. نسخة After Effects 27.0 العادية لا تشغّل إضافات UXP الخارجية بعد، وهذا قيد من أدوبي.
 - مفتاح ElevenLabs API بصلاحيات Sound Effects وMusic وUser Read.
 - واحد من اثنين لربط Claude:
   - **تطبيق Claude** على الكمبيوتر باشتراك يشمل Claude Code، دون مفتاح.
@@ -18,9 +19,9 @@
 
 ## التثبيت
 
-1. نزّل ملف ‎`.ccx` من مجلد [release](release).
+1. نزّل ملف ‎`.ccx` من مجلد [release](release): `SFX-Director` لبريمير، و`SFX-Director-AfterEffects` لأفتر إفكتس. يمكن تثبيت الاثنين معًا.
 2. افتحه بنقرتين، ووافق على التثبيت في Creative Cloud. سيظهر تنبيه بأن الإضافة من خارج متجر أدوبي.
-3. في بريمير، افتح **Window > UXP Plugins > SFX Director**.
+3. في البرنامج، افتح **Window > UXP Plugins > SFX Director**.
 4. في «الإعدادات»، الصق مفتاح ElevenLabs واضغط «حفظ واختبار».
 
 إذا لم يُفتح الملف، حمّل مجلد `dist` ببرنامج Adobe UXP Developer Tool (انظر «للمطورين»).
@@ -67,6 +68,17 @@
 
 «قوة الأصوات» (خفيف، طبيعي، قوي، ضخم) تتحكم في علوّ المكس كله. كل صوت يُضبط على العلوّ المناسب لنوعه بمعيار LUFS، ولا يتجاوز -1 dB.
 
+### مهندس الصوت
+
+لا يوضع أي صوت على التايملاين كما جاء، سواء من مجلدك أو من ElevenLabs. تفحصه الإضافة أولًا ثم تعالجه:
+
+- **Multiband Compressor** بأربعة نطاقات: يملأ العمق الناقص، ويخفف الحدّة، ويضبط ما يقفز في كل نطاق وحده. ضربات الأصوات لا تُسحق.
+- **الطول:** الصوت القصير يُطال ليناسب الانتقال الطويل، حتى 1.7 مرة للأصوات الهوائية وأقل بكثير لما فيه نغمة، ودون تغيير طبقته. ما زاد عن ذلك يكمله الصدى.
+- **الشخصية:** يُقارن الصوت بأصله بعد المعالجة. إذا ابتعد عنه تُعاد المعالجة أخف.
+- **Fade in وFade out** نقاط مستوى حقيقية على المقطع نفسه، بحسب صعود الصوت ونزوله، ويمكنك تحريكها بيدك.
+
+اختر القوة: بدون، خفيف، متوازن، قوي. وعند فتح أي صوت في المراجعة ترى ما فُعل به، ويمكنك تغييره له وحده.
+
 ### مكتبة الأصوات
 
 قبل التوليد، تبحث الإضافة في كل صوت ولّدته من قبل وفي مجلد أصواتك الذي تحدده في الإعدادات. الصوت الموجود لا يستهلك رصيدًا.
@@ -75,7 +87,7 @@
 
 ### الفحص
 
-تبويب «الفحص» يجرّب كل خطوة داخل بريمير ويحدد الاستدعاء الذي فشل. «فحص كامل» يجرّب التعديل أيضًا في تسلسل مؤقت ثم يحذفه. يمكنك إرسال التقرير إلى Claude بزر واحد ليشرح العطل وحله، ولا يتضمن التقرير مفاتيحك.
+تبويب «الفحص» يغطي كل أجزاء الإضافة في أكثر من 60 فحصًا: الواجهة، ومعالجة الصوت، والتحليل والاختيار، ونموذج CLAP، والملفات ومجلد أصواتك، والتايملاين، والخدمات. يحدد كل فحص الخطوة التي فشلت بالضبط. «فحص كامل» يجرّب التعديل أيضًا (الوضع والـ Fade والاستبدال والحذف) في تسلسل مؤقت ثم يحذفه. يمكنك إرسال التقرير إلى Claude بزر واحد ليشرح العطل وحله، ولا يتضمن التقرير مفاتيحك.
 
 ### تعديل أي صوت
 
@@ -96,11 +108,11 @@
 
 ## English
 
-A Premiere Pro panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
+A Premiere Pro and After Effects panel that finds cuts, pops and transitions to the exact frame, lets Claude design the sound, generates it with ElevenLabs, and places it on separate tracks. Arabic and English interface.
 
-**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 1.8 adds the CLAP model, which recognises the sounds in your folder on your own computer. Not yet tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
+**Status:** version 1.2 passed all 28 checks inside Premiere Pro 27.0.1 on Windows. Version 2.0 adds the sound engineer (multiband compression, depth, length), fades as level keyframes, and an edition for After Effects. It passes the automated tests but has not yet been tried inside either program, nor on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
-Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
+Needs Premiere Pro 25.6+ or After Effects (Beta) 27.1+ (After Effects 27.0 does not load third-party UXP plugins yet), an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**.
 
 ### Development
 
@@ -108,14 +120,15 @@ Needs Premiere Pro 25.6+, an ElevenLabs API key (Sound Effects, Music, User Read
 npm install
 npm test          # engine and pipeline tests, needs ffmpeg
 npm run test:ui   # drives the panel in Chromium, needs Playwright
-npm run pack      # writes release/SFX-Director-<version>.ccx
+npm run pack      # writes both packages to release/
 ```
 
-To run it from source, run `npm run build` and load `dist/manifest.json` in the Adobe UXP Developer Tool.
+To run it from source, run `npm run build` and load `dist/manifest.json` (Premiere) or `dist-ae/manifest.json` (After Effects) in the Adobe UXP Developer Tool.
 
 - `src/core`: frame analysis, planning, audio processing. No Premiere dependency.
 - `src/services`: Claude, ElevenLabs, files, settings.
-- `src/premiere`: reading and editing the timeline.
+- `src/premiere`, `src/aftereffects`: reading and editing the timeline. The build swaps one for the other.
+- `src/checks`: what the **Check** tab runs.
 - `src/ui`: the panel.
 
 SFX Director is an independent project, not made or endorsed by Adobe, Anthropic or ElevenLabs. MIT licence.

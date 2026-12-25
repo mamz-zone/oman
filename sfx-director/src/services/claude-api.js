@@ -46,7 +46,7 @@ export async function planWithApi(job, { key, model, effort, isCancelled, check,
   const content = [];
   for (const frame of job.frames) {
     content.push({ type: "text", text: `Frame at ${frame.time.toFixed(2)}s (${frame.label})` });
-    content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: toBase64(await readBytes(frame.path)) } });
+    content.push({ type: "image", source: { type: "base64", media_type: /\.png$/i.test(frame.path) ? "image/png" : "image/jpeg", data: toBase64(await readBytes(frame.path)) } });
   }
   content.push({ type: "text", text: buildBrief(job), ...(check ? { cache_control: { type: "ephemeral" } } : {}) });
   // Haiku has no server-side fallback; the others retry a declined request on another model.

@@ -3,6 +3,8 @@
  * user's own files). Nothing here synthesises sound: every stage transforms
  * recorded input.
  */
+import { glue } from "./engineer.js";
+
 export const RATE = 48000;
 
 export const EQ_BANDS = [
@@ -24,6 +26,7 @@ export const NEUTRAL_FX = {
   crush: 0, // 0-1
   punch: 0, // -1 to 1, transient emphasis
   comp: 0, // 0-1
+  multiband: 0, // 0-1, four bands held together separately
   chorus: 0, // 0-1
   delay: 0, // 0-1 mix
   delayTime: 0.28, // seconds
@@ -417,10 +420,10 @@ export function tailSeconds(fx) {
 /** Blend effect settings towards neutral: this is what the intensity slider does. */
 export function scaleFx(fx, amount) {
   const t = clamp(amount, 0, 1.5), out = { ...NEUTRAL_FX, eq: [...NEUTRAL_FX.eq], ...pick(fx, ["delayTime", "delayFeedback", "reverbSize"]) };
-  for (const key of ["pitch", "speed", "drive", "crush", "punch", "comp", "chorus", "delay", "reverb", "width"]) {
+  for (const key of ["pitch", "speed", "drive", "crush", "punch", "comp", "multiband", "chorus", "delay", "reverb", "width"]) {
     if (fx[key] !== undefined) out[key] = lerp(NEUTRAL_FX[key], fx[key], t);
   }
-  for (const key of ["drive", "crush", "comp", "chorus", "delay", "reverb"]) out[key] = clamp(out[key], 0, 1);
+  for (const key of ["drive", "crush", "comp", "multiband", "chorus", "delay", "reverb"]) out[key] = clamp(out[key], 0, 1);
   out.punch = clamp(out.punch, -1, 1);
   out.width = clamp(out.width, 0, 2);
   out.speed = clamp(out.speed, 0.25, 4);
@@ -454,6 +457,7 @@ export function applyFx(stereo, fx, { tail = true } = {}) {
   if (f.drive > 0.01) { saturate(l, f.drive); saturate(r, f.drive); }
   if (f.crush > 0.01) { bitcrush(l, f.crush); bitcrush(r, f.crush); }
   if (f.comp > 0.01) compress(l, r, f.comp);
+  if (f.multiband > 0.01) [l, r] = glue([l, r], f.multiband);
   if (f.chorus > 0.01) { chorusFx(l, f.chorus, 0); chorusFx(r, f.chorus, Math.PI / 2); }
   if (f.delay > 0.01) pingPong(l, r, f.delay, f.delayTime, f.delayFeedback);
   if (f.reverb > 0.01) reverbFx(l, r, f.reverb, f.reverbSize);

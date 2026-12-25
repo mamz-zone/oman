@@ -12,7 +12,7 @@ const RANK = { fast: 0, accurate: 1, every: 2 }, KEEP = 20, VERSION = 2;
 
 export function scanKey(timeline) {
   const r = (v) => Math.round(v * 1000) / 1000, items = (list) => list.map((c) => [c.name, r(c.start), r(c.end), c.track]);
-  return hash(JSON.stringify([VERSION, timeline.name, timeline.fps, timeline.width, timeline.height, items(timeline.clips), items(timeline.transitions)]));
+  return hash(JSON.stringify([VERSION, timeline.name, timeline.fps, timeline.width, timeline.height, items(timeline.clips), items(timeline.transitions), ...(timeline.look ? [timeline.look] : [])]));
 }
 const folder = async () => ensureDir(join(await dataDir(), "scans"));
 const covers = (scan, range, density) => scan && scan.start <= range[0] + 1e-3 && scan.end >= range[1] - 1e-3 && (RANK[scan.density] ?? 0) >= (RANK[density] ?? 1);

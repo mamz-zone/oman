@@ -182,3 +182,7 @@ body {
 
 /* the hearing model works in here; there is nothing to see */
 #hearing { position: absolute; left: 0px; bottom: 0px; width: 8px; height: 8px; opacity: 0.01; }
+
+.treatment { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 8px; color: #b9d8c4; font-size: 11px; }
+.treatment-part { padding: 3px 8px; margin: 0 0 4px 4px; border-radius: 10px; background-color: #26382d; }
+.player { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; }

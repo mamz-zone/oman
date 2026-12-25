@@ -1,3 +1,6 @@
+import { HOST } from "../premiere/about.js";
+import { AFTER_EFFECTS } from "./i18n-ae.js";
+
 const AR = {
   "tab.studio": "الاستوديو", "tab.clip": "تعديل مقطع", "tab.settings": "الإعدادات",
   "level.title": "المستوى", "level.simple": "بسيط", "level.medium": "متوسط", "level.pro": "احترافي",
@@ -123,7 +126,7 @@ const AR = {
   "ck.timeline": "قراءة التسلسل",
   "ck.frames.bmp": "تصدير فريم للفحص",
   "ck.frames.repeat": "ثبات الفريمات والسرعة",
-  "ck.frames.jpg": "تصدير صورة لـ Claude",
+  "ck.frames.picture": "تصدير صورة لـ Claude",
   "ck.eleven": "ElevenLabs",
   "ck.claude": "Claude",
   "ck.edit.import": "استيراد ملفات صوت",
@@ -279,7 +282,7 @@ const AR = {
   "listen.ambience": "أجواء",
   "listen.stinger": "لمسات ختام",
   "depth.none": "كما هو",
-  "depth.own": "صوتك يبقى كما هو، ونضيف له صدى القاعة فقط. اختر «كما هو» لعدم إضافة أي شيء.",
+  "depth.own": "صوتك هو الأساس، ونضيف تحته طبقة عميقة وبعده صدى قاعة. اختر «كما هو» لعدم إضافة عمق أو صدى.",
   "own.other": "صوت آخر",
   "own.othermusic": "موسيقى أخرى",
   "own.unfilled": "بقي {n} من الأصوات دون ملف، لأننا لم نجد في المجلد ما يناسبها دون تكرار. جرّب «استمع إلى المجلد كاملًا».",
@@ -300,6 +303,64 @@ const AR = {
   "clap.off": "نموذج CLAP غير متاح هنا، فتعتمد الإضافة على شكل الصوت واسم الملف. افتح «الفحص» لمعرفة السبب.",
   "ck.hearing.start": "تشغيل نموذج CLAP",
   "ck.hearing.sound": "تعرّف CLAP على صوت",
+  "clip.multiband": "Multiband compressor",
+  "eng.title": "مهندس الصوت",
+  "eng.off": "بدون",
+  "eng.light": "خفيف",
+  "eng.balanced": "متوازن",
+  "eng.strong": "قوي",
+  "eng.hint": "يفحص كل صوت قبل وضعه، ثم يضبط ترددَه وعمقه وطوله وضغطه (Multiband) بحسب المشهد، ويتأكد أن الصوت لم تتغير شخصيته.",
+  "eng.off.hint": "توضع الأصوات بلا معالجة تلقائية.",
+  "eng.fades": "Fade in و Fade out على التايملاين",
+  "eng.fades.hint": "نقاط مستوى حقيقية على المقطع نفسه، تراها وتعدّلها بيدك.",
+  "eng.item": "معالجة هذا الصوت",
+  "eng.done.bands": "ضغط بحسب النطاق حتى {n} dB",
+  "eng.done.low": "العمق {n}",
+  "eng.done.air": "الحدة {n}",
+  "eng.done.length": "الطول {a} إلى {b}",
+  "eng.done.fades": "صعود {a}، هبوط {b}",
+  "eng.done.none": "متوازن أصلًا، لم يحتج إلى معالجة",
+  "stage.fades": "رسم الـ Fade على التايملاين",
+  "done.treated": "عالج مهندس الصوت {n} من الأصوات.",
+  "done.stretched": "أطال {n} من الأصوات لتناسب انتقالاتها.",
+  "done.faded": "رسم Fade in و Fade out على {n} من المقاطع.",
+  "done.unfaded": "لم يقبل {n} من المقاطع نقاط الـ Fade. افتح «الفحص» لمعرفة السبب.",
+  "cg.sound": "معالجة الصوت",
+  "cg.design": "التحليل والاختيار",
+  "ck.settings": "حفظ الإعدادات",
+  "ck.keys": "حفظ المفاتيح بأمان",
+  "ck.sound.files": "كتابة ملفات الصوت وقراءتها",
+  "ck.sound.multiband": "Multiband compressor",
+  "ck.sound.engineer": "مهندس الصوت",
+  "ck.sound.length": "إطالة الصوت دون تغييره",
+  "ck.sound.passage": "العمق والصدى وذروة الانتقال",
+  "ck.sound.fades": "اختيار Fade in و Fade out",
+  "ck.sound.effects": "كل المؤثرات والإعدادات الجاهزة",
+  "ck.sound.loudness": "قياس علو الصوت",
+  "ck.sound.mix": "المزج ومنع التشويه",
+  "ck.sound.music": "ضبط الموسيقى على المشاهد وتحت الكلام",
+  "ck.design.scan": "اكتشاف القطع والمزج",
+  "ck.design.transitions": "خريطة الانتقالات وأفكارها",
+  "ck.design.listening": "تمييز أنواع الأصوات",
+  "ck.design.casting": "اختيار الصوت المناسب من مجلد",
+  "ck.design.prompts": "أوصاف التوليد وأنواع الفيديو",
+  "ck.design.pictures": "قراءة الصور",
+  "ck.files.folder": "مجلد أصواتك",
+  "ck.files.decode": "فتح صوت من كل صيغة في مجلدك",
+  "ck.files.registry": "سجل أصوات المشروع",
+  "ck.files.scans": "حفظ نتيجة قراءة الفيديو",
+  "ck.timeline.voice": "التعرف على مسارات الكلام",
+  "ck.timeline.ours": "أصوات الإضافة على التايملاين",
+  "ck.frames.scan": "قراءة 6 ثوانٍ من فيديوك فعليًا",
+  "ck.claude.request": "تجهيز الطلب لـ Claude",
+  "ck.edit.place": "وضع الأصوات في مكانها",
+  "ck.edit.fades": "رسم Fade على المقطع",
+  "ck.edit.replace": "استبدال صوت في مكانه",
+  "ck.edit.markers": "ماركرات الأصوات",
+  "ck.edit.clear": "حذف أصوات الإضافة وحدها",
+  "fix.files.folder": "اختر مجلد الأصوات من جديد في الشاشة الرئيسية.",
+  "fix.edit.fades": "أوقف «Fade in و Fade out على التايملاين» حتى نصلحها، وسيوضع الـ Fade داخل الملف.",
+  "fix.timeline.ours": "الأصوات على التايملاين سليمة، لكن لا يمكن إعادة تعديل المفقود منها.",
 };
 
 const EN = {
@@ -418,7 +479,7 @@ const EN = {
   "ck.timeline": "Reading the sequence",
   "ck.frames.bmp": "Exporting a scan frame",
   "ck.frames.repeat": "Frame consistency and speed",
-  "ck.frames.jpg": "Exporting a picture for Claude",
+  "ck.frames.picture": "Exporting a picture for Claude",
   "ck.eleven": "ElevenLabs",
   "ck.claude": "Claude",
   "ck.edit.import": "Importing audio files",
@@ -574,7 +635,7 @@ const EN = {
   "listen.ambience": "ambience",
   "listen.stinger": "stingers",
   "depth.none": "As it is",
-  "depth.own": "Your sound stays itself; only the echo of a hall is added. Choose \"As it is\" to add nothing.",
+  "depth.own": "Your sound stays the main one, with a deep layer under it and a hall after it. Choose \"As it is\" to add neither.",
   "own.other": "Another",
   "own.othermusic": "Other music",
   "own.unfilled": "{n} sounds were left out: the folder has nothing suitable left without repeating. Try \"Listen to the whole folder\".",
@@ -595,9 +656,69 @@ const EN = {
   "clap.off": "The CLAP model is not available here, so the plugin goes by the shape of a sound and its file name. Open \"Check\" to see why.",
   "ck.hearing.start": "Start the CLAP model",
   "ck.hearing.sound": "CLAP recognises a sound",
+  "clip.multiband": "Multiband compressor",
+  "eng.title": "Sound engineer",
+  "eng.off": "Off",
+  "eng.light": "Light",
+  "eng.balanced": "Balanced",
+  "eng.strong": "Strong",
+  "eng.hint": "Studies every sound before it is placed, then sets its tone, depth, length and multiband compression for the scene, and makes sure it is still the same sound.",
+  "eng.off.hint": "Sounds are placed without automatic treatment.",
+  "eng.fades": "Fade in and out on the timeline",
+  "eng.fades.hint": "Real level keyframes on the clip itself, which you can see and change.",
+  "eng.item": "Treatment of this sound",
+  "eng.done.bands": "bands held by up to {n} dB",
+  "eng.done.low": "depth {n}",
+  "eng.done.air": "sharpness {n}",
+  "eng.done.length": "length {a} to {b}",
+  "eng.done.fades": "fade in {a}, out {b}",
+  "eng.done.none": "already balanced, no treatment needed",
+  "stage.fades": "Drawing fades on the timeline",
+  "done.treated": "The sound engineer treated {n} sounds.",
+  "done.stretched": "It lengthened {n} sounds to fit their transitions.",
+  "done.faded": "It drew fades on {n} clips.",
+  "done.unfaded": "{n} clips did not accept fade keyframes. Open \"Check\" to see why.",
+  "cg.sound": "Sound treatment",
+  "cg.design": "Analysis and choice",
+  "ck.settings": "Storing settings",
+  "ck.keys": "Storing keys safely",
+  "ck.sound.files": "Writing and reading audio files",
+  "ck.sound.multiband": "Multiband compressor",
+  "ck.sound.engineer": "Sound engineer",
+  "ck.sound.length": "Lengthening a sound without changing it",
+  "ck.sound.passage": "Depth, echo and peak of a transition",
+  "ck.sound.fades": "Choosing fades",
+  "ck.sound.effects": "Every effect and preset",
+  "ck.sound.loudness": "Measuring loudness",
+  "ck.sound.mix": "Mixing without distortion",
+  "ck.sound.music": "Setting music on scenes and under speech",
+  "ck.design.scan": "Finding cuts and dissolves",
+  "ck.design.transitions": "Map of transitions and their ideas",
+  "ck.design.listening": "Telling kinds of sound apart",
+  "ck.design.casting": "Choosing the right sound from a folder",
+  "ck.design.prompts": "Descriptions and kinds of video",
+  "ck.design.pictures": "Reading pictures",
+  "ck.files.folder": "Your sound folder",
+  "ck.files.decode": "Opening one sound of every format",
+  "ck.files.registry": "The project's sound register",
+  "ck.files.scans": "Keeping what was read from the video",
+  "ck.timeline.voice": "Recognising speech tracks",
+  "ck.timeline.ours": "The plugin's sounds on the timeline",
+  "ck.frames.scan": "Really reading 6 seconds of your video",
+  "ck.claude.request": "Preparing the request for Claude",
+  "ck.edit.place": "Placing sounds",
+  "ck.edit.fades": "Drawing fades on a clip",
+  "ck.edit.replace": "Replacing a sound in place",
+  "ck.edit.markers": "Markers for sounds",
+  "ck.edit.clear": "Removing only the plugin's sounds",
+  "fix.files.folder": "Choose the sound folder again on the main screen.",
+  "fix.edit.fades": "Turn off \"Fade in and out on the timeline\" until this is fixed; fades then go into the file.",
+  "fix.timeline.ours": "The sounds on the timeline are fine, but the missing ones cannot be edited again.",
 };
 
 export const LANGUAGES = { ar: AR, en: EN };
+/** Wording that differs in the edition for After Effects. */
+export const words = (language) => (HOST.id === "aftereffects" ? AFTER_EFFECTS[language] : {});
 let current = "ar";
 export const setLanguage = (language) => (current = LANGUAGES[language] ? language : "en");
 export const isRtl = () => current === "ar";
@@ -613,7 +734,7 @@ export const rtl = (text) => (marks && isRtl() && text ? `\u202B${text}\u202C` :
 const ltr = (text) => (marks ? `\u202A${text}\u202C` : text);
 
 export function t(key, values) {
-  let text = LANGUAGES[current][key] ?? EN[key] ?? key;
+  let text = words(current)[key] ?? LANGUAGES[current][key] ?? EN[key] ?? key;
   for (const [name, value] of Object.entries(values || {})) text = text.replace(`{${name}}`, `${value}`);
   return rtl(text);
 }
@@ -625,7 +746,7 @@ export const db = (n) => ltr(`${n > 0 ? "+" : ""}${n.toFixed(1)} dB`);
 
 export function errorText(error) {
   const key = `err.${error && error.code}`;
-  const known = LANGUAGES[current][key];
+  const known = words(current)[key] ?? LANGUAGES[current][key];
   const detail = (error && (error.detail || (known ? "" : error.message))) || "";
   if (known && known.includes("{detail}")) return t(key, { detail });
   const main = known ? t(key) : t("err.unknown");

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-ae/
 test/.tmp/
 .cache/
 # With the hearing model the package is about 40 MB: it is handed over, not stored here.

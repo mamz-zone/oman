@@ -8,7 +8,7 @@ import { decodeWav } from "../src/core/wav.js";
 
 const utf8 = (s) => (typeof TextEncoder === "undefined" ? Uint8Array.from(unescape(encodeURIComponent(s)), (c) => c.charCodeAt(0)) : new TextEncoder().encode(s));
 
-export function createHost({ frameFile, fps = 25, duration = 12, windows = false, videoClips, audioTracks = 3, voice = null, videoTransitions = [], inOut = null, transcript = null }) {
+export function createHost({ frameFile, fps = 25, duration = 12, windows = false, videoClips, audioTracks = 3, voice = null, videoTransitions = [], inOut = null, transcript = null, ...options }) {
   const sep = windows ? "\\" : "/", home = windows ? "C:\\Users\\me" : "/Users/me", files = new Map(), dirs = new Set();
   const log = { transactions: [], played: [], frames: 0, playhead: 0, clipboard: "", opened: [], sequences: [] };
   const norm = (p) => p.replace(/[\\/]+$/, "");
@@ -36,6 +36,19 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
     async getName() { return this.name; } async getStartTime() { return tick(this.start); } async getEndTime() { return tick(this.end); }
     async getInPoint() { return tick(this.inPoint); } async getSpeed() { return this.speed; } async getIsSelected() { return this.selected; }
     async getProjectItem() { return this.source; }
+    async getComponentChain() {
+      if (!this.volume) {
+        const item = this, param = (displayName, start) => {
+          const p = { displayName, value: start, keys: [], varying: false, async getStartValue() { return { value: { value: p.value } }; }, async areKeyframesSupported() { return typeof p.value === "number"; }, isTimeVarying: () => p.varying, getKeyframeListAsTickTimes: () => p.keys.map((k) => tick(k.time)),
+            createKeyframe: (v) => ({ value: { value: v }, position: tick(0) }), createSetTimeVaryingAction: (v) => action(() => { p.varying = v; if (v && !p.keys.length && !options.lateKeys) p.keys = []; }),
+            createAddKeyframeAction: (k) => { const time = k.position.seconds, value = k.value.value, before = p.varying; return action(() => { if (options.noFades) throw new Error("refused"); if (options.lateKeys && !before) return; p.keys = [...p.keys.filter((x) => Math.abs(x.time - time) > 1e-6), { time, value }].sort((a, b) => a.time - b.time); }); } };
+          return p;
+        }, component = (match, params) => ({ getMatchName: async () => match, getDisplayName: async () => "مستوى الصوت", getParamCount: () => params.length, getParam: (i) => params[i] });
+        item.volume = [component("Internal Volume Stereo", [param("تجاوز", false), param("المستوى", 0.17782794)]), component("Internal Channel Volume Stereo", [param("Bypass", false), param("Left", 0.17782794)])];
+      }
+      return { getComponentCount: () => this.volume.length, getComponentAtIndex: (i) => this.volume[i] };
+    }
+    get levelKeys() { return this.volume ? this.volume[0].getParam(1).keys : []; }
   }
   const projectItem = (o) => ({ ...o, async getMediaFilePath() { return o.path; } });
   const bin = (name) => ({ name, isBin: true, items: [], async getItems() { return this.items.slice(); }, createBinAction(n) { return action(() => this.items.push(bin(n))); }, createRemoveItemAction(i) { return action(() => this.items.splice(this.items.indexOf(i), 1)); } });

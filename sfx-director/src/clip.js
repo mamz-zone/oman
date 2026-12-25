@@ -1,28 +1,24 @@
-import { decodeAudio } from "../core/decode.js";
-import { encodeWav } from "../core/wav.js";
-import { DEFAULT_CLIP, RATE, landmarks, mapMoment, renderClip, toStereo48k } from "../core/dsp.js";
-import { alignToFrames, prepareTake, productionOptions } from "../core/mix.js";
-import { climax } from "../core/sync.js";
-import { presetFx } from "../core/presets.js";
-import { AppError } from "../services/errors.js";
-import { cleanPath, readBytes, writeBytes } from "../services/files.js";
-import { ppro } from "../services/host.js";
-import { clipName, openLibrary } from "./library.js";
-import { replaceOnTrack } from "./place.js";
-import { activeContext, frameClock, readAudioTracks, seconds } from "./timeline.js";
+import { decodeAudio } from "./core/decode.js";
+import { encodeWav } from "./core/wav.js";
+import { DEFAULT_CLIP, RATE, landmarks, mapMoment, renderClip, toStereo48k } from "./core/dsp.js";
+import { fadePoints, withFades } from "./core/engineer.js";
+import { alignToFrames, prepareTake, productionOptions } from "./core/mix.js";
+import { climax } from "./core/sync.js";
+import { presetFx } from "./core/presets.js";
+import { AppError } from "./services/errors.js";
+import { readBytes, writeBytes } from "./services/files.js";
+import { clipName, openLibrary } from "./services/registry.js";
+import { replaceOnTrack, setFades } from "./premiere/place.js";
+import { activeContext, clipFile, clipOffset, clipSpeed, frameClock, selectedClips } from "./premiere/timeline.js";
 
 /** Load the audio clip selected on the timeline, ready for editing. */
 export async function loadSelectedClip() {
   const { project, sequence } = await activeContext();
-  const tracks = await readAudioTracks(sequence), selected = [];
-  for (const track of tracks) for (const clip of track.clips) if (await clip.item.getIsSelected()) selected.push({ clip, track });
+  const selected = await selectedClips(sequence);
   if (!selected.length) throw new AppError("NO_CLIP_SELECTED");
   if (selected.length > 1) throw new AppError("ONE_CLIP_ONLY");
   const { clip, track } = selected[0];
-  const inPoint = seconds(await clip.item.getInPoint());
-  const source = ppro().ClipProjectItem.cast(await clip.item.getProjectItem());
-  if (!source) throw new AppError("CLIP_HAS_NO_FILE");
-  const path = cleanPath(await source.getMediaFilePath());
+  const inPoint = await clipOffset(clip), path = await clipFile(clip);
   if (!path) throw new AppError("CLIP_HAS_NO_FILE");
   const library = await openLibrary(project), entry = library.find(path);
 
@@ -45,8 +41,7 @@ export async function loadSelectedClip() {
     const stereo = prepareTake(await loadStereo(entry.source, entry.range), entry.production);
     return { ...target, audioStart: clip.start - inPoint + (entry.lead || 0), stereo, entry, settings: { ...DEFAULT_CLIP, ...entry.settings, fx: { ...entry.settings.fx } } };
   }
-  const speed = Number(await clip.item.getSpeed());
-  if (Number.isFinite(speed) && speed > 0 && Math.abs(speed - 1) > 0.001 && Math.abs(speed - 100) > 0.1) throw new AppError("CLIP_SPEED");
+  if (Math.abs((await clipSpeed(clip)) - 1) > 0.001) throw new AppError("CLIP_SPEED");
   const range = [inPoint, inPoint + (clip.end - clip.start)];
   const stereo = await loadStereo(path, range);
   return {
@@ -70,10 +65,17 @@ async function loadStereo(path, range) {
 
 export function renderEdit(clip, settings) {
   const normalize = clip.entry.normalize ?? settings.normalize ?? null;
-  return renderClip(clip.stereo, { ...settings, normalize }, presetFx(settings.preset), productionOptions(clip.entry.production, clip.entry.loop)).channels;
+  const inFile = clip.entry.timelineFades ? { fadeIn: 0.004, fadeOut: 0.02 } : {};
+  return renderClip(clip.stereo, { ...settings, normalize, ...inFile }, presetFx(settings.preset), productionOptions(clip.entry.production, clip.entry.loop)).channels;
 }
 
 const passageOf = (clip) => clip.entry.production && clip.entry.production.passage;
+
+/** What the clip will sound like on the timeline, with the fades that are drawn there. */
+export function hearEdit(clip, settings) {
+  const channels = renderEdit(clip, settings);
+  return clip.entry.timelineFades ? withFades(channels, fadePoints({ fadeIn: settings.fadeIn, fadeOut: settings.fadeOut, from: 0, length: channels[0].length / RATE })) : channels;
+}
 
 /** Where the synced moment of the recording lands inside a render made with these settings. */
 function moment(clip, settings) {
@@ -101,6 +103,7 @@ export async function applyToClip(clip, settings) {
   const path = await clip.library.clipPath(clipName(clip.entry.kind, clip.entry.label || ""));
   await writeBytes(path, encodeWav({ sampleRate: RATE, channels: alignToFrames(out, from, fps).channels }));
   await replaceOnTrack(clip.project, clip.sequence, { path, frame: Math.round(from * fps), track: clip.track });
+  if (clip.entry.timelineFades) await setFades(clip.project, clip.sequence, [{ path, fadeIn: settings.fadeIn, fadeOut: settings.fadeOut, from: Math.max(0, wanted - from), length: to - from }]);
   const entry = { ...clip.entry, settings, lead: wanted - from };
   clip.library.remember(path, entry);
   await clip.library.save();

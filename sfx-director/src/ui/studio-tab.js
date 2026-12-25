@@ -152,6 +152,11 @@ export function studioTab(app) {
         field(t("pass.title"), segmented(["both", "whoosh", "riser"].map((id) => [id, t(`pass.${id}`)]), s.transitionStyle, set("transitionStyle"))),
         field(t("depth.title"), segmented([...(own ? ["none"] : []), "light", "deep", "deeper"].map((id) => [id, t(`depth.${id}`)]), !own && s.passageDepth === "none" ? "light" : s.passageDepth, set("passageDepth")), t(own ? "depth.own" : "depth.hint")),
       ],
+      s.goal !== "music" && [
+        field(t("eng.title"), segmented(["off", "light", "balanced", "strong"].map((id) => [id, t(`eng.${id}`)]), s.engineer, set("engineer")), t(s.engineer === "off" ? "eng.off.hint" : "eng.hint")),
+        toggle(t("eng.fades"), s.timelineFades, set("timelineFades")),
+        h("div", { class: "hint" }, t("eng.fades.hint")),
+      ],
       s.goal !== "custom" && toggle(t("sync.toggle"), s.syncMusic, set("syncMusic")),
       h("div", { class: "section-title" }, t("type.title")),
       h("div", { class: "chips" },
@@ -373,10 +378,10 @@ export function studioTab(app) {
       press({ class: `check${item.enabled ? " on" : ""}`, role: "checkbox", "aria-checked": String(item.enabled), "aria-label": t("item.enable"), onPress: () => { item.enabled = !item.enabled; draw(); } }),
       press({ class: "time", onPress: () => app.guard(() => movePlayhead(item.time)) }, clock(item.time)),
       h("div", { class: "dot", style: { backgroundColor: COLORS[item.category] } }),
-      press({ class: "grow sound-name", "aria-expanded": String(open), onPress: () => { st.open = open ? null : item.id; draw(); } }, rtl(item.label), h("div", { class: "sound-reason" }, rtl(item.reason) || t(`cat.${item.category}`)), item.libraryId && h("div", { class: "badge" }, t("lib.badge"))),
-      item.own && item.choices && button(t("own.other"), () => app.guard(async () => { await st.session.nextFile(st.plan, item); draw(); await playPreview(st.session.render(item).channels); }), { kind: "small" }),
-      item.audio && button(t("item.listen"), () => app.guard(() => playPreview(st.session.render(item).channels)), { kind: "small" }),
-      button(t(open ? "item.close" : "item.edit"), () => { st.open = open ? null : item.id; draw(); }, { kind: "small" }));
+      press({ class: "grow sound-name", "aria-expanded": String(open), onPress: () => toggleDetails(item, open) }, rtl(item.label), h("div", { class: "sound-reason" }, rtl(item.reason) || t(`cat.${item.category}`)), item.libraryId && h("div", { class: "badge" }, t("lib.badge"))),
+      item.own && item.choices && button(t("own.other"), () => app.guard(async () => { await st.session.nextFile(st.plan, item); draw(); await playPreview(st.session.preview(item)); }), { kind: "small" }),
+      item.audio && button(t("item.listen"), () => app.guard(() => playPreview(st.session.preview(item))), { kind: "small" }),
+      button(t(open ? "item.close" : "item.edit"), () => toggleDetails(item, open), { kind: "small" }));
     return h("div", { class: `sound${open ? " open" : ""}${item.enabled ? "" : " off"}` }, head, item.error && h("div", { class: "hint bad" }, t("item.failed", { error: errorText({ code: item.error }) })), open && details(item));
   }
 
@@ -395,15 +400,40 @@ export function studioTab(app) {
       Object.assign(item, { file: path, part: null, print: undefined, label: basename(path).replace(/\.[^.]+$/, "").slice(0, 60) });
       await st.session.useFile(item, path);
       draw();
-      return void (await playPreview(st.session.render(item).channels));
+      return void (await playPreview(st.session.preview(item)));
     }
     await st.session.useFile(item, path, { describe: `${item.libraryQuery || item.category}: ${basename(path)}` });
     draw();
-    await playPreview(st.session.render(item).channels);
+    await playPreview(st.session.preview(item));
   };
 
+  /** Opening a sound shows what the engineer does to it, which is known once it has been rendered. */
+  function toggleDetails(item, open) {
+    if (!open && item.audio && !item.report) st.session.render(item);
+    st.open = open ? null : item.id;
+    draw();
+  }
+
+  /** One line: what was done to this sound. */
+  function treatment(item) {
+    const r = item.report, parts = [];
+    if (!r) return null;
+    if (r.amount > 0) {
+      const most = Math.max(...r.reduction), change = (b) => db(r.bands[b].gain);
+      if (most >= 1) parts.push(t("eng.done.bands", { n: Math.round(most) }));
+      if (Math.abs(r.bands[0].gain) >= 0.5) parts.push(t("eng.done.low", { n: change(0) }));
+      if (Math.abs(r.bands[3].gain) >= 0.5) parts.push(t("eng.done.air", { n: change(3) }));
+    }
+    if (r.stretch > 1.05 && r.to) parts.push(t("eng.done.length", { a: sec(r.from), b: sec(r.to) }));
+    if (item.fades && s.timelineFades) parts.push(t("eng.done.fades", { a: sec(item.fades.fadeIn), b: sec(item.fades.fadeOut) }));
+    return h("div", { class: "treatment" }, parts.length ? parts.map((x) => h("div", { class: "treatment-part" }, x)) : t("eng.done.none"));
+  }
+
   function details(item) {
-    const put = (key) => (v) => (item[key] = v), changed = h("div", { class: "hint" });
+    const put = (key) => (v) => (item[key] = v), auto = s.timelineFades && !item.fadesByHand && item.fades ? item.fades : item;
+    // Touching one fade keeps the other as it was chosen.
+    const putFade = (key) => (v) => { if (!item.fadesByHand) Object.assign(item, { fadesByHand: true, fadeIn: auto.fadeIn, fadeOut: auto.fadeOut }); item[key] = v; };
+    const changed = h("div", { class: "hint" });
     return h("div", { class: "details" },
       !item.own && field(t("item.prompt"), h("textarea", { class: "textarea ltr", "aria-label": t("item.prompt"), value: item.prompt, onInput: (e) => { item.prompt = item.idea = e.target.value; item.reuseKey = item.id; if (item.audio) mount(changed, t("item.prompt.changed")); } })),
       changed,
@@ -411,15 +441,17 @@ export function studioTab(app) {
         !item.own && button(t("lib.search"), () => findInLibrary(item), { kind: "small" }),
         button(t("lib.file"), () => app.guard(async () => { const path = await chooseFile(); if (path) await useFile(item, path); }), { kind: "small" }),
         item.libraryId && !st.generated && s.source !== "folder" && button(t("lib.generate"), () => { item.libraryId = null; item.audio = null; draw(); }, { kind: "small" })),
-      st.generated && !item.own && s.source !== "folder" && button(t("item.regenerate"), () => app.guard(async () => { await st.session.regenerate(item); draw(); await playPreview(st.session.render(item).channels); })),
+      st.generated && !item.own && s.source !== "folder" && button(t("item.regenerate"), () => app.guard(async () => { await st.session.regenerate(item); draw(); await playPreview(st.session.preview(item)); })),
       !item.audio && !item.own && slider(t("item.duration"), { min: 0.5, max: item.category === "ambience" ? 120 : 22, step: 0.1, value: item.duration, format: sec, onInput: put("duration") }),
+      item.audio && treatment(item),
+      s.goal !== "music" && field(t("eng.item"), segmented(["off", "light", "balanced", "strong"].map((id) => [id, t(`eng.${id}`)]), item.treat || s.engineer, (v) => { item.treat = v; item.report = null; if (item.audio) st.session.render(item); draw(); })),
       field(t("item.preset"), select(PRESET_IDS.map((id) => [id, t(`preset.${id}`)]), item.preset, put("preset"), t("item.preset"))),
       slider(t("item.intensity"), { min: 0, max: 100, step: 1, value: item.intensity, format: (v) => `${v}%`, onInput: put("intensity") }),
       slider(t("item.gain"), { min: -18, max: 12, step: 0.5, value: item.gain, format: db, reset: 0, onInput: put("gain") }),
       slider(t("item.pan"), { min: -1, max: 1, step: 0.05, value: item.pan, format: pan, reset: 0, onInput: put("pan") }),
       slider(t("item.panend"), { min: -1, max: 1, step: 0.05, value: item.panEnd ?? item.pan, format: pan, reset: 0, onInput: put("panEnd") }),
-      slider(t("item.fadein"), { min: 0, max: Math.max(1, item.duration), step: 0.01, value: item.fadeIn, format: sec, onInput: put("fadeIn") }),
-      slider(t("item.fadeout"), { min: 0, max: Math.max(1, item.duration), step: 0.01, value: item.fadeOut, format: sec, onInput: put("fadeOut") }),
+      slider(t("item.fadein"), { min: 0, max: Math.max(1, item.duration), step: 0.01, value: auto.fadeIn, format: sec, onInput: putFade("fadeIn") }),
+      slider(t("item.fadeout"), { min: 0, max: Math.max(1, item.duration), step: 0.01, value: auto.fadeOut, format: sec, onInput: putFade("fadeOut") }),
       slider(t("item.nudge"), { min: -1, max: 1, step: 0.01, value: item.nudge || 0, format: sec, onInput: put("nudge") }),
       field(t("item.sync"), segmented(["start", "peak", "end"].map((id) => [id, t(`sync.${id}`)]), item.sync, (v) => { item.sync = v; draw(); })));
   }
@@ -453,6 +485,10 @@ export function studioTab(app) {
       o.spent ? h("div", { class: "body" }, t("done.spent", { n: o.spent.toLocaleString("en-US"), left: o.balance.left.toLocaleString("en-US") })) : o.spent === 0 ? h("div", { class: "body" }, t(s.source === "folder" ? "done.own" : "done.free")) : null,
       s.source === "folder" ? null : o.reused > 0 && h("div", { class: "body" }, t("done.reused", { n: o.reused })),
       st.placed.transitions > 0 && h("div", { class: "body" }, t("done.transitions", { n: st.placed.transitions })),
+      st.placed.treated > 0 && h("div", { class: "body" }, t("done.treated", { n: st.placed.treated })),
+      st.placed.stretched > 0 && h("div", { class: "body" }, t("done.stretched", { n: st.placed.stretched })),
+      st.placed.faded > 0 && h("div", { class: "body" }, t("done.faded", { n: st.placed.faded })),
+      st.placed.unfaded > 0 && h("div", { class: "note warn" }, t("done.unfaded", { n: st.placed.unfaded })),
       st.placed.synced > 0 && h("div", { class: "body" }, t("done.synced", { n: st.placed.synced })),
       st.placed.replaced > 0 && h("div", { class: "hint" }, t("done.replaced", { n: st.placed.replaced })),
       o.heard && o.heard.checked > 0 && h("div", { class: "body" }, t("done.heard", { n: o.heard.checked, again: o.heard.again, fixed: o.heard.fixed })),

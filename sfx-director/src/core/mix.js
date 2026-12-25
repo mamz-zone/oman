@@ -1,28 +1,37 @@
 import { RATE, dbToGain, landmarks, limit, mapMoment, renderClip, FADE_CURVES } from "./dsp.js";
 import { POWER, TARGETS, loudness, matchLoudness, musicTarget } from "./loudness.js";
 import { ease, steady } from "./listen.js";
+import { chooseFades, engineer } from "./engineer.js";
 import { buildPassage } from "./passage.js";
 import { climax } from "./sync.js";
 import { FINISH, GENTLE_FINISH } from "./production.js";
 import { presetFx } from "./presets.js";
 
 /** Loudness and finishing for a category; stored with the clip so later edits sound the same. */
-export function productionFor(category, power, levelFinish, gentle = false, passage = null) {
+export function productionFor(category, power, levelFinish, gentle = false, passage = null, treat = null) {
   const p = POWER[power] || POWER.strong, t = TARGETS[category] || TARGETS.foley;
-  if (passage) return { category, target: gentle ? -26 : t.target + p.gain, window: 0.6, finish: 0, passage: { ...passage, category, gentle } };
+  if (passage) return { category, target: gentle ? -26 : t.target + p.gain, window: 0.6, finish: 0, passage: { ...passage, category, gentle, ...(treat ? { engineer: treat } : {}) } };
   // Gentle sounds have one place in the mix, however strong the rest is.
-  if (gentle) return { category, target: Math.min(t.target, -20) + POWER.soft.gain, window: Math.max(0.4, t.window), finish: 1, gentle: true };
-  return { category, target: t.target + p.gain, window: t.window, finish: Math.min(1.3, p.finish * levelFinish) };
+  if (gentle) return { category, target: Math.min(t.target, -20) + POWER.soft.gain, window: Math.max(0.4, t.window), finish: 1, gentle: true, ...(treat ? { engineer: treat } : {}) };
+  return { category, target: t.target + p.gain, window: t.window, finish: Math.min(1.3, p.finish * levelFinish), ...(treat ? { engineer: treat } : {}) };
 }
 
 /** renderClip options that apply a stored production setting. */
-export const productionOptions = (production, loop) => ({
+export const productionOptions = (production, loop, onReport = () => {}) => ({
   // Looping comes after processing: a minute of ambience costs no more than its recording.
   repeat: loop ? (stereo) => loopTo(stereo, loop) : null,
   ...(production
     ? {
         finish: production.finish > 0.01 ? { fx: production.gentle ? (production.category === "ambience" ? FINISH.ambience : GENTLE_FINISH) : FINISH[production.category], amount: production.finish } : null,
-        level: (stereo) => matchLoudness(stereo, production.target, production.window),
+        level: (stereo) => {
+          // A transition was treated while it was built; every other sound is treated here.
+          if (production.engineer) {
+            const { channels, report } = engineer(stereo, production, production.engineer);
+            channels.forEach((x, c) => stereo[c].set(x));
+            onReport(report);
+          }
+          matchLoudness(stereo, production.target, production.window);
+        },
       }
     : {}),
 });
@@ -32,14 +41,17 @@ export const productionOptions = (production, loop) => ({
  * hit or end lands on the event. `lead` is how much of the render falls before
  * the clip's start.
  */
-export function renderSfx(recording, item, { rangeStart = 0, power = "strong", levelFinish = 1, depth = "deep" } = {}) {
-  const production = productionFor(item.category, power, levelFinish, item.gentle, item.passage ? { lead: item.lead, tail: item.tail, ring: item.ring, depth: item.own || depth !== "none" ? depth : "light", ...(item.own ? { own: true, left: item.left } : {}) } : null), stereo = prepareTake(recording, production), raw = landmarks(stereo);
+export function renderSfx(recording, item, { rangeStart = 0, power = "strong", levelFinish = 1, depth = "deep", treat = null, timelineFades = false } = {}) {
+  const production = productionFor(item.category, power, levelFinish, item.gentle, item.passage ? { lead: item.lead, tail: item.tail, ring: item.ring, depth: item.own || depth !== "none" ? depth : "light", ...(item.own ? { own: true, left: item.left, tone: item.tone || 0 } : {}) } : null, (item.treat ?? treat) === "off" ? null : item.treat ?? treat), stereo = prepareTake(recording, production), raw = landmarks(stereo);
   if (item.passage) raw.peak = item.lead;
   if (raw.silent) throw new Error("SILENT_AUDIO");
   const loop = item.category === "ambience" && item.duration > stereo[0].length / RATE + 0.05 ? item.duration : 0;
   const trimStart = item.trimStart ?? (item.passage || item.category === "ambience" ? 0 : Math.max(0, raw.onset - (item.gentle ? 0.4 : 0.004)));
   const settings = { ...clipSettings(item), trimStart };
-  const { channels, duration } = renderClip(stereo, settings, presetFx(item.preset), productionOptions(production, loop));
+  // Fades that go on the timeline are not in the file: only its edges are made safe.
+  if (timelineFades) Object.assign(settings, { fadeIn: 0.004, fadeOut: 0.02 });
+  let report = stereo.report || null;
+  const { channels, duration } = renderClip(stereo, settings, presetFx(item.preset), productionOptions(production, loop, (x) => (report = x)));
   // Measured on the recording and mapped through the edits, because effects blur what they return.
   const offset = item.sync === "start" ? 0 : mapMoment(item.sync === "peak" ? raw.peak : raw.end, stereo[0].length / RATE, settings, presetFx(item.preset));
   let start = item.time - offset + (item.nudge || 0);
@@ -56,7 +68,8 @@ export function renderSfx(recording, item, { rangeStart = 0, power = "strong", l
     lead = start - rangeStart;
     start = rangeStart;
   }
-  return { channels: out, start, duration: Math.min(duration, out[0].length / RATE), settings, lead, loop, production };
+  const fades = timelineFades ? (item.fadesByHand ? { fadeIn: item.fadeIn, fadeOut: item.fadeOut } : chooseFades(out, { category: item.category, gentle: item.gentle, moment: Math.max(0, item.time + (item.nudge || 0) - start), loop })) : null;
+  return { channels: out, start, duration: Math.min(duration, out[0].length / RATE), settings, lead, loop, production, report, fades };
 }
 
 /**

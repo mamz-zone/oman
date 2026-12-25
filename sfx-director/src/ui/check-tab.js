@@ -6,7 +6,7 @@ import { recentError } from "../services/log.js";
 import { button, h, mount } from "./dom.js";
 import { LANGUAGES, t } from "./i18n.js";
 
-const GROUPS = ["env", "ui", "hearing", "files", "timeline", "services", "edit"];
+const GROUPS = ["env", "ui", "sound", "design", "hearing", "files", "timeline", "services", "edit"];
 
 /** Runs the plugin's checks inside Premiere and turns them into a report. */
 export function checkTab(app) {

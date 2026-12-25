@@ -95,8 +95,10 @@ export function hear(stereo, seconds = stereo[0].length / RATE) {
 export function heardAs(f) {
   if (!f || f.silent) return {};
   const body = f.rise + f.fall, air = clamp((0.62 - (f.tone || 0)) / 0.14, 0, 1), one = f.parts === 1 ? 1 : f.parts === 2 ? 0.6 : 0.25, noisy = clamp((f.noise - 0.3) / 0.35, 0, 1), hill = clamp((f.smooth - 0.35) / 0.35, 0, 1);
+  const climbs = within(f.riser / Math.max(0.1, f.seconds), 0.68, 1, 0.12) * clamp((f.rising - 0.55) / 0.35, 0, 1) * (f.fall < f.rise * 0.3 ? 1 : 0) * (f.rise > 1 ? 1 : 0);
   return {
-    whoosh: within(body, 0.25, 4, 1.5) * within(f.rise, 0.1, 2.5, 0.12) * within(f.fall, 0.08, 3.5, 0.6) * one * (0.45 + 0.55 * noisy) * (0.15 + 0.85 * air) * clamp(1.55 - f.even, 0, 1) * hill,
+    // What only climbs is a riser, however airy it is.
+    whoosh: (1 - 0.6 * climbs) * within(body, 0.25, 4, 1.5) * within(f.rise, 0.1, 2.5, 0.12) * within(f.fall, 0.08, 3.5, 0.6) * one * (0.45 + 0.55 * noisy) * (0.15 + 0.85 * air) * clamp(1.55 - f.even, 0, 1) * hill,
     riser: within(f.seconds, 1.2, 12, 1.5) * within(f.riser / Math.max(0.1, f.seconds), 0.62, 1, 0.15) * clamp((f.rising - 0.45) / 0.4, 0, 1) * within(f.rise, 0.8, 11, 0.7) * (f.parts <= 2 ? 1 : 0.4) * (0.4 + 0.6 * hill) * within(f.fall / Math.max(0.1, body), 0, 0.3, 0.2),
     impact: within(f.rise, 0, 0.09, 0.08) * within(f.fall, 0.35, 6, 0.3) * one * clamp(f.deep * 2.2, 0.15, 1),
     pop: within(f.rise, 0, 0.06, 0.06) * within(body, 0.01, 0.35, 0.25) * one * clamp(1.2 - f.deep, 0, 1),

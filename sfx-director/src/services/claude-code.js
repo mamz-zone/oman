@@ -73,10 +73,10 @@ export async function writeJob(jobId, job) {
   const format = formatFor(job), root = await prepareWorkspace(format.system), dir = join(root, "job");
   await remove(join(dir, "plan.json"));
   await remove(join(dir, "errors.md"));
-  await clearGenerated(join(dir, "frames"), /^t\d+\.\d+\.jpg$/);
+  await clearGenerated(join(dir, "frames"), /^t\d+\.\d+\.(jpg|png)$/);
   const lines = [];
   for (const frame of job.frames) {
-    const name = `t${frame.time.toFixed(3).padStart(9, "0")}.jpg`;
+    const name = `t${frame.time.toFixed(3).padStart(9, "0")}${/\.png$/i.test(frame.path) ? ".png" : ".jpg"}`;
     await writeBytes(join(dir, "frames", name), await readBytes(frame.path));
     lines.push(`- job/frames/${name} : ${frame.time.toFixed(2)}s, ${frame.label}`);
   }

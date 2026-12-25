@@ -69,6 +69,9 @@ export class FrameExporter {
     throw new AppError("FRAME_FORMAT");
   }
 
+  /** Premiere exports straight from the sequence, so nothing is left behind. */
+  close() {}
+
   async picture(frame) {
     const name = `p_${this.edit}_${frame}.jpg`, path = join(this.dir, name);
     return (await exists(path)) ? path : this.export(frame, name, this.planSize);

@@ -3,6 +3,7 @@ import { correctPrompt, influenceFor } from "./core/craft.js";
 import { cropFilm, framesForShots, framesForTransitions, readFilm } from "./core/film.js";
 import { isolate, listen, steepest } from "./core/listen.js";
 import { decodeAudio } from "./core/decode.js";
+import { fadePoints, withFades } from "./core/engineer.js";
 import { DEFAULT_CLIP, RATE, applyGain, dbToGain, gainToDb, toStereo48k } from "./core/dsp.js";
 import { LEVELS } from "./core/levels.js";
 import { resolveDesign } from "./core/types.js";
@@ -17,9 +18,9 @@ import { SAME_SOUND, alignMusic, apart, climax, portrait } from "./core/sync.js"
 import { transitionMap } from "./core/transitions.js";
 import { encodeWav } from "./core/wav.js";
 import { FrameExporter } from "./premiere/frames.js";
-import { clipName, openLibrary } from "./premiere/library.js";
-import { addMarkers, placeClips, removeOurs, replaceOnTrack } from "./premiere/place.js";
-import { editPoints, guessVoiceTracks, markTranscripts, readAudioTracks, readTimeline, seconds, speechRanges } from "./premiere/timeline.js";
+import { clipName, openLibrary } from "./services/registry.js";
+import { addMarkers, placeClips, removeOurs, replaceOnTrack, setFades } from "./premiere/place.js";
+import { clipOffset, editPoints, guessVoiceTracks, markTranscripts, readAudioTracks, readTimeline, speechRanges } from "./premiere/timeline.js";
 import { planWithApi } from "./services/claude-api.js";
 import { commandFor, waitForPlan, writeJob } from "./services/claude-code.js";
 import { bestFormat, generateMusic, generateSfx, getBalance } from "./services/elevenlabs.js";
@@ -68,7 +69,15 @@ export class Session {
     return { timeline, voiceTracks: guessVoiceTracks(timeline.audio) };
   }
 
-  async analyse({ timeline, voiceTracks, notes, rescan = false }) {
+  async analyse(request) {
+    try {
+      await this.read(request);
+    } finally {
+      if (this.exporter) this.exporter.close();
+    }
+  }
+
+  async read({ timeline, voiceTracks, notes, rescan = false }) {
     const { settings } = this, { fps } = timeline;
     this.timeline = timeline;
     this.design = resolveDesign(settings);
@@ -89,19 +98,20 @@ export class Session {
       log("library", `${offered.length} of ${all.length} stored sounds offered`);
     }
 
-    const exporter = new FrameExporter(timeline), startFrame = Math.round(range[0] * fps), endFrame = Math.max(startFrame + 2, Math.floor(range[1] * fps + 1e-3));
+    const exporter = (this.exporter = new FrameExporter(timeline)), startFrame = Math.round(range[0] * fps), endFrame = Math.max(startFrame + 2, Math.floor(range[1] * fps + 1e-3));
     await exporter.prepare(scanKey(timeline));
     // The picture is read once per edit: later runs, for music or for transitions, start from what is known.
     let known = rescan ? null : await findScan(timeline, range, settings.density);
     this.reused = !!known;
     if (!known) {
       this.report("scan", 0);
+      const density = exporter.pace ? await exporter.pace(settings.density, startFrame) : settings.density;
       const scan = await scanTimeline({
         getSignature: (f) => exporter.signature(f),
         fps,
         startFrame,
         endFrame,
-        density: settings.density,
+        density,
         edits: editPoints(timeline),
         spans: timeline.transitions.map((t) => ({ from: Math.round(t.start * fps), to: Math.round(t.end * fps), name: t.name })),
         isCancelled: this.isCancelled,
@@ -539,7 +549,7 @@ export class Session {
         const name = this.library.has(clip.name) ? clip.name : `${clip.name}.wav`, entry = this.library.find(name);
         if (!entry || entry.kind !== "music") continue;
         try {
-          const path = await this.library.clipPath(name), inPoint = seconds(await clip.item.getInPoint()), all = toStereo48k(decodeAudio(await readBytes(path)));
+          const path = await this.library.clipPath(name), inPoint = await clipOffset(clip), all = toStereo48k(decodeAudio(await readBytes(path)));
           out.push({ name, entry, track: track.index, start: clip.start, end: clip.end, channels: all.map((c) => c.slice(Math.round(inPoint * RATE), Math.round((inPoint + clip.end - clip.start) * RATE))), fixed: true });
         } catch (error) {
           log("music", `Could not read ${name}`, error.message);
@@ -584,13 +594,23 @@ export class Session {
   }
 
   render(item) {
-    return renderSfx(item.audio, item, { rangeStart: 0, power: this.settings.power, levelFinish: resolveDesign(this.settings).finish, depth: this.settings.passageDepth });
+    const r = renderSfx(item.audio, item, { rangeStart: 0, power: this.settings.power, levelFinish: resolveDesign(this.settings).finish, depth: this.settings.passageDepth, treat: this.settings.engineer === "off" ? null : this.settings.engineer, timelineFades: this.settings.timelineFades });
+    // Shown with the sound: what was done to it, and why it fits.
+    item.report = r.report;
+    item.fades = r.fades;
+    return r;
+  }
+
+  /** The sound as it will be heard on the timeline, fades included. */
+  preview(item) {
+    const r = this.render(item);
+    return r.fades ? withFades(r.channels, fadePoints({ ...r.fades, from: 0, length: r.channels[0].length / RATE })) : r.channels;
   }
 
   /** Render everything with its current settings and put it on the timeline. */
   async place(plan) {
     const { settings, timeline, range } = this, { project, sequence } = timeline;
-    const sounds = plan.sfx.filter((s) => s.enabled && s.audio), clips = [], { fps } = timeline;
+    const sounds = plan.sfx.filter((s) => s.enabled && s.audio), clips = [], fades = [], { fps } = timeline;
     // Processing is pure computation: hand control back often, so the panel and Stop keep working.
     const step = async (fraction) => {
       this.report("place", fraction);
@@ -633,10 +653,11 @@ export class Session {
       const placed = alignToFrames(r.channels, r.start, fps);
       await writeBytes(path, encodeWav({ sampleRate: RATE, channels: placed.channels }));
       this.library.remember(path, {
-        kind: "sfx", source: item.source, ...(item.file ? { from: item.file } : {}), settings: { ...r.settings, gain: r.settings.gain + seats[i] + gainToDb(trims[i]) }, production: r.production,
+        kind: "sfx", source: item.source, ...(item.file ? { from: item.file } : {}), ...(r.fades ? { timelineFades: true } : {}), settings: { ...r.settings, ...(r.fades ? { fadeIn: r.fades.fadeIn, fadeOut: r.fades.fadeOut } : {}), gain: r.settings.gain + seats[i] + gainToDb(trims[i]) }, production: r.production,
         sync: item.sync, lead: r.lead + placed.pad, loop: r.loop, label: item.label, prompt: item.prompt,
         ...(item.transition ? { moment: item.category, idea: item.idea || undefined, print: item.print } : {}),
       });
+      if (r.fades && fadePoints({ ...r.fades, from: placed.pad, length: placed.duration }).length) fades.push({ path, fadeIn: r.fades.fadeIn, fadeOut: r.fades.fadeOut, from: placed.pad, length: placed.duration });
       clips.push({ path, start: placed.start, frame: placed.frame, duration: placed.duration, item });
       await step(0.6 + (i / sounds.length) * 0.15);
     }
@@ -661,13 +682,18 @@ export class Session {
       }
     };
     await placeClips(project, sequence, lanes, (lane) => (lane < sfxLanes ? `SFX ${lane + 1}` : `Music ${lane - sfxLanes + 1}`), makeRoom);
+    let faded = 0;
+    if (fades.length) {
+      this.report("fades", 0.85);
+      faded = await setFades(project, sequence, fades);
+    }
     if (existing.length && settings.syncMusic && this.design.transitions) {
       this.report("sync", 0.9);
       this.synced = await this.syncPlaced(existing);
     }
     if (settings.addMarkers && sounds.length) await addMarkers(project, sequence, sounds);
     this.report("place", 1);
-    return { sounds: sounds.length, music: musicClips.length, range, replaced, synced: this.synced || 0, transitions: new Set(sounds.filter((x) => x.transition).map((x) => x.transition.id)).size };
+    return { sounds: sounds.length, music: musicClips.length, range, replaced, faded, unfaded: fades.length - faded, treated: sounds.filter((x) => x.report && x.report.amount > 0).length, stretched: sounds.filter((x) => x.report && x.report.stretch > 1.05).length, synced: this.synced || 0, transitions: new Set(sounds.filter((x) => x.transition).map((x) => x.transition.id)).size };
   }
 }
 

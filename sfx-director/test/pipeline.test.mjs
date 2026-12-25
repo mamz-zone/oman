@@ -6,7 +6,7 @@ import { bmpPath, buildVideo, jpgPath, TMP } from "./fixture.mjs";
 import { createHost } from "./mock-host.mjs";
 import { DEFAULT_SETTINGS } from "../src/services/settings.js";
 import { Session, removeEarlier, estimateCredits } from "../src/pipeline.js";
-import { applyToClip, loadSelectedClip, renderEdit } from "../src/premiere/clip.js";
+import { applyToClip, loadSelectedClip, renderEdit } from "../src/clip.js";
 import { decodeWav } from "../src/core/wav.js";
 import { landmarks, RATE } from "../src/core/dsp.js";
 

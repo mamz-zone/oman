@@ -1,4 +1,5 @@
 import { AppError } from "../services/errors.js";
+import { cleanPath } from "../services/files.js";
 import { ppro } from "../services/host.js";
 import { log } from "../services/log.js";
 
@@ -57,6 +58,25 @@ export async function readAudioTracks(sequence) {
     out.push({ index: i, name: track.name || `A${i + 1}`, track, clips: await readTrack(track, i, CLIP) });
   }
   return out;
+}
+
+/** Where in its file a clip begins, in seconds. */
+export const clipOffset = async (clip) => seconds(await clip.item.getInPoint());
+
+/** The audio clips the user has selected, with the file each one plays. */
+export async function selectedClips(sequence) {
+  const out = [];
+  for (const track of await readAudioTracks(sequence)) for (const clip of track.clips) if (await clip.item.getIsSelected()) out.push({ clip, track });
+  return out;
+}
+export async function clipFile(clip) {
+  const source = ppro().ClipProjectItem.cast(await clip.item.getProjectItem());
+  return source ? cleanPath(await source.getMediaFilePath()) : "";
+}
+/** Playing speed, 1 when unchanged. */
+export async function clipSpeed(clip) {
+  const speed = Number(await clip.item.getSpeed());
+  return !Number.isFinite(speed) || speed <= 0 || Math.abs(speed - 100) < 0.1 ? 1 : speed;
 }
 
 /** Everything the planner needs to know about the active sequence. */

@@ -151,6 +151,10 @@ try {
   expect(/-24\.0 dB/.test(await drag("خفض الموسيقى تحت الكلام", 0)), "slider follows a drag to its end");
   expect(/-12\.0 dB/.test(await drag("خفض الموسيقى تحت الكلام", 0.5)), "slider follows a drag to the middle");
   await page.waitForFunction(() => /"duckDb": -12/.test(new TextDecoder2().decode(window.__host.files.get("/Users/me/data/settings.json"))));
+  await page.getByText("مهندس الصوت").first().waitFor();
+  await click("قوي");
+  await page.waitForFunction(() => /"engineer": "strong"/.test(new TextDecoder2().decode(window.__host.files.get("/Users/me/data/settings.json"))));
+  await click("متوازن");
   await click("حلّل التايملاين");
   await page.locator(".bar").waitFor(); await shot("4-running");
   await page.getByText("ولّد الأصوات").waitFor({ timeout: 40000 });
@@ -213,9 +217,14 @@ try {
   const calls = await page.evaluate(() => window.__calls);
   await click("ابحث في مجلدي واختر الأصوات");
   await page.locator(".btn.primary", { hasText: "ضعها على التايملاين" }).waitFor({ timeout: 40000 });
+  await page.locator(".sound-name").first().click();
+  await page.locator(".treatment-part").first().waitFor();
+  console.log((await page.locator(".treatment").innerText()).replace(/\s+/g, " "));
   await shot("19-folder-review", true); await noOverflow("folder review");
   await click("ضعها على التايملاين");
   await page.getByText(label("انتهى")).waitFor({ timeout: 40000 });
+  await page.getByText(/رسم Fade in/).waitFor();
+  expect((await page.evaluate(() => window.__host.audio.flatMap((t) => t.items).filter((i) => /^sfx_/.test(i.name) && i.levelKeys && i.levelKeys.length >= 2).length)) >= 2, "fades are drawn on the clips");
   await shot("20-folder-done");
   expect((await page.evaluate(() => window.__calls)) === calls, "no request leaves the computer");
   await click("تشغيل جديد");
@@ -238,7 +247,7 @@ try {
   await page.waitForFunction(() => window.__host.log.played.length >= 2);
   await click("طبّق على التايملاين");
   await page.getByText("استُبدل المقطع").waitFor();
-  expect((await page.evaluate(() => window.__host.log.transactions.length)) === before + 1, "one undo step per edit");
+  expect((await page.evaluate(() => window.__host.log.transactions.length)) <= before + 2, "one undo step for the clip and one for its fades");
 
   await page.locator(".tab").nth(2).click();
   await click("فحص كامل");
@@ -246,12 +255,12 @@ try {
   await shot("13-check", true); await noOverflow("check");
   const lamps = await page.evaluate(() => ({ fail: document.querySelectorAll(".lamp.fail").length, warn: document.querySelectorAll(".lamp.warn").length, ok: document.querySelectorAll(".lamp.ok").length }));
   console.log(JSON.stringify(lamps));
-  expect(lamps.ok + lamps.warn + lamps.fail >= 31, "every check is shown");
+  expect(lamps.ok + lamps.warn + lamps.fail >= 60, "every check is shown");
   const clap = await page.locator(".check-row", { hasText: "CLAP" }).allInnerTexts();
   console.log(clap.map((x) => x.replace(/\s+/g, " ")).join(" | "));
-  expect(process.env.LIGHT || (clap.length === 2 && /ready after/.test(clap[0]) && /whoosh/.test(clap[1])), "the real hearing model runs");
+  expect(process.env.LIGHT || (clap.length >= 2 && /ready after/.test(clap[0]) && /whoosh/.test(clap[1])), "the real hearing model runs");
   if (lamps.fail) console.log(await page.locator(".check-row", { has: page.locator(".lamp.fail") }).allInnerTexts());
-  expect(lamps.fail === 0 && lamps.ok > 20, "the full check must pass");
+  expect(lamps.fail === 0 && lamps.ok > 50, "the full check must pass");
   await click("أرسل التقرير إلى Claude");
   await page.waitForFunction(() => window.__host.log.opened.some((u) => u.startsWith("claude://code/new")));
   await page.locator(".tab").nth(3).click();

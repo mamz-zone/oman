@@ -61,7 +61,7 @@ export function typeSettings(id, custom = []) {
 }
 
 /** Controls a saved type remembers. */
-export const TYPE_FIELDS = ["goal", "coverage", "transitionStyle", "passageDepth", "level", "kinds", "perMinute", "power", "musicPace", "musicShape", "musicLevel", "bestOfTwo"];
+export const TYPE_FIELDS = ["goal", "coverage", "transitionStyle", "passageDepth", "engineer", "timelineFades", "level", "kinds", "perMinute", "power", "musicPace", "musicShape", "musicLevel", "bestOfTwo"];
 
 /** Every rule a run must follow, worked out once from the settings. */
 export function resolveDesign(settings) {

@@ -19,6 +19,8 @@ export const DEFAULT_SETTINGS = {
   goal: "both", // what a run makes: "both", "music", "transitions" or "custom" (the kinds below)
   coverage: "scenes", // transitions that get a sound: "chapters", "scenes" or every "cut"
   transitionStyle: "both", // "both", "whoosh" or "riser"
+  engineer: "balanced", // automatic treatment of every sound: "off", "light", "balanced" or "strong"
+  timelineFades: true, // fades as volume keyframes on the timeline instead of inside the file
   passageDepth: "deep", // body and echo of transitions: "none" (own sounds as they are), "light", "deep" or "deeper"
   syncMusic: true, // move notes onto the scene changes
   replaceEarlier: true, // a new run replaces the same kind of sounds placed before
@@ -65,7 +67,7 @@ export async function loadSettings() {
   return { ...DEFAULT_SETTINGS, ...saved, version: 5 };
 }
 export async function saveSettings(settings) {
-  if (file) await writeText(file, JSON.stringify(settings, null, 2));
+  if (file) await writeText(file, JSON.stringify({ ...settings, version: 5 }, null, 2));
 }
 
 /** API keys live in UXP's encrypted storage, never in settings.json. */

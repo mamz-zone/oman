@@ -22,8 +22,11 @@ export function suit(file, item, seed = 1) {
     if (file.f) score += f.deep * 0.9 - Math.max(0, f.air - 0.35) * 1.2 - (f.rise < 0.12 ? 0.7 : 0);
   } else if (HARD.test(name)) score += 0.15;
   if (file.f && item.passage) {
-    const body = Math.max(0.05, f.rise + f.fall), wanted = item.category === "riser" ? item.lead * 0.8 : (item.lead + item.tail) * 0.55;
-    score -= Math.min(1.4, Math.abs(Math.log2(body / wanted)) * 0.35);
+    const body = Math.max(0.05, f.rise + f.fall), wanted = item.category === "riser" ? item.lead * 0.8 : (item.lead + item.tail) * (item.gentle ? 0.5 : 0.35);
+    const apart2 = Math.log2(body / wanted);
+    // Too short is worse than too long: a long sound can be faded, a short one only stretched so far.
+    score -= Math.min(2.2, apart2 < 0 ? -apart2 * 0.6 : apart2 * 0.3);
+    if (item.transition && item.transition.to - item.transition.from > 0.7 && apart2 < -1.6) score -= 0.8;
     if (item.transition && item.transition.size === "chapter") score += f.deep * 0.5;
   } else if (file.f && item.duration) score -= Math.min(1, Math.abs(Math.log2(Math.max(0.05, f.seconds) / item.duration)) * 0.2);
   return score;
@@ -70,6 +73,7 @@ export function take(item, file) {
   item.label = display(file).slice(0, 60);
   item.own = true;
   item.print = (file.f && file.f.print) || undefined;
+  item.tone = (file.f && file.f.tone) || 0;
   // A file that holds a series gives its best single sound.
   item.part = file.f && file.f.parts > 1 && file.f.part && (file.named || {})[item.category] ? file.f.part : null;
 }

@@ -1,6 +1,8 @@
+import { fadePoints } from "../core/engineer.js";
 import { AppError } from "../services/errors.js";
 import { basename } from "../services/files.js";
 import { ppro, sleep } from "../services/host.js";
+import { log } from "../services/log.js";
 import { importFiles } from "./library.js";
 import { frameClock, readAudioTracks, tick, transaction } from "./timeline.js";
 
@@ -112,4 +114,76 @@ export async function addMarkers(project, sequence, sounds) {
   transaction(project, "SFX Director: markers", (add) => {
     for (const s of sounds) add(markers.createAddMarkerAction(s.label, "Comment", tick(s.time), tick(0), s.reason));
   });
+}
+
+/** The volume line of a clip: the Level setting of its built-in volume, whatever the interface language. */
+async function volumeLine(item) {
+  const chain = await item.getComponentChain();
+  let fallback = null;
+  for (let i = 0, n = chain.getComponentCount(); i < n; i++) {
+    const component = chain.getComponentAtIndex(i), name = await component.getMatchName();
+    if (!/volume/i.test(name) || /channel/i.test(name)) continue;
+    for (let p = 0, m = component.getParamCount(); p < m; p++) {
+      const param = component.getParam(p), now = await param.getStartValue().catch(() => null), value = plainNumber(now);
+      if (value === null || !(value > 0) || !(await param.areKeyframesSupported())) continue;
+      if (/level/i.test(param.displayName || "")) return { param, value };
+      fallback = fallback || { param, value };
+    }
+  }
+  return fallback;
+}
+/** Values arrive wrapped, in some versions twice. */
+function plainNumber(v) {
+  for (let i = 0; i < 4 && v && typeof v === "object"; i++) v = v.value;
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/**
+ * Draw fades as volume keyframes, so they are seen and changed like any made by
+ * hand. Their times count from the start of the file. A clip that refuses them
+ * keeps the safe edges its file has; returns how many clips got fades.
+ */
+export async function setFades(project, sequence, list) {
+  const wanted = new Map(list.map((f) => [basename(f.path), f])), found = [];
+  for (const track of await readAudioTracks(sequence)) for (const clip of track.clips) {
+    const fade = wanted.get(clip.name) || wanted.get(`${clip.name}.wav`);
+    if (fade) found.push({ clip, fade });
+  }
+  const ready = [];
+  for (const { clip, fade } of found) {
+    try {
+      const line = await volumeLine(clip.item);
+      if (line) ready.push({ ...line, fade });
+    } catch (error) {
+      log("fades", `No volume line on ${clip.name}`, error.message);
+    }
+  }
+  let done = 0;
+  // In small groups: one refusal must not undo all the others.
+  for (let i = 0; i < ready.length; i += 12) {
+    const group = ready.slice(i, i + 12);
+    try {
+      const draw = (list) => transaction(project, "SFX Director: fades", (add) => {
+        for (const { param, value, fade } of list) {
+          const key = (time, v) => {
+            const k = param.createKeyframe(v);
+            k.position = tick(time);
+            add(param.createAddKeyframeAction(k));
+          };
+          if (!param.isTimeVarying()) add(param.createSetTimeVaryingAction(true));
+          for (const [time, share] of fadePoints(fade)) key(time, value * share);
+        }
+      });
+      // Trust what the clip has, not the return value. Some versions only take
+      // keyframes once the line is already animated: those get a second pass.
+      const drawn = ({ param, fade }) => param.getKeyframeListAsTickTimes().length >= fadePoints(fade).length;
+      draw(group);
+      const again = group.filter((x) => !drawn(x));
+      if (again.length) draw(again);
+      done += group.filter(drawn).length;
+    } catch (error) {
+      log("fades", "Premiere refused the fades", error.message);
+    }
+  }
+  return done;
 }
