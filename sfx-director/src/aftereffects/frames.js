@@ -55,7 +55,8 @@ export class FrameExporter {
       let nudged = false;
       for (;;) {
         if (await exists(path)) {
-          const bytes = await readBytes(path), n = bytes.length;
+          // Windows locks the file for as long as After Effects is writing it: then it is simply not ready yet.
+          const bytes = await readBytes(path).catch(() => new Uint8Array(0)), n = bytes.length;
           // Every PNG ends with the same closing block.
           if (n > 45 && bytes[n - 8] === 0x49 && bytes[n - 7] === 0x45 && bytes[n - 6] === 0x4e && bytes[n - 5] === 0x44) {
             this.count = (this.count || 0) + 1;

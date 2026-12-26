@@ -280,6 +280,16 @@ test("a sound layer above the video is no reason to read the picture again; a co
   await assert.rejects(go(), (e) => e.code === "NO_PICTURE");
 });
 
+test("a frame that is locked while it is written is waited for", async () => {
+  const { host, go } = setup(), { fs } = host.modules, read = fs.readFile;
+  let locked = 0;
+  fs.readFile = async (path, ...rest) => {
+    if (/s\d+\.png$/.test(path) && locked < 40 && Math.random() < 0.5) { locked++; throw Object.assign(new Error("EBUSY: resource busy or locked, open"), { code: "EBUSY" }); }
+    return read(path, ...rest);
+  };
+  assert.ok((await go()).placed.sounds > 0 && locked > 5, `${locked}`);
+});
+
 test("an opened sound is found again after the layers were reordered or moved; a changed one is refused", async () => {
   const { host, go, ours } = setup(), user = (work) => { host.app.beginUndoGroup("user"); work(); host.app.endUndoGroup(); };
   await go();

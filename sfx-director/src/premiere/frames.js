@@ -54,8 +54,10 @@ export class FrameExporter {
   /** Small image reduced to the numbers the scan compares, then deleted. */
   async signature(frame) {
     const path = await this.export(frame, `s${frame}.bmp`, this.scanSize);
-    let bytes = await readBytes(path);
-    for (let retry = 0; retry < 8; retry++) {
+    // Windows locks a file while it is being written: then it is simply not ready yet.
+    const read = () => readBytes(path).catch(() => new Uint8Array(0));
+    let bytes = await read();
+    for (let retry = 0; retry < 25; retry++) {
       try {
         const result = frameSignature(decodeBmp(bytes));
         await remove(path);
@@ -63,7 +65,7 @@ export class FrameExporter {
       } catch (error) {
         if (!/Truncated|Not a BMP/.test(error.message)) throw new AppError("FRAME_FORMAT", error.message);
         await sleep(40);
-        bytes = await readBytes(path);
+        bytes = await read();
       }
     }
     throw new AppError("FRAME_FORMAT");
