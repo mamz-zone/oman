@@ -84,6 +84,7 @@ export class Session {
     const { settings } = this, { fps } = timeline;
     this.timeline = timeline;
     this.design = resolveDesign(settings);
+    if (this.design.transitions && !timeline.clips.length) throw new AppError("NO_PICTURE");
     const range = settings.scope === "inout" && timeline.hasRange ? [timeline.inPoint, timeline.outPoint] : [0, timeline.duration];
     this.range = { start: range[0], end: range[1] };
     this.speech = (await speechRanges(timeline.audio, voiceTracks)).filter((s) => s.end > range[0] && s.start < range[1]);

@@ -168,7 +168,7 @@ var SFX_DIRECTOR = (function () {
   }
   var MOVES = ["ADBE Opacity", "ADBE Position", "ADBE Scale", "ADBE Rotate Z"];
   /** Fades drawn with opacity, and a fingerprint of what moves, so a changed edit is scanned again. */
-  function look(layer, toMain, start, end, out) {
+  function look(layer, toMain, start, end, out, place) {
     var print = [], transform, effects, i, k, p, n, keys, a, b;
     try {
       transform = layer.property("ADBE Transform Group");
@@ -183,7 +183,7 @@ var SFX_DIRECTOR = (function () {
         for (k = 1; k < keys.length; k++) {
           a = keys[k - 1];
           b = keys[k];
-          if (Math.abs(Number(b[1]) - Number(a[1])) >= 50 && b[0] - a[0] >= 0.12 && a[0] < end && b[0] > start) out.fades.push({ name: "Opacity", start: Math.max(start, a[0]), end: Math.min(end, b[0]), track: layer.index });
+          if (Math.abs(Number(b[1]) - Number(a[1])) >= 50 && b[0] - a[0] >= 0.12 && a[0] < end && b[0] > start) out.fades.push({ name: "Opacity", start: Math.max(start, a[0]), end: Math.min(end, b[0]), track: place });
         }
       }
       effects = layer.property("ADBE Effect Parade");
@@ -197,7 +197,8 @@ var SFX_DIRECTOR = (function () {
   }
   /** Visible layers with their edges in the time of the main composition, also those inside precompositions. */
   function pictures(comp, toMain, from, to, depth, out) {
-    var i, layer, a, b, start, end;
+    // Counted among the pictures only: a sound layer above them is no change of the edit.
+    var place = depth * 1000, i, layer, a, b, start, end;
     function inside(inner) {
       return function (t) {
         return toMain(inner.startTime + t * stretchOf(inner));
@@ -211,8 +212,9 @@ var SFX_DIRECTOR = (function () {
       start = Math.max(from, Math.min(a, b));
       end = Math.min(to, Math.max(a, b));
       if (!(end > start + 0.0001)) continue;
-      out.clips.push({ name: layer.name || "", start: start, end: end, track: depth * 1000 + i });
-      look(layer, toMain, start, end, out);
+      place++;
+      out.clips.push({ name: layer.name || "", start: start, end: end, track: place });
+      look(layer, toMain, start, end, out, place);
       if (depth < 3 && isComp(layer.source) && !layer.timeRemapEnabled) pictures(layer.source, inside(layer), start, end, depth + 1, out);
     }
   }

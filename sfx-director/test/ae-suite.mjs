@@ -269,6 +269,17 @@ test("one press is one undo step, and files nothing uses any more leave the proj
   assert.deepEqual([sounds(), voices], [0, host.layers().filter((l) => /voice/.test(l.source.name)).length]);
 });
 
+test("a sound layer above the video is no reason to read the picture again; a composition without video says so", async () => {
+  const { host, session, go } = setup(), user = (work) => { host.app.beginUndoGroup("user"); work(); host.app.endUndoGroup(); };
+  await go();
+  const read = host.ae.frames.length, voice = host.layers().find((l) => /voice/.test(l.source.name));
+  user(() => voice.moveBefore(host.comp.layer(1)));
+  await go();
+  assert.ok(session.reused && host.ae.frames.length === read);
+  user(() => host.layers().filter((l) => l.hasVideo).forEach((l) => (l.enabled = false)));
+  await assert.rejects(go(), (e) => e.code === "NO_PICTURE");
+});
+
 test("an opened sound is found again after the layers were reordered or moved; a changed one is refused", async () => {
   const { host, go, ours } = setup(), user = (work) => { host.app.beginUndoGroup("user"); work(); host.app.endUndoGroup(); };
   await go();

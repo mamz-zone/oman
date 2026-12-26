@@ -61,18 +61,20 @@ export async function selectedClips(comp) {
 
 /** Visible layers with their edges in the time of the main composition, also those inside precompositions. */
 function pictures(comp, toMain, from, to, depth, out) {
+  // Counted among the pictures only: a sound layer above them is no change of the edit.
+  let place = depth * 1000;
   for (const layer of layersOf(comp)) {
     if (!layer.hasVideo || !layer.enabled || layer.adjustmentLayer || layer.nullLayer || layer.guideLayer) continue;
     const ends = [toMain(layer.inPoint), toMain(layer.outPoint)], start = Math.max(from, Math.min(...ends)), end = Math.min(to, Math.max(...ends));
     if (!(end > start + 1e-4)) continue;
-    out.clips.push({ name: layer.name || "", start, end, track: depth * 1000 + layer.index });
-    look(layer, toMain, start, end, out);
+    out.clips.push({ name: layer.name || "", start, end, track: ++place });
+    look(layer, toMain, start, end, out, place);
     if (isComp(layer.source) && depth < 3 && !layer.timeRemapEnabled) pictures(layer.source, (t) => toMain(layer.startTime + t * stretchOf(layer)), start, end, depth + 1, out);
   }
 }
 
 /** Fades drawn with opacity, and a fingerprint of what moves, so a changed edit is scanned again. */
-function look(layer, toMain, start, end, out) {
+function look(layer, toMain, start, end, out, place) {
   const print = [];
   try {
     const transform = layer.property("ADBE Transform Group");
@@ -82,7 +84,7 @@ function look(layer, toMain, start, end, out) {
       print.push(n ? keys : p && p.value);
       if (name === "ADBE Opacity") for (let k = 1; k < keys.length; k++) {
         const [a, b] = [keys[k - 1], keys[k]];
-        if (Math.abs(Number(b[1]) - Number(a[1])) >= 50 && b[0] - a[0] >= 0.12 && a[0] < end && b[0] > start) out.fades.push({ name: "Opacity", start: Math.max(start, a[0]), end: Math.min(end, b[0]), track: layer.index });
+        if (Math.abs(Number(b[1]) - Number(a[1])) >= 50 && b[0] - a[0] >= 0.12 && a[0] < end && b[0] > start) out.fades.push({ name: "Opacity", start: Math.max(start, a[0]), end: Math.min(end, b[0]), track: place });
       }
     }
     const effects = layer.property("ADBE Effect Parade");
