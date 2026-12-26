@@ -32,7 +32,7 @@ export function createCep({ mayWrite = 1, ...options }) {
   vm.runInContext(MODERN, context);
   globalThis.__sfxScript = "/panel/host.jsx";
   let busy = false;
-  globalThis.__adobe_cs__ = {
+  globalThis.__adobe_cep__ = {
     evalScript(script, answer) {
       if (busy) throw new Error("Two scripts at once");
       busy = true;

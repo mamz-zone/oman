@@ -34,7 +34,7 @@ function panel({ trusted = true, dialog, system = "linux", web } = {}) {
   const asked = [], require = createRequire(import.meta.url), agent = new https.Agent(trusted ? { ca: cert } : {});
   const node = (name) => (name === "https" ? web || { request: (url, o, done) => https.request(url, { ...o, agent }, done) } : name === "process" ? { ...process, env: { ...process.env, APPDATA: home }, versions: process.versions } : name === "os" ? { ...require("os"), homedir: () => home, tmpdir: () => home, platform: () => system, release: () => "1" } : require(name));
   const window = { require: node, location: { pathname: `${encodeURI(root)}index.html` }, navigator: { userAgent: "Chrome/99.0" }, document: { createElement() {}, readyState: "complete" }, console, setTimeout, clearTimeout, Uint8Array, TextEncoder,
-    fetch: async (url) => (asked.push(url), { ok: true, status: 200, browser: true }), __adobe_cs__: { getHostEnvironment: () => JSON.stringify({ appVersion: "25.1" }) }, cep: { fs: { showOpenDialogEx: () => dialog } } };
+    fetch: async (url) => (asked.push(url), { ok: true, status: 200, browser: true }), __adobe_cep__: { getHostEnvironment: () => JSON.stringify({ appVersion: "25.1" }) }, cep: { fs: { showOpenDialogEx: () => dialog } } };
   window.globalThis = window;
   vm.runInNewContext(readFileSync(`${TMP}system.js`, "utf8"), window);
   return { ...window.__sfxHost, fetch: window.fetch, asked };

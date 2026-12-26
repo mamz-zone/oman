@@ -41,7 +41,7 @@ writeFileSync(join(app, "preload.js"), `
     const pixel = (f, u, v) => (f < 100 ? [40 + 60 * u, 90, 120] : f < 200 ? [200, 120 * v, 60] : [30, 160 * u, 40]);
     window.__mock = require(${JSON.stringify(join(app, "mock.js"))}); window.__host = window.__mock.createCep({ disk, home: ${JSON.stringify(home)}, pixel, layers: [{ name: "song.wav", audio: true, start: 0, end: 11 }, { name: "C.mp4", start: 8, end: 12 }, { name: "B.mp4", start: 4, end: 8 }, { name: "A.mp4", start: 0, end: 4 }] });
     delete globalThis.__sfxScript;
-    const bridge = window.__adobe_cs__;
+    const bridge = window.__adobe_cep__;
     bridge.getHostEnvironment = () => JSON.stringify({ appName: "AEFT", appVersion: "27.0" });
     window.cep = { fs: { showOpenDialogEx: () => ({ err: 0, data: [${JSON.stringify(sounds)}] }) } };
     document.addEventListener("DOMContentLoaded", () => document.addEventListener("visibilitychange", (e) => e.stopImmediatePropagation(), true));

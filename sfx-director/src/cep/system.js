@@ -177,7 +177,7 @@ document.createElement = (name, ...rest) => {
   return frame;
 };
 
-const about = (() => { try { return JSON.parse(globalThis.__adobe_cs__.getHostEnvironment()); } catch { return {}; } })();
+const about = (() => { try { return JSON.parse(globalThis.__adobe_cep__.getHostEnvironment()); } catch { return {}; } })();
 const uxp = {
   host: { name: "After Effects", version: about.appVersion || "" },
   versions: { uxp: `none, CEP with Chromium ${(/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1]}, Node ${process.versions.node}`, plugin: globalThis.__sfxVersion },

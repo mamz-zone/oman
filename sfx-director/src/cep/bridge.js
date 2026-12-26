@@ -4,9 +4,8 @@ import { log } from "../services/log.js";
 /** JSON is valid in the scripting language of After Effects once every special letter is spelled out. */
 const literal = (value) => JSON.stringify(value === undefined ? null : value).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 const evaluate = (script) => new Promise((resolve, reject) => {
-  const host = globalThis.__adobe_cs__;
-  if (!host) return void reject(new Error("After Effects is not reachable"));
-  host.evalScript(script, (answer) => resolve(answer));
+  if (!globalThis.__adobe_cep__) return void reject(new Error("After Effects is not reachable"));
+  globalThis.__adobe_cep__.evalScript(script, (answer) => resolve(answer));
 });
 
 let loaded = null;
