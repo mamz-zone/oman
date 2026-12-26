@@ -4,7 +4,7 @@ import { ae } from "../services/host.js";
 import { log } from "../services/log.js";
 import { decibelPoints, fadePoints } from "../core/engineer.js";
 import { importFiles } from "./library.js";
-import { frameClock, readAudioTracks, transaction } from "./timeline.js";
+import { clipSpeed, frameClock, readAudioTracks, transaction } from "./timeline.js";
 
 /** Add one sound as a layer. Its start is set outright: a preference may put new layers elsewhere. */
 function addLayer(comp, item, time) {
@@ -41,13 +41,31 @@ async function missingClips(comp, clips) {
   return clips.filter((c) => !names.has(basename(c.path)));
 }
 
-/** Put a new sound in the place of a layer; the others keep their order. */
+const levelsOf = (layer) => layer.property("ADBE Audio Group").property("ADBE Audio Levels");
+
+/** Whether a layer can be exchanged without losing work: no keyframes, no effects, its own speed. */
+export async function untouched(clip) {
+  try {
+    return !levelsOf(clip.item).numKeys && !clip.item.property("ADBE Effect Parade").numProperties && Math.abs((await clipSpeed(clip)) - 1) < 0.001;
+  } catch (error) {
+    log("aftereffects", `Left ${clip.name} as it is`, error.message);
+    return false;
+  }
+}
+
+/** Put a new sound in the place of a layer, at its volume; the others keep their order. */
 export async function replaceOnTrack(project, comp, { path, frame, track }) {
   const clock = await frameClock(comp), old = comp.layer(track);
   transaction(project, "SFX Director: update sound", () => {
     const item = importFiles(project, [path]).get(basename(path)), layer = addLayer(comp, item, clock.at(frame));
     layer.comment = old.comment || "";
     layer.moveBefore(old);
+    try {
+      const { numKeys, value } = levelsOf(old);
+      if (!numKeys && (value[0] || value[1])) levelsOf(layer).setValue([value[0], value[1]]);
+    } catch (error) {
+      log("aftereffects", "Volume not kept", error.message);
+    }
     old.locked = false;
     old.remove();
     layer.selected = true;
@@ -71,13 +89,23 @@ export async function removeOurs(project, comp, library, kinds, only = () => tru
   return ours.length;
 }
 
+const markerText = (s) => [s.label, s.reason].filter(Boolean).join(": ");
+/** Take away markers this plugin placed, as long as nobody has changed or moved them. */
+export async function removeMarkers(project, comp, list) {
+  const markers = comp.markerProperty, near = 0.5 / comp.frameRate, ours = [];
+  for (let k = markers.numKeys; k > 0; k--) if (list.some((s) => markerText(s) === markers.keyValue(k).comment && Math.abs(markers.keyTime(k) - s.time) < near)) ours.push(k);
+  // From the last to the first, so the numbers stay right.
+  if (ours.length) transaction(project, "SFX Director: remove markers", () => ours.forEach((k) => markers.removeKey(k)));
+  return ours.length;
+}
+
 export async function addMarkers(project, comp, sounds) {
   const { MarkerValue } = ae(), markers = comp.markerProperty, near = 0.5 / comp.frameRate;
   transaction(project, "SFX Director: markers", () => {
     for (const s of sounds) {
       // A marker of the user's own at this moment is never replaced.
       if (markers.numKeys && Math.abs(markers.keyTime(markers.nearestKeyIndex(s.time)) - s.time) < near) continue;
-      markers.setValueAtTime(s.time, new MarkerValue([s.label, s.reason].filter(Boolean).join(": ")));
+      markers.setValueAtTime(s.time, new MarkerValue(markerText(s)));
     }
   });
 }
@@ -91,7 +119,7 @@ export async function setFades(project, comp, list) {
   transaction(project, "SFX Director: fades", () => {
     for (const { item, name } of layers) {
       try {
-        const levels = item.property("ADBE Audio Group").property("ADBE Audio Levels"), base = levels.value, points = decibelPoints(fadePoints(wanted.get(name)));
+        const levels = levelsOf(item), base = levels.value, points = decibelPoints(fadePoints(wanted.get(name)));
         for (const [time, level] of points) levels.setValueAtTime(item.startTime + time, [base[0] + level, base[1] + level]);
         if (levels.numKeys >= points.length) done++;
       } catch (error) {

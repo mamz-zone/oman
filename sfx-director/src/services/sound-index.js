@@ -3,7 +3,7 @@ import { fitness, hear, namedAs, quickStereo } from "../core/ear.js";
 import { meaningOf } from "../core/meaning.js";
 import { hash } from "./bytes.js";
 import { AppError } from "./errors.js";
-import { dataDir, ensureDir, join, readBytes, readJson, writeText } from "./files.js";
+import { dataDir, ensureDir, join, readBytes, readRecord, writeRecord } from "./files.js";
 import { startHearing, understand } from "./hearing.js";
 import { fs, sleep } from "./host.js";
 import { log } from "./log.js";
@@ -49,7 +49,7 @@ async function walk(root, onProgress) {
 export async function openSounds(root, { onProgress = () => {}, fresh = false } = {}) {
   if (!root) throw new AppError("NO_SOUND_FOLDER");
   if (open && open.root === root && !fresh && Date.now() - open.listed < 60000) return open;
-  const store = join(await ensureDir(join(await dataDir(), "sounds")), `${hash(root)}.json`), saved = await readJson(store, {}), known = saved.version === VERSION && saved.heard ? saved.heard : {};
+  const store = join(await ensureDir(join(await dataDir(), "sounds")), `${hash(root)}.json`), saved = await readRecord(store, {}), known = saved.version === VERSION && saved.heard ? saved.heard : {};
   const { files, other, unread } = await walk(root, onProgress);
   if (!files.length) throw new AppError(unread ? "SOUND_FOLDER_UNREADABLE" : "SOUND_FOLDER_EMPTY", root);
   for (const file of files) {
@@ -73,13 +73,13 @@ export const heardCount = (index) => index.files.filter((f) => f.f).length;
 async function save(index) {
   const heard = {};
   for (const file of index.files) if (file.f) heard[file.key] = { s: file.size, f: file.f, ...(file.e ? { e: file.e } : {}) };
-  await writeText(index.store, JSON.stringify({ version: VERSION, heard })).catch((error) => log("sounds", "Could not store what was heard", error.message));
+  await writeRecord(index.store, { version: VERSION, heard }).catch((error) => log("sounds", "Could not store what was heard", error.message));
 }
 
 /** The start of a file, decoded: enough to know it by. */
 async function openStart(file) {
     if (file.size > 150e6) throw new Error("very large");
-    const bytes = await readBytes(file.path), most = /\.mp3$/i.test(file.name) ? 900e3 : 5e6, part = bytes.length > most ? bytes.slice(0, most) : bytes;
+    const bytes = await readBytes(file.path).catch((error) => { throw Object.assign(new Error(error.message), { away: true }); }), most = /\.mp3$/i.test(file.name) ? 900e3 : 5e6, part = bytes.length > most ? bytes.slice(0, most) : bytes;
     const audio = decodeAudio(part);
     return { audio, seconds: (audio.channels[0].length / audio.sampleRate) * (bytes.length / part.length) };
 }
@@ -90,7 +90,8 @@ async function listenTo(file) {
     const { audio, seconds } = await openStart(file);
     file.f = hear(quickStereo(audio), seconds);
   } catch (error) {
-    file.f = { silent: true, bad: true };
+    // A drive that is away for a moment says nothing about the sound.
+    if (!error.away) file.f = { silent: true, bad: true };
     log("sounds", `Could not listen to ${file.name}`, error.message);
   }
 }

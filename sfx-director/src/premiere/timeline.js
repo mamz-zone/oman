@@ -173,7 +173,7 @@ export async function speechRanges(audio, voiceTracks) {
 
 async function transcriptRanges(clip) {
   const data = JSON.parse(await ppro().Transcript.exportToJSON(clip.source));
-  const inPoint = seconds(await clip.item.getInPoint()), speed = Number(await clip.item.getSpeed()) || 1;
+  const inPoint = seconds(await clip.item.getInPoint()), speed = await clipSpeed(clip);
   const out = [];
   for (const segment of data.segments || []) {
     const words = (segment.words || []).filter((w) => w.type !== "punctuation");

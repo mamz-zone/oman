@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { bmpPath, buildVideo, jpgPath, TMP } from "./fixture.mjs";
 import { createHost } from "./mock-host.mjs";
 import { DEFAULT_SETTINGS, loadSettings, secrets } from "../src/services/settings.js";
-import { getAccount } from "../src/services/elevenlabs.js";
+import { getAccount, keyStatus } from "../src/services/elevenlabs.js";
 import { buildReport, runDiagnostics, saveReport } from "../src/diagnostics.js";
 import { copyText } from "../src/services/clipboard.js";
 import { openClaudeApp, prepareWorkspace } from "../src/services/claude-code.js";
@@ -168,7 +168,12 @@ test("the account behind a key is read, and a refused key is told apart from no 
   globalThis.fetch = async () => json({ detail: { status: "invalid_api_key" } }, 401);
   await assert.rejects(getAccount("k"), (e) => e.code === "ELEVEN_KEY");
   globalThis.fetch = async () => json({ detail: { status: "missing_permissions" } }, 401);
-  await assert.rejects(getAccount("k"), (e) => e.code === "ELEVEN_PERMISSION");
+  await assert.rejects(getAccount("k"), (e) => e.code === "ELEVEN_PERMISSION" && keyStatus(e) === "ok");
+  globalThis.fetch = async () => json({ detail: { status: "invalid_api_key" } }, 401);
+  await assert.rejects(getAccount("k"), (e) => keyStatus(e) === "bad");
+  // A fault on their side says nothing about the key.
+  globalThis.fetch = async () => json({ message: "Internal error" }, 501);
+  await assert.rejects(getAccount("k"), (e) => keyStatus(e) === "offline");
 });
 
 test("a saved key is found even when storage wakes up late", async () => {

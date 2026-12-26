@@ -17,6 +17,9 @@ const BEFORE = 16, AFTER = 6, near = (a, b) => Math.abs(a - b) < 0.06;
 const entryOf = (library, clip) => library.find(clip.name) || library.find(`${clip.name}.wav`);
 const isEnding = (library, clip) => { const e = entryOf(library, clip); return e && e.ending ? e : null; };
 
+/** The ending from here that belongs to a clip, or null. */
+export const endingAfter = (library, clips, clip, file) => clips.find((c) => { const e = near(c.start, clip.end) && isEnding(library, c); return e && basename(e.ending.file) === basename(file); }) || null;
+
 /** The clip to end: the selected one, or the only long piece under the playhead. */
 async function findClip(sequence, library, head, again) {
   if (again) {
@@ -44,9 +47,8 @@ export async function loadMusic({ where = "playhead", snap = true, again } = {})
     for (const c of all) if (!clip && c !== found && near(c.end, found.start) && basename(await clipFile(c)) === basename(entry.ending.file)) clip = c;
     if (!clip) throw new AppError("ENDING_ALONE");
   } else {
-    old = all.find((c) => near(c.start, clip.end) && isEnding(library, c)) || null;
+    old = endingAfter(library, all, clip, await clipFile(clip));
     entry = old && isEnding(library, old);
-    if (entry && basename(entry.ending.file) !== basename(await clipFile(clip))) old = entry = null;
   }
   const path = await clipFile(clip), offset = await clipOffset(clip), end = entry ? entry.ending.end : clip.end;
   if (!path) throw new AppError("CLIP_HAS_NO_FILE");
@@ -141,13 +143,14 @@ export async function applyEnding(music, made) {
   const channels = made.channels.map((c, k) => { const y = new Float32Array(lead + c.length - skip); y.set(stereo[k].subarray(from, from + lead)); y.set(c.subarray(skip), lead); return y; });
   const path = await music.library.clipPath(clipName(music.ours ? "music" : "ending", `ending_${made.kind}`));
   await writeBytes(path, encodeWav({ sampleRate: RATE, channels: alignToFrames(channels, frame / fps, fps).channels }));
-  const result = await joinEnding(music.project, music.sequence, { clip: music.clip, path, frame, end: music.end, old: music.old });
-  if (!result) throw new AppError("PLACE_INCOMPLETE", "0/1");
+  // The registry is written first: a clip on the timeline must always be known.
   music.library.remember(path, {
     kind: music.ours ? "music" : "ending", label: `${made.kind} - ${music.name}`.slice(0, 60), source: path, sync: "start", settings: { ...DEFAULT_CLIP, fadeIn: 0, fadeOut: 0 },
     ending: { kind: made.kind, length: made.length, file: music.file, end: music.end, at: music.stop, wished: music.wished, room: music.room === Infinity ? 1e6 : music.room },
   });
   await music.library.save();
+  const result = await joinEnding(music.project, music.sequence, { clip: music.clip, path, frame, end: music.end, old: music.old });
+  if (!result) throw new AppError("PLACE_INCOMPLETE", "0/1");
   return result;
 }
 

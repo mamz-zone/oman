@@ -2,7 +2,7 @@ import { basename } from "../services/files.js";
 import { ppro } from "../services/host.js";
 import { log } from "../services/log.js";
 import { importFiles } from "./library.js";
-import { plainNumber, removeItems, volumeLine } from "./place.js";
+import { effectsOn, plainNumber, removeItems, setVolume, volumeLine } from "./place.js";
 import { clipOffset, frameClock, readAudioTracks, seconds, tick, transaction } from "./timeline.js";
 
 export const playhead = async (sequence) => seconds(await sequence.getPlayerPosition());
@@ -14,10 +14,7 @@ export async function roomAfter(sequence, clip, time) {
 
 /** The volume the music has at one moment, and how many effects were put on it. */
 async function soundOf(clip, time) {
-  let extras = 0;
-  const chain = await clip.item.getComponentChain();
-  for (let i = 0, n = chain.getComponentCount(); i < n; i++) if (!/volume|panner|balance/i.test(await chain.getComponentAtIndex(i).getMatchName())) extras++;
-  const line = await volumeLine(clip.item);
+  const extras = await effectsOn(clip.item), line = await volumeLine(clip.item);
   if (!line) return { extras, value: null };
   const value = line.param.isTimeVarying() ? plainNumber(await line.param.getValueAtTime(tick((await clipOffset(clip)) + time - clip.start))) : line.value;
   return { extras, value };
@@ -39,20 +36,7 @@ export async function joinEnding(project, sequence, { clip, path, frame, end, ol
   // What is left of the music behind the ending goes; clips that were there before stay.
   const rest = (await clipsNow()).filter((c) => c.name === clip.name && c.start > placed.end - half && c.start < end - half && !known.has(c.start.toFixed(3)));
   if (rest.length) await removeItems(project, sequence, rest.map((c) => c.item), "SFX Director: music after the ending");
-  let kept = sound.value !== null;
-  if (kept) {
-    try {
-      const { param, value } = await volumeLine(placed.item);
-      if (Math.abs(value - sound.value) > 1e-4) {
-        transaction(project, "SFX Director: volume", (add) => add(param.createSetValueAction(param.createKeyframe(sound.value), true)));
-        kept = Math.abs((await volumeLine(placed.item)).value - sound.value) < 1e-3;
-      }
-    } catch (error) {
-      log("ending", "Volume not set", error.message);
-      kept = false;
-    }
-  }
-  return { kept, extras: sound.extras };
+  return { kept: sound.value !== null && (await setVolume(project, placed.item, sound.value)), extras: sound.extras };
 }
 
 /** Take the ending away and let the music run to its old end again. False when Premiere does not lengthen it. */

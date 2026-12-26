@@ -42,7 +42,13 @@ export async function removeOurs(project, comp, library, kinds, only = () => tru
   return ours.length ? call("remove", { comp: comp.id, layers: ours.map(at) }) : 0;
 }
 
-export const addMarkers = (project, comp, list) => call("markers", { comp: comp.id, sounds: list.map((s) => ({ time: s.time, text: [s.label, s.reason].filter(Boolean).join(": ") })) });
+const marked = (list) => list.map((s) => ({ time: s.time, text: [s.label, s.reason].filter(Boolean).join(": ") }));
+export const addMarkers = (project, comp, list) => call("markers", { comp: comp.id, sounds: marked(list) });
+/** Take away markers this plugin placed, as long as nobody has changed or moved them. */
+export const removeMarkers = (project, comp, list) => call("removeMarkers", { comp: comp.id, sounds: marked(list) });
+
+/** Whether a layer can be exchanged without losing work: no keyframes, no effects, its own speed. */
+export const untouched = async (clip) => !!clip.plain && Math.abs(clip.speed - 1) < 0.001;
 
 /** Draw fades as Audio Levels keyframes. Returns how many layers got them. */
 export async function setFades(project, comp, list) {

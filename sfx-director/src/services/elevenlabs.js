@@ -50,6 +50,13 @@ export async function getAccount(key) {
   return { name: body.first_name || body.email || "", tier: s.tier || "", limit: s.character_limit || 0, left: Math.max(0, (s.character_limit || 0) - (s.character_count || 0)) };
 }
 
+/** What a failed check says about the key: "ok", "bad" (refused) or "offline" (no usable answer). */
+export function keyStatus(error) {
+  // A key without the User Read permission still generates; it just cannot say whose it is.
+  if (error.code === "ELEVEN_PERMISSION") return "ok";
+  return error.code === "ELEVEN_KEY" || (error.code === "ELEVEN_ERROR" && error.status < 500) ? "bad" : "offline";
+}
+
 /** Best output the plan includes: WAV from Pro, 192 kbps from Creator, 128 kbps below. */
 export function bestFormat(tier) {
   if (/pro|scale|business|enterprise|growing/i.test(tier || "")) return "wav_48000";

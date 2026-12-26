@@ -133,4 +133,49 @@ test("one layer can be opened, changed and put back in its place", async () => {
   assert.ok(/^sfx_/.test(now.source.name) && Math.abs(now.startTime - next.start) < 1e-6 && keys.length >= 4);
   assert.deepEqual(host.layers().map((l) => l.name).filter((n) => n !== now.name), others);
 });
+
+test("a changed layer keeps its volume; music worked on by hand or with an ending is left alone", async () => {
+  const levels = (l) => l.property("ADBE Audio Group").property("ADBE Audio Levels"), edit = (host, work) => { host.app.beginUndoGroup("user"); work(); host.app.endUndoGroup(); };
+  const start = async () => {
+    const x = setup(), choose = (over) => (x.session.settings = { ...x.session.settings, ...over });
+    x.host.files.set(`${x.host.home}${x.host.sep}sounds${x.host.sep}Song music.wav`, new Uint8Array(encodeWav({ sampleRate: RATE, channels: song({ seconds: 14, beat: 0.7 }) })));
+    choose({ goal: "music", syncMusic: false });
+    await x.go();
+    choose({ goal: "transitions", syncMusic: true });
+    return { ...x, music: () => x.host.layers().find((l) => /^music_/.test(l.source.name)) };
+  };
+  const quiet = await start();
+  edit(quiet.host, () => levels(quiet.music()).setValue([-7, -7]));
+  assert.ok((await quiet.go()).placed.synced > 0 && /sync/.test(quiet.music().source.name));
+  assert.deepEqual([...levels(quiet.music()).value], [-7, -7]);
+
+  const drawn = await start(), name = drawn.music().source.name;
+  edit(drawn.host, () => levels(drawn.music()).setValueAtTime(2, [-3, -3]));
+  await drawn.go();
+  assert.equal(drawn.music().source.name, name);
+
+  const ended = await start(), pick = (re) => ended.host.layers().forEach((l) => (l.selected = re.test(l.source.name))), whole = ended.music().outPoint;
+  pick(/^music_/);
+  ended.host.comp.time = 7;
+  const m = await loadMusic();
+  await applyEnding(m, makeEnding(m, { kind: "reverb" }));
+  await ended.go();
+  pick(/ending_reverb/);
+  await removeEnding(await loadMusic());
+  assert.ok(Math.abs(ended.music().outPoint - whole) < 1e-6);
+});
+
+test("markers of a replaced run go with it; the user's own stay", async () => {
+  const { host, go } = setup({}, { addMarkers: true }), marks = host.comp.markerProperty, texts = () => marks.keys.map((k) => k.value.comment);
+  host.app.beginUndoGroup("user");
+  marks.setValueAtTime(1.5, { comment: "mine" });
+  host.app.endUndoGroup();
+  await go();
+  assert.ok(texts().length >= 3);
+  const { plan } = await go(), now = new Set(plan.sfx.map((x) => x.label));
+  assert.ok(texts().every((x) => x === "mine" || [...now].some((label) => x.startsWith(label))), texts().join());
+  const { timeline } = await Session.inspect();
+  await removeEarlier(timeline);
+  assert.deepEqual(texts(), ["mine"]);
+});
 }

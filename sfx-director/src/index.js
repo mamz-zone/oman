@@ -1,7 +1,7 @@
 import "./polyfills.js";
 import { sleep, uxp } from "./services/host.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, secrets } from "./services/settings.js";
-import { getAccount } from "./services/elevenlabs.js";
+import { getAccount, keyStatus } from "./services/elevenlabs.js";
 import { log, logError } from "./services/log.js";
 import { checkTab } from "./ui/check-tab.js";
 import { button, h, mount, press, setTextDirection, slider } from "./ui/dom.js";
@@ -41,8 +41,8 @@ const app = {
       if (key === this.keys.eleven) this.account = { status: "ok", checked: Date.now(), ...info };
     } catch (error) {
       log("account", "Key check failed", error.code);
-      // A key without the User Read permission still generates; it just cannot say whose it is.
-      this.account = error.code === "ELEVEN_PERMISSION" ? { status: "ok", checked: Date.now(), name: "" } : { status: ["ELEVEN_KEY", "ELEVEN_ERROR"].includes(error.code) ? "bad" : "offline", error };
+      const status = keyStatus(error);
+      if (key === this.keys.eleven) this.account = status === "ok" ? { status, checked: Date.now(), name: "" } : { status, error };
     }
     this.showAccount();
   },

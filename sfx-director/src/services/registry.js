@@ -1,4 +1,4 @@
-import { basename, cleanPath, dataDir, dirname, ensureDir, exists, join, readJson, writeText } from "./files.js";
+import { basename, cleanPath, dataDir, dirname, ensureDir, exists, join, readRecord, writeRecord } from "./files.js";
 
 export const FOLDER = "SFX Director";
 
@@ -11,7 +11,7 @@ export async function openLibrary(project) {
   const path = cleanPath(project.path);
   const base = path && /[\\/]/.test(path) && (await exists(path)) ? dirname(path) : join(await dataDir(), "Unsaved project");
   const root = await ensureDir(join(base, FOLDER));
-  const file = join(root, "library.json"), registry = await readJson(file, { clips: {} });
+  const file = join(root, "library.json"), registry = await readRecord(file, { clips: {} });
   if (!registry.clips) registry.clips = {};
   return {
     root,
@@ -29,7 +29,16 @@ export async function openLibrary(project) {
     /** Ideas and sound portraits of the transitions made so far, newest last. */
     ideas: () => Object.values(registry.clips).map((c) => c.idea).filter(Boolean).slice(-120),
     portraits: () => new Map(Object.entries(registry.clips).filter(([, c]) => c.print).slice(-120).map(([name, c]) => [name, c.print])),
-    save: () => writeText(file, JSON.stringify(registry, null, 1)),
+    /** Markers placed beside the sounds, so a later run can take them away again. */
+    noteMarkers(sequence, sounds) {
+      registry.markers = [...(registry.markers || []), ...sounds.map((s) => ({ sequence, time: s.time, label: s.label, reason: s.reason, transition: !!s.transition }))];
+    },
+    takeMarkers(sequence, transitionsOnly) {
+      const all = registry.markers || [], ours = all.filter((m) => m.sequence === sequence && (!transitionsOnly || m.transition));
+      registry.markers = all.filter((m) => !ours.includes(m));
+      return ours;
+    },
+    save: () => writeRecord(file, registry),
   };
 }
 

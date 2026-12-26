@@ -9,7 +9,7 @@ import { formatFor } from "./core/prompts.js";
 import { resolveDesign } from "./core/types.js";
 import { HOST } from "./premiere/about.js";
 import { API_CHECKS, EDIT_CHECKS, FRAME_CHECKS, cleanUp } from "./premiere/checks.js";
-import { addMarkers, placeClips, removeOurs, replaceOnTrack, setFades } from "./premiere/place.js";
+import { addMarkers, placeClips, removeMarkers, removeOurs, replaceOnTrack, setFades } from "./premiere/place.js";
 import { bringBack, joinEnding, playhead, roomAfter } from "./premiere/ending.js";
 import { playPreview } from "./premiere/preview.js";
 import { activeContext, editPoints, frameClock, guessVoiceTracks, markTranscripts, readAudioTracks, readTimeline } from "./premiere/timeline.js";
@@ -215,7 +215,12 @@ const CHECKS = [
     need(clips.some((c) => same(c, next)) && !clips.some((c) => same(c, ctx.placed.path)), "The old sound is still there");
     ctx.placed.path = next;
   } },
-  { id: "edit.markers", group: "edit", full: true, needs: "edit.sequence", run: async (ctx) => addMarkers(ctx.timeline.project, ctx.test, [{ time: 1, label: "test", reason: "" }]).then(() => undefined) },
+  { id: "edit.markers", group: "edit", full: true, needs: "edit.sequence", run: async (ctx) => {
+    const list = [{ time: 1, label: "test marker", reason: "" }];
+    await addMarkers(ctx.timeline.project, ctx.test, list);
+    const removed = await removeMarkers(ctx.timeline.project, ctx.test, list);
+    need(removed === 1, `${removed} markers found again instead of 1`);
+  } },
   { id: "edit.clear", group: "edit", full: true, needs: "edit.replace", run: async (ctx) => {
     const before = (await readAudioTracks(ctx.test)).flatMap((t) => t.clips).length, name = basename(ctx.placed.path).replace(/\.wav$/, ""), library = { find: (n) => (n.replace(/\.wav$/, "") === name ? { kind: "sfx" } : null) };
     need((await removeOurs(ctx.timeline.project, ctx.test, library, ["sfx"])) === 1, "Nothing was removed");

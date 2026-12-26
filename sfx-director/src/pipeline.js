@@ -19,7 +19,7 @@ import { transitionMap } from "./core/transitions.js";
 import { encodeWav } from "./core/wav.js";
 import { FrameExporter } from "./premiere/frames.js";
 import { clipName, openLibrary } from "./services/registry.js";
-import { addMarkers, placeClips, removeOurs, replaceOnTrack, setFades } from "./premiere/place.js";
+import { addMarkers, placeClips, removeMarkers, removeOurs, replaceOnTrack, setFades, untouched } from "./premiere/place.js";
 import { clipOffset, editPoints, guessVoiceTracks, markTranscripts, readAudioTracks, readTimeline, speechRanges } from "./premiere/timeline.js";
 import { planWithApi } from "./services/claude-api.js";
 import { commandFor, waitForPlan, writeJob } from "./services/claude-code.js";
@@ -32,6 +32,9 @@ import { listSounds, remember } from "./services/library.js";
 import { sleep } from "./services/host.js";
 import { hearFor, hearMusic, openSounds } from "./services/sound-index.js";
 import { log } from "./services/log.js";
+
+/** Seconds asked for beyond the length of a separate piece of music, for its crossfade. */
+const SPARE = 3;
 
 /**
  * One analyse-plan-generate-place run. `report(stage, fraction, data)` feeds
@@ -241,10 +244,11 @@ export class Session {
     if (item.choices && !item.category) {
       const at = item.choices.indexOf(item.file);
       if (item.choices.length < 2) throw new AppError("NO_OTHER_FILE");
-      item.file = item.choices[(at + 1) % item.choices.length];
-      await this.fetchMusic(plan);
-      return;
+      return this.useMusic(plan, item, item.choices[(at + 1) % item.choices.length]);
     }
+    return this.exchange(item, () => this.findOther(plan, item));
+  }
+  async findOther(plan, item) {
     for (let tries = 0; tries < 8; tries++) {
       const file = nextChoice(item, plan.sfx, this.index.files);
       if (!file) break;
@@ -257,6 +261,41 @@ export class Session {
       }
     }
     throw new AppError("NO_OTHER_FILE");
+  }
+
+  /** Give an item another recording. If that fails, it keeps the one it has, cuts and all. */
+  async exchange(item, work) {
+    const keys = ["variation", "libraryId", "trimStart", "trimEnd", "file", "part", "print", "label", "tone"], before = Object.fromEntries(keys.filter((k) => k in item).map((k) => [k, item[k]]));
+    // Cuts made for the present take do not fit another one.
+    delete item.trimStart;
+    delete item.trimEnd;
+    try {
+      return await work();
+    } catch (error) {
+      for (const k of keys) delete item[k];
+      Object.assign(item, before);
+      throw error;
+    }
+  }
+
+  /** A file of the user's choice for one sound. */
+  replaceFile(item, path, options) {
+    return this.exchange(item, () => {
+      if (item.own) Object.assign(item, { file: path, part: null, print: undefined, label: basename(path).replace(/\.[^.]+$/, "").slice(0, 60) });
+      return this.useFile(item, path, item.own ? undefined : options);
+    });
+  }
+
+  /** A file of the user's choice for the music. */
+  async useMusic(plan, section, path) {
+    const before = section.file;
+    section.file = path;
+    try {
+      await this.fetchMusic(plan);
+    } catch (error) {
+      section.file = before;
+      throw error;
+    }
   }
 
   /** Load the chosen files. Nothing is generated and nothing is paid for. */
@@ -470,22 +509,27 @@ export class Session {
 
   /** A new take of one sound, requested by the user during review. */
   async regenerate(item) {
-    item.variation = (item.variation || 0) + 1;
-    item.libraryId = null;
-    // Cuts made for the previous take do not fit the new one.
-    delete item.trimStart;
-    delete item.trimEnd;
     this.spare = 1;
     this.library = this.library || (await openLibrary(this.timeline.project));
-    const [job] = generationJobs([{ ...item, enabled: true }]);
-    job.items = [item];
-    await this.fillJob(job);
+    await this.exchange(item, async () => {
+      item.variation = (item.variation || 0) + 1;
+      item.libraryId = null;
+      const [job] = generationJobs([{ ...item, enabled: true }]);
+      job.items = [item];
+      await this.fillJob(job);
+    });
   }
 
+  /** Get the music of a plan. What was there before stays until all of it has arrived. */
   async fetchMusic(plan) {
+    const music = {}, { seconds, synced } = await this.gatherMusic(plan, music);
+    this.music = music;
+    this.synced = synced;
+    return seconds;
+  }
+  async gatherMusic(plan, music) {
     const options = { ...this.options(), variation: this.musicTake || 0 }, { settings, keys } = this, own = plan.music.filter((m) => m.file);
-    this.music = {};
-    let seconds = 0;
+    let seconds = 0, synced = 0;
     const load = async (path) => toStereo48k(decodeAudio(await readBytes(path)));
     if (settings.musicSource === "files" || this.ownOnly) {
       if (!own.length) throw new AppError("MUSIC_NO_FILES");
@@ -493,17 +537,17 @@ export class Session {
       for (const m of plan.music) {
         // A section without its own file continues the previous one.
         last = m.file || last || own[0].file;
-        this.music[m.id] = await load(last);
+        music[m.id] = await load(last);
       }
       if (this.local && settings.syncMusic && plan.music.length === 1) {
-        const [m] = plan.music, length = m.end - m.start, piece = loopTo(this.music[m.id], length).map((c) => c.slice(0, Math.ceil(length * RATE)));
+        const [m] = plan.music, length = m.end - m.start, piece = loopTo(music[m.id], length).map((c) => c.slice(0, Math.ceil(length * RATE)));
         this.report("sync", 0);
         const { channels, moved, anchors } = await alignMusic(piece, this.sceneTimes().map((t) => t - m.start), async () => { await sleep(0); this.check(); });
-        this.music[m.id] = channels;
-        this.synced = anchors.length;
+        music[m.id] = channels;
+        synced = anchors.length;
         log("sync", `${anchors.length} scene changes on a note, ${moved} moved`);
       }
-      return 0;
+      return { seconds, synced };
     }
     const add = (r, length) => {
       if (r.fresh) seconds += length;
@@ -512,26 +556,26 @@ export class Session {
     const generated = plan.music.filter((m) => !m.file);
     if (settings.musicShape === "score" && !own.length) {
       this.report("music", 0, { count: 1 });
-      this.music.score = add(await generateMusic(keys.eleven, plan.music, options), plan.music[plan.music.length - 1].end - plan.music[0].start);
+      music.score = add(await generateMusic(keys.eleven, plan.music, options), plan.music[plan.music.length - 1].end - plan.music[0].start);
     } else {
-      for (const m of own) this.music[m.id] = await load(m.file);
+      for (const m of own) music[m.id] = await load(m.file);
       for (const [i, m] of generated.entries()) {
         this.check();
         this.report("music", i / generated.length, { count: generated.length });
         // Extra length gives the crossfades real music instead of a loop.
-        const length = m.end - m.start + 3;
-        this.music[m.id] = add(await generateMusic(keys.eleven, [{ ...m, end: m.start + length }], options), length);
+        const length = m.end - m.start + SPARE;
+        music[m.id] = add(await generateMusic(keys.eleven, [{ ...m, end: m.start + length }], options), length);
       }
     }
-    if (this.music.score && settings.syncMusic) {
+    if (music.score && settings.syncMusic) {
       this.report("sync", 0);
-      const from = plan.music[0].start, { channels, moved, anchors } = await alignMusic(this.music.score, this.sceneTimes().map((t) => t - from), async () => { await sleep(0); this.check(); });
-      this.music.score = channels;
-      this.synced = anchors.length;
+      const from = plan.music[0].start, { channels, moved, anchors } = await alignMusic(music.score, this.sceneTimes().map((t) => t - from), async () => { await sleep(0); this.check(); });
+      music.score = channels;
+      synced = anchors.length;
       log("sync", `${anchors.length} scene changes on a note, ${moved} moved`);
     }
     this.report("music", 1);
-    return seconds;
+    return { seconds, synced };
   }
 
   /** Scene changes the music should meet, far enough apart to be felt. */
@@ -550,7 +594,7 @@ export class Session {
         if (!entry || entry.kind !== "music") continue;
         try {
           const path = await this.library.clipPath(name), inPoint = await clipOffset(clip), all = toStereo48k(decodeAudio(await readBytes(path)));
-          out.push({ name, entry, track: track.index, start: clip.start, end: clip.end, channels: all.map((c) => c.slice(Math.round(inPoint * RATE), Math.round((inPoint + clip.end - clip.start) * RATE))), fixed: true });
+          out.push({ name, entry, clip, track: track.index, start: clip.start, end: clip.end, channels: all.map((c) => c.slice(Math.round(inPoint * RATE), Math.round((inPoint + clip.end - clip.start) * RATE))), fixed: true });
         } catch (error) {
           log("music", `Could not read ${name}`, error.message);
         }
@@ -562,8 +606,14 @@ export class Session {
   /** Move notes of the placed music onto the scene changes, keeping every clip where it is. */
   async syncPlaced(music) {
     const { project, sequence, fps } = this.timeline, times = this.sceneTimes(), pause = async () => { await sleep(0); this.check(); };
+    // A piece and its ending belong together, and what the user has worked on stays as it is.
+    const ended = new Set(music.filter((m) => m.entry.ending).map((m) => basename(m.entry.ending.file)));
     let count = 0;
     for (const clip of music) {
+      if (clip.entry.ending || ended.has(clip.name) || !(await untouched(clip.clip))) {
+        log("sync", `${clip.name} is not adjusted`, clip.entry.ending || ended.has(clip.name) ? "it has an ending" : "it was changed by hand");
+        continue;
+      }
       const { channels, moved, anchors } = await alignMusic(clip.channels, times.map((t) => t - clip.start), pause);
       count += anchors.length;
       if (!moved) continue;
@@ -571,7 +621,7 @@ export class Session {
       await writeBytes(path, encodeWav({ sampleRate: RATE, channels: placed.channels.map((c) => c.slice(0, Math.ceil(((clip.end - clip.start) * fps - 1e-3)) / fps * RATE + 1)) }));
       this.library.remember(path, { ...clip.entry, source: path, settings: { ...DEFAULT_CLIP, fadeIn: 0, fadeOut: 0 } });
       await this.library.save();
-      await replaceOnTrack(project, sequence, { path, frame: placed.frame, track: clip.track });
+      await replaceOnTrack(project, sequence, { path, frame: placed.frame, track: clip.track, start: clip.start });
       clip.channels = channels;
     }
     log("sync", `${count} scene changes on a note in the placed music`);
@@ -581,8 +631,14 @@ export class Session {
   /** A new take of the whole score, or of every section's own piece. */
   async regenerateMusic(plan) {
     this.library = this.library || (await openLibrary(this.timeline.project));
-    this.musicTake = (this.musicTake || 0) + 1;
-    await this.fetchMusic(plan);
+    const before = this.musicTake || 0;
+    this.musicTake = before + 1;
+    try {
+      await this.fetchMusic(plan);
+    } catch (error) {
+      this.musicTake = before;
+      throw error;
+    }
   }
 
   /** The music of one section, for listening before it is placed. */
@@ -679,6 +735,7 @@ export class Session {
         // A run for transitions takes the place of earlier transitions, not of other effects.
         const passage = (entry, name) => entry.kind !== "sfx" || !!entry.moment || /_(whoosh|riser)(\.wav)?$/.test(name);
         replaced = await removeOurs(project, sequence, this.library, kinds, this.design.transitions ? passage : undefined);
+        if (sounds.length) await clearMarkers(timeline, this.library, this.design.transitions);
       }
     };
     await placeClips(project, sequence, lanes, (lane) => (lane < sfxLanes ? `SFX ${lane + 1}` : `Music ${lane - sfxLanes + 1}`), makeRoom);
@@ -691,7 +748,11 @@ export class Session {
       this.report("sync", 0.9);
       this.synced = await this.syncPlaced(existing);
     }
-    if (settings.addMarkers && sounds.length) await addMarkers(project, sequence, sounds);
+    if (settings.addMarkers && sounds.length) {
+      this.library.noteMarkers(timeline.name, sounds);
+      await this.library.save();
+      await addMarkers(project, sequence, sounds);
+    }
     this.report("place", 1);
     return { sounds: sounds.length, music: musicClips.length, range, replaced, faded, unfaded: fades.length - faded, treated: sounds.filter((x) => x.report && x.report.amount > 0).length, stretched: sounds.filter((x) => x.report && x.report.stretch > 1.05).length, synced: this.synced || 0, transitions: new Set(sounds.filter((x) => x.transition).map((x) => x.transition.id)).size };
   }
@@ -705,14 +766,28 @@ export async function knownScan(timeline, settings) {
 
 /** Remove what earlier runs placed, for a clean second attempt. */
 export async function removeEarlier(timeline, kinds = ["sfx", "music"]) {
-  return removeOurs(timeline.project, timeline.sequence, await openLibrary(timeline.project), kinds);
+  const library = await openLibrary(timeline.project), count = await removeOurs(timeline.project, timeline.sequence, library, kinds);
+  if (kinds.includes("sfx")) await clearMarkers(timeline, library);
+  return count;
+}
+
+/** Markers go with the sounds they name. They are only a help, so a refusal does not stop a run. */
+async function clearMarkers({ project, sequence, name }, library, transitionsOnly) {
+  const ours = library.takeMarkers(name, transitionsOnly);
+  if (!ours.length) return;
+  try {
+    await removeMarkers(project, sequence, ours);
+    await library.save();
+  } catch (error) {
+    log("markers", "Could not remove earlier markers", error.message);
+  }
 }
 
 /** Credits needed for the enabled items, using this account's own measured rate when known. */
 export function estimateCredits(plan, settings) {
   const jobs = generationJobs(plan.sfx, settings.bestOfTwo ? LEVELS[settings.level].takes || 1 : 1), sfxSeconds = jobs.reduce((s, j) => s + j.seconds * j.takes, 0);
   const generated = settings.musicSource === "elevenlabs" && settings.source !== "folder" ? plan.music.filter((m) => !m.file) : [];
-  const musicSeconds = generated.reduce((s, m) => s + m.end - m.start, 0);
+  const separate = settings.musicShape !== "score" || plan.music.some((m) => m.file), musicSeconds = generated.reduce((s, m) => s + m.end - m.start + (separate ? SPARE : 0), 0);
   return {
     sounds: jobs.reduce((n, j) => n + j.takes, 0),
     stored: plan.sfx.filter((x) => x.enabled && x.libraryId).length,

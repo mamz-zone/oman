@@ -1,7 +1,7 @@
 import { goalFor, typeSettings } from "../core/types.js";
 import { sleep, uxp } from "./host.js";
 import { fromUtf8 } from "./bytes.js";
-import { dataDir, join, readJson, writeText } from "./files.js";
+import { dataDir, join, readRecord, writeRecord } from "./files.js";
 
 export const DEFAULT_SETTINGS = {
   language: "ar",
@@ -50,7 +50,7 @@ export const DEFAULT_SETTINGS = {
 let file = null;
 export async function loadSettings() {
   file = join(await dataDir(), "settings.json");
-  const saved = await readJson(file, {});
+  const saved = await readRecord(file, {});
   if ((saved.version || 1) < 2) {
     // 1.0 stored its defaults as if the user had chosen them; these ones changed in 1.1.
     for (const key of ["audioFormat", "claudeEffort", "promptInfluence"]) delete saved[key];
@@ -68,7 +68,7 @@ export async function loadSettings() {
   return { ...DEFAULT_SETTINGS, ...saved, version: 5 };
 }
 export async function saveSettings(settings) {
-  if (file) await writeText(file, JSON.stringify({ ...settings, version: 5 }, null, 2));
+  if (file) await writeRecord(file, { ...settings, version: 5 });
 }
 
 /** API keys live in UXP's encrypted storage, never in settings.json. */

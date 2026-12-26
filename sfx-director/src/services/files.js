@@ -55,6 +55,21 @@ export async function clearGenerated(dir, pattern) {
   for (const name of await fs().readdir(dir)) if (pattern.test(name)) await remove(join(dir, name));
 }
 
+const saving = new Map();
+/**
+ * Records that must not get lost. The copy is written first and the savings of
+ * one file wait for each other, so a crash at any moment leaves one whole file.
+ */
+export function writeRecord(path, value) {
+  const text = JSON.stringify(value, null, 1), turn = (saving.get(path) || Promise.resolve()).catch(() => {}).then(async () => {
+    await writeText(`${path}.bak`, text);
+    await writeText(path, text);
+  });
+  saving.set(path, turn);
+  return turn;
+}
+export const readRecord = async (path, fallback) => (await readJson(path, null)) || (await readJson(`${path}.bak`, null)) || fallback;
+
 export async function readJson(path, fallback) {
   try {
     return JSON.parse(await readText(path));

@@ -109,13 +109,24 @@ var SFX_DIRECTOR = (function () {
       numLayers: comp.numLayers, workAreaStart: comp.workAreaStart, workAreaDuration: comp.workAreaDuration, time: comp.time
     };
   }
+  function levelsOf(layer) {
+    return layer.property("ADBE Audio Group").property("ADBE Audio Levels");
+  }
+  /** Nothing drawn on its volume and no effects. */
+  function isPlain(layer) {
+    try {
+      return !levelsOf(layer).numKeys && !layer.property("ADBE Effect Parade").numProperties;
+    } catch (e) {
+      return false;
+    }
+  }
   function audioOf(comp) {
     var out = [], i, layer;
     for (i = 1; i <= comp.numLayers; i++) {
       layer = comp.layer(i);
       if (!layer.hasAudio || layer.audioEnabled === false) continue;
       out.push({
-        index: i, name: layer.name || "", file: fileOf(layer), clip: nameOf(layer), selected: !!layer.selected,
+        index: i, name: layer.name || "", file: fileOf(layer), clip: nameOf(layer), selected: !!layer.selected, plain: isPlain(layer),
         start: Math.min(layer.inPoint, layer.outPoint), end: Math.max(layer.inPoint, layer.outPoint),
         offset: (layer.inPoint - layer.startTime) / stretchOf(layer), speed: layer.timeRemapEnabled ? 0 : 1 / stretchOf(layer)
       });
@@ -256,10 +267,17 @@ var SFX_DIRECTOR = (function () {
     },
     replace: function (o) {
       return step("update sound", function () {
-        var comp = compOf(o.comp), old = layerAt(comp, o.at, o.name), layer = comp.layers.add(compOf(o.item));
+        var comp = compOf(o.comp), old = layerAt(comp, o.at, o.name), layer = comp.layers.add(compOf(o.item)), value;
         layer.startTime = o.time;
         layer.comment = old.comment || "";
         layer.moveBefore(old);
+        try {
+          value = levelsOf(old).value;
+          if (!levelsOf(old).numKeys && (value[0] || value[1])) levelsOf(layer).setValue([value[0], value[1]]);
+        } catch (e) {
+          // Without a volume there is nothing to hand on.
+          value = null;
+        }
         old.locked = false;
         old.remove();
         layer.selected = true;
@@ -289,6 +307,23 @@ var SFX_DIRECTOR = (function () {
         return true;
       });
     },
+    removeMarkers: function (o) {
+      var markers = compOf(o.comp).markerProperty, near = 0.5 / compOf(o.comp).frameRate, ours = [], i, k;
+      // From the last to the first, so the numbers stay right.
+      for (k = markers.numKeys; k > 0; k--) {
+        for (i = 0; i < o.sounds.length; i++) {
+          if (Math.abs(markers.keyTime(k) - o.sounds[i].time) < near && markers.keyValue(k).comment === o.sounds[i].text) {
+            ours.push(k);
+            break;
+          }
+        }
+      }
+      if (!ours.length) return 0;
+      return step("remove markers", function () {
+        for (i = 0; i < ours.length; i++) markers.removeKey(ours[i]);
+        return ours.length;
+      });
+    },
     fades: function (o) {
       return step("fades", function () {
         var comp = compOf(o.comp), done = 0, problems = [], i, k, layer, levels, base, points;
@@ -296,7 +331,7 @@ var SFX_DIRECTOR = (function () {
           points = o.layers[i].points;
           try {
             layer = layerAt(comp, o.layers[i].at, o.layers[i].name);
-            levels = layer.property("ADBE Audio Group").property("ADBE Audio Levels");
+            levels = levelsOf(layer);
             base = levels.value;
             for (k = 0; k < points.length; k++) levels.setValueAtTime(layer.startTime + points[k][0], [base[0] + points[k][1], base[1] + points[k][1]]);
             if (levels.numKeys >= points.length) done++;

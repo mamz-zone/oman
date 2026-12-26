@@ -4,7 +4,7 @@ import { basename } from "../services/files.js";
 import { ppro, sleep } from "../services/host.js";
 import { log } from "../services/log.js";
 import { importFiles } from "./library.js";
-import { frameClock, readAudioTracks, tick, transaction } from "./timeline.js";
+import { clipSpeed, frameClock, readAudioTracks, tick, transaction } from "./timeline.js";
 
 const editorOf = (sequence) => ppro().SequenceEditor.getEditor(sequence);
 
@@ -71,13 +71,19 @@ async function missingClips(sequence, clips) {
   return missing;
 }
 
-/** Overwrite one stretch of a track. The new clip must cover whatever it replaces. */
-export async function replaceOnTrack(project, sequence, { path, frame, track }) {
-  const items = await importFiles(project, [path]), clock = await frameClock(sequence);
+/**
+ * Overwrite one stretch of a track. The new clip must cover whatever it
+ * replaces. The clip that began at `start` hands its volume on to the new one.
+ */
+export async function replaceOnTrack(project, sequence, { path, frame, track, start }) {
+  const items = await importFiles(project, [path]), clock = await frameClock(sequence), clips = async () => (await readAudioTracks(sequence))[track].clips;
+  const old = (await clips()).find((c) => Math.abs(c.start - start) < 0.5 / clock.fps), line = old && (await volumeLine(old.item).catch(() => null)), volume = line && !line.param.isTimeVarying() ? line.value : null;
   transaction(project, "SFX Director: update sound", (add) =>
     add(editorOf(sequence).createOverwriteItemAction(items.get(basename(path)), clock.at(frame), 0, track)),
   );
   if ((await missingClips(sequence, [{ path }])).length) throw new AppError("PLACE_INCOMPLETE", "0/1");
+  const placed = volume !== null && (await clips()).find((c) => basename(path) === c.name || basename(path) === `${c.name}.wav`);
+  if (placed) await setVolume(project, placed.item, volume);
 }
 
 /**
@@ -117,6 +123,45 @@ export async function addMarkers(project, sequence, sounds) {
   transaction(project, "SFX Director: markers", (add) => {
     for (const s of sounds) add(markers.createAddMarkerAction(s.label, "Comment", tick(s.time), tick(0), s.reason));
   });
+}
+
+/** Take away markers this plugin placed, as long as nobody has renamed or moved them. */
+export async function removeMarkers(project, sequence, list) {
+  const markers = await ppro().Markers.getMarkers(sequence), ours = markers.getMarkers().filter((m) => list.some((s) => s.label === m.getName() && Math.abs(Number(m.getStart().seconds) - s.time) < 0.03));
+  if (ours.length) transaction(project, "SFX Director: remove markers", (add) => ours.forEach((m) => add(markers.createRemoveMarkerAction(m))));
+  return ours.length;
+}
+
+/** How many effects were put on a clip, beside what every clip has. */
+export async function effectsOn(item) {
+  let count = 0;
+  const chain = await item.getComponentChain();
+  for (let i = 0, n = chain.getComponentCount(); i < n; i++) if (!/volume|panner|balance/i.test(await chain.getComponentAtIndex(i).getMatchName())) count++;
+  return count;
+}
+
+/** Whether a clip can be exchanged without losing work: no keyframes, no effects, its own speed. */
+export async function untouched(clip) {
+  try {
+    const line = await volumeLine(clip.item);
+    return !(line && line.param.isTimeVarying()) && !(await effectsOn(clip.item)) && Math.abs((await clipSpeed(clip)) - 1) < 0.001;
+  } catch (error) {
+    log("premiere", `Left ${clip.name} as it is`, error.message);
+    return false;
+  }
+}
+
+/** Set the volume of a clip without keyframes. False when it did not take. */
+export async function setVolume(project, item, wanted) {
+  try {
+    const { param, value } = await volumeLine(item);
+    if (Math.abs(value - wanted) < 1e-4) return true;
+    transaction(project, "SFX Director: volume", (add) => add(param.createSetValueAction(param.createKeyframe(wanted), true)));
+    return Math.abs((await volumeLine(item)).value - wanted) < 1e-3;
+  } catch (error) {
+    log("premiere", "Volume not set", error.message);
+    return false;
+  }
 }
 
 /** The volume line of a clip: the Level setting of its built-in volume, whatever the interface language. */

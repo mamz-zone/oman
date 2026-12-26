@@ -396,13 +396,7 @@ export function studioTab(app) {
       if (path) await useFile(item, path);
     });
   const useFile = async (item, path) => {
-    if (item.own) {
-      Object.assign(item, { file: path, part: null, print: undefined, label: basename(path).replace(/\.[^.]+$/, "").slice(0, 60) });
-      await st.session.useFile(item, path);
-      draw();
-      return void (await playPreview(st.session.preview(item)));
-    }
-    await st.session.useFile(item, path, { describe: `${item.libraryQuery || item.category}: ${basename(path)}` });
+    await st.session.replaceFile(item, path, { describe: `${item.libraryQuery || item.category}: ${basename(path)}` });
     draw();
     await playPreview(st.session.preview(item));
   };
@@ -470,8 +464,8 @@ export function studioTab(app) {
     app.guard(async () => {
       const path = await chooseFile();
       if (!path) return;
-      m.file = path;
-      if (st.generated) await st.session.fetchMusic(st.plan);
+      if (st.generated) await st.session.useMusic(st.plan, m, path);
+      else m.file = path;
       draw();
     });
 

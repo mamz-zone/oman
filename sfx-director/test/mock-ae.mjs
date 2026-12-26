@@ -37,7 +37,7 @@ export function createAe({ pixel, fps = 25, duration = 12, width = 1920, height 
     set(t, k, v) { if (t.gone) throw new Error("Object is invalid"); if (!["time", "index", "gone", "selected"].includes(k)) edit(); if (t.locked && k !== "locked") throw new Error("Layer is locked"); if (t[`set_${k}`]) t[`set_${k}`](v); else t[k] = v; return true; },
   });
   const property = (matchName, value) => {
-    const p = { matchName, value, keys: [], get numKeys() { return p.keys.length; }, keyTime: (i) => p.keys[i - 1].time, keyValue: (i) => p.keys[i - 1].value, setValue(v) { edit(); p.value = v; },
+    const p = { matchName, value, keys: [], get numKeys() { return p.keys.length; }, keyTime: (i) => p.keys[i - 1].time, keyValue: (i) => p.keys[i - 1].value, removeKey(i) { edit(); if (!p.keys[i - 1]) throw new Error("Key index out of range"); p.keys.splice(i - 1, 1); }, setValue(v) { edit(); p.value = v; },
       valueAtTime(t) { const b = p.keys.findIndex((k) => k.time >= t); if (!p.keys.length) return p.value; if (b <= 0) return (b ? p.keys[p.keys.length - 1] : p.keys[0]).value; const x = p.keys[b - 1], y = p.keys[b], w = (t - x.time) / (y.time - x.time); return Array.isArray(x.value) || typeof x.value === "object" ? Array.from(x.value, (v, i) => v + (y.value[i] - v) * w) : x.value + (y.value - x.value) * w; },
       nearestKeyIndex: (t) => 1 + p.keys.reduce((b, k, i) => (Math.abs(k.time - t) < Math.abs(p.keys[b].time - t) ? i : b), 0),
       setValueAtTime(time, v) { edit(); if (Array.isArray(value) && (!Array.isArray(v) || v.length !== value.length || ![...v].every(Number.isFinite))) throw new Error("Value does not match"); p.keys = [...p.keys.filter((k) => Math.abs(k.time - time) > 1e-6), { time, value: v }].sort((a, b) => a.time - b.time); } };

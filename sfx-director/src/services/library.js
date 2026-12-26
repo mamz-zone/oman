@@ -1,7 +1,7 @@
 import { describeFile } from "../core/bank.js";
 import { hash } from "./bytes.js";
 import { AppError } from "./errors.js";
-import { cleanPath, dataDir, ensureDir, exists, homeDir, join, readBytes, readJson, writeBytes, writeText } from "./files.js";
+import { cleanPath, dataDir, ensureDir, exists, homeDir, join, readBytes, readRecord, writeBytes, writeRecord } from "./files.js";
 import { fs, sleep, uxp } from "./host.js";
 import { log } from "./log.js";
 
@@ -21,11 +21,11 @@ async function load() {
   const dir = join(await dataDir(), "Bank");
   await ensureDir(dir); // every time: the user may have emptied the folder
   if (bank && bank.dir === dir) return bank;
-  const saved = await readJson(join(dir, "bank.json"), { sounds: [] });
+  const saved = await readRecord(join(dir, "bank.json"), { sounds: [] });
   bank = { dir, sounds: Array.isArray(saved.sounds) ? saved.sounds : [] };
   return bank;
 }
-const save = () => writeText(join(bank.dir, "bank.json"), JSON.stringify({ sounds: bank.sounds }, null, 1));
+const save = () => writeRecord(join(bank.dir, "bank.json"), { sounds: bank.sounds });
 
 /** Keep a recording for every later project. */
 export async function remember(bytes, { description, seconds, category, source }) {

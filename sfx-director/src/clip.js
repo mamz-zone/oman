@@ -5,11 +5,12 @@ import { fadePoints, withFades } from "./core/engineer.js";
 import { alignToFrames, prepareTake, productionOptions } from "./core/mix.js";
 import { climax } from "./core/sync.js";
 import { presetFx } from "./core/presets.js";
+import { endingAfter } from "./ending.js";
 import { AppError } from "./services/errors.js";
 import { readBytes, writeBytes } from "./services/files.js";
 import { clipName, openLibrary } from "./services/registry.js";
 import { replaceOnTrack, setFades } from "./premiere/place.js";
-import { activeContext, clipFile, clipOffset, clipSpeed, frameClock, selectedClips } from "./premiere/timeline.js";
+import { activeContext, clipFile, clipOffset, clipSpeed, frameClock, readAudioTracks, selectedClips } from "./premiere/timeline.js";
 
 /** Load the audio clip selected on the timeline, ready for editing. */
 export async function loadSelectedClip() {
@@ -21,6 +22,9 @@ export async function loadSelectedClip() {
   const inPoint = await clipOffset(clip), path = await clipFile(clip);
   if (!path) throw new AppError("CLIP_HAS_NO_FILE");
   const library = await openLibrary(project), entry = library.find(path);
+
+  // Edited alone, the music would become another file and lose its ending.
+  if (endingAfter(library, (await readAudioTracks(sequence)).flatMap((t) => t.clips), clip, path)) throw new AppError("HAS_ENDING");
 
   const neighbours = track.clips.filter((c) => c !== clip);
   const target = {
@@ -102,11 +106,11 @@ export async function applyToClip(clip, settings) {
 
   const path = await clip.library.clipPath(clipName(clip.entry.kind, clip.entry.label || ""));
   await writeBytes(path, encodeWav({ sampleRate: RATE, channels: alignToFrames(out, from, fps).channels }));
-  await replaceOnTrack(clip.project, clip.sequence, { path, frame: Math.round(from * fps), track: clip.track });
-  if (clip.entry.timelineFades) await setFades(clip.project, clip.sequence, [{ path, fadeIn: settings.fadeIn, fadeOut: settings.fadeOut, from: Math.max(0, wanted - from), length: to - from }]);
   const entry = { ...clip.entry, settings, lead: wanted - from };
   clip.library.remember(path, entry);
   await clip.library.save();
+  await replaceOnTrack(clip.project, clip.sequence, { path, frame: Math.round(from * fps), track: clip.track, start: clip.start });
+  if (clip.entry.timelineFades) await setFades(clip.project, clip.sequence, [{ path, fadeIn: settings.fadeIn, fadeOut: settings.fadeOut, from: Math.max(0, wanted - from), length: to - from }]);
   // Later edits start from what is now on the timeline.
   return { ...clip, start: from, end: to, audioStart: wanted, entry, settings };
 }

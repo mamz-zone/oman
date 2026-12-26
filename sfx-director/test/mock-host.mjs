@@ -146,7 +146,7 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
       createRemoveItemsAction: (selection) => { if (!selectionOpen) throw new Error("Selection used outside its callback"); const gone = new Set(selection.items); return action(() => audio.forEach((t) => (t.items = t.items.filter((i) => !gone.has(i))))); },
     }; } },
     TrackItemSelection: { createEmptySelection(fn) { selectionOpen = true; try { fn({ items: [], addItem(i) { this.items.push(i); return true; } }); } finally { selectionOpen = false; } return true; } },
-    Markers: { getMarkers: async () => ({ createAddMarkerAction: (name, type, time) => action(() => markers.push({ name, time: time.seconds })) }) },
+    Markers: { getMarkers: async () => ({ getMarkers: () => markers.slice(), createAddMarkerAction: (name, type, time) => action(() => markers.push({ name, time: time.seconds, getName: () => name, getStart: () => tick(time.seconds) })), createRemoveMarkerAction: (m) => action(() => markers.splice(markers.indexOf(m), 1)) }) },
     SourceMonitor: { openFilePath: async (p) => (log.played.push(decodeWav(files.get(p))), true), play: async () => true, closeClip: async () => true },
     ...(transcript ? { Transcript: { hasTranscript: (i) => i.name === voice.name, exportToJSON: async () => JSON.stringify(transcript) } } : {}),
   };
