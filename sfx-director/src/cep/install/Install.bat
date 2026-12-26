@@ -19,8 +19,13 @@ if exist "%CCX%" set "PR=failed"
 rem Files in use cannot be replaced, and half a replaced folder would not open.
 :wait
 set "OPEN="
-"%SystemRoot%\System32\tasklist.exe" 2>nul | "%SystemRoot%\System32\find.exe" /I "AfterFX.exe" >nul && set "OPEN=After Effects"
-if defined PR "%SystemRoot%\System32\tasklist.exe" 2>nul | "%SystemRoot%\System32\find.exe" /I "Adobe Premiere Pro" >nul && set "OPEN=%OPEN% Premiere Pro"
+"%SystemRoot%\System32\tasklist.exe" >"%LOG%" 2>nul
+"%SystemRoot%\System32\findstr.exe" /I /C:"AfterFX.exe" "%LOG%" >nul 2>nul
+if not errorlevel 1 set "OPEN=After Effects  "
+if not defined PR goto checked
+"%SystemRoot%\System32\findstr.exe" /I /C:"Adobe Premiere Pro" "%LOG%" >nul 2>nul
+if not errorlevel 1 set "OPEN=%OPEN%Premiere Pro"
+:checked
 if not defined OPEN goto aftereffects
 echo   Please save your work and close: %OPEN%
 echo   Then press any key here to go on.
@@ -44,9 +49,11 @@ echo   Installing for Premiere Pro...
 if not exist "%UPI%" goto creativecloud
 rem Adobe's tool ends with 0 even when it failed, so its words and its own list are read instead.
 "%UPI%" /install "%CCX%" >"%LOG%" 2>&1
-"%SystemRoot%\System32\find.exe" /I "Failed" "%LOG%" >nul && goto report
+"%SystemRoot%\System32\findstr.exe" /I /C:"Failed" "%LOG%" >nul 2>nul
+if not errorlevel 1 goto report
 "%UPI%" /list all >"%LOG%" 2>&1
-"%SystemRoot%\System32\findstr.exe" /R /C:"SFX Director  *%VERSION%" "%LOG%" >nul && set "PR=done"
+"%SystemRoot%\System32\findstr.exe" /R /C:"SFX Director  *%VERSION%" "%LOG%" >nul 2>nul
+if not errorlevel 1 set "PR=done"
 goto report
 :creativecloud
 rem Without the tool, Creative Cloud opens the file itself and asks the user.
