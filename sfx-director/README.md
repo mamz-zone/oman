@@ -20,7 +20,7 @@
 
 ## التثبيت
 
-1. نزّل ملف ‎`.ccx` من مجلد [release](release): `SFX-Director` لبريمير، و`SFX-Director-AfterEffects-Beta` لنسخة الـ Beta من After Effects.
+1. **الأسهل، للبرنامجين معًا على ويندوز:** نزّل `SFX-Director-All` (ملف ‎`.zip`)، وفك ضغطه كاملًا، وأغلق البرنامجين، ثم افتح `Install`. أو نزّل كل نسخة وحدها: ملف ‎`.ccx` من مجلد [release](release): `SFX-Director` لبريمير، و`SFX-Director-AfterEffects-Beta` لنسخة الـ Beta من After Effects.
    - **After Effects العادية:** نزّل `SFX-Director-AfterEffects` (ملف ‎`.zip`)، وفك ضغطه كاملًا، ثم افتح `Install`. بعدها أعد تشغيل After Effects وافتح ‎`Window > Extensions > SFX Director`.
 2. افتحه بنقرتين، ووافق على التثبيت في Creative Cloud. سيظهر تنبيه بأن الإضافة من خارج متجر أدوبي.
 3. في البرنامج، افتح **Window > UXP Plugins > SFX Director**.
@@ -132,7 +132,7 @@ A Premiere Pro and After Effects panel that finds cuts, pops and transitions to 
 
 **Status:** version 2.2.1 passed all 63 checks inside Premiere Pro 27.0.1 on Windows, including placing and fading sounds and placing, swapping and undoing a music ending. Version 2.2.2 added fixes that protect your work (music, volume, settings); it passes the automated tests and has not yet been run inside Premiere. Version 2.2.3 passed all 56 checks inside After Effects 27.0.1 (stable) on Windows. Version 2.2.4 corrects the music endings when they are swapped or the layers are moved. Version 2.2.5 was tried through the panel's own buttons inside After Effects 27.0.1 on a real project: placing, replacing and removing sounds and music, the seven endings, editing clips, and undo. The After Effects Beta edition has not been tried yet, and nothing has been tried on a Mac. If something fails, run **Full check** in the **Check** tab and send the report.
 
-Needs Premiere Pro 25.6+ or After Effects 2022+ (CLAP needs 2025+), or After Effects (Beta) 27.1+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. Open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**. For stable After Effects, extract `SFX-Director-AfterEffects-*.zip`, run `Install`, restart After Effects and open **Window > Extensions > SFX Director**.
+Needs Premiere Pro 25.6+ or After Effects 2022+ (CLAP needs 2025+), or After Effects (Beta) 27.1+, an ElevenLabs API key (Sound Effects, Music, User Read), and either the Claude desktop app with a plan that includes Claude Code or a Claude API key. For both programs at once on Windows, extract `SFX-Director-All-*.zip`, close them and run `Install`. Or one by one: open the `.ccx` from [release](release), then **Window > UXP Plugins > SFX Director**. For stable After Effects, extract `SFX-Director-AfterEffects-*.zip`, run `Install`, restart After Effects and open **Window > Extensions > SFX Director**.
 
 ### Development
 

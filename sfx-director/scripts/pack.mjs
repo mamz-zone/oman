@@ -1,4 +1,4 @@
-/** Make the files people install: .ccx for Creative Cloud, and a folder with an installer for older After Effects. */
+/** Make the files people install: .ccx for Creative Cloud, a folder with an installer for older After Effects, and both in one. */
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -15,7 +15,8 @@ for (const host of Object.values(HOSTS)) {
   const dist = `${root}${host.dist}/`;
   if (!existsSync(dist)) continue;
   const out = `${root}release/${host.file}-${version}${existsSync(`${dist}hearing/model.js`) ? "" : "-light"}`;
-  if (host.cep) packFolder(dist, `${out}.zip`);
+  // Premiere comes first in HOSTS, so its package is there to go into the one for both programs.
+  if (host.cep) packFolder(dist, `${out}.zip`, out.replace(host.file, HOSTS.premiere.file), out.replace(host.file, "SFX-Director-All"));
   else write(`${out}.ccx`, list(dist).map((name) => [name, readFileSync(dist + name)]));
 }
 
@@ -24,7 +25,7 @@ for (const host of Object.values(HOSTS)) {
  * Adobe's own ZXPSignCmd does that; ZXPSIGN is the command that starts it, for
  * example "wine /path/ZXPSignCmd.exe". On Windows it is the path of the program.
  */
-function packFolder(dist, out) {
+function packFolder(dist, out, premiere, both) {
   if (!process.env.ZXPSIGN) return void console.log("Not packed: set ZXPSIGN to pack the edition for older After Effects");
   const id = "com.mamzzone.sfxdirector.classic", key = `${root}.cache/sign.p12`, password = "sfx-director", work = mkdtempSync(join(tmpdir(), "sfx-pack-"));
   // Short plain names inside one folder, because the tool may run through another system's path rules.
@@ -42,8 +43,10 @@ function packFolder(dist, out) {
     if (!/verified successfully/i.test(sign("-verify", "panel.zxp"))) throw new Error("The signature is not valid");
     const signed = unzip(readFileSync(join(work, "panel.zxp")));
     if (!signed.some(([name]) => name === "META-INF/signatures.xml")) throw new Error("The signature is missing");
-    const extra = readdirSync(`${root}src/cep/install`).map((name) => [name, Buffer.from(readFileSync(`${root}src/cep/install/${name}`, "utf8").replace(/\r?\n/g, "\r\n"))]);
-    write(out, [...extra, ...signed.map(([name, data]) => [`${id}/${name}`, data])]);
+    const text = (path) => Buffer.from(readFileSync(`${root}src/cep/${path}`, "utf8").replace("@VERSION@", version).replace(/\r?\n/g, "\r\n"));
+    const installer = ["Install.bat", text("install/Install.bat")], panel = signed.map(([name, data]) => [`${id}/${name}`, data]);
+    write(out, [installer, ["README.txt", text("install/README.txt")], ...panel]);
+    if (existsSync(`${premiere}.ccx`)) write(`${both}.zip`, [installer, ["README.txt", text("install-all/README.txt")], ["SFX-Director-Premiere.ccx", readFileSync(`${premiere}.ccx`)], ...panel]);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
