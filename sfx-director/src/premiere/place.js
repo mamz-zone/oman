@@ -14,13 +14,13 @@ const editorOf = (sequence) => ppro().SequenceEditor.getEditor(sequence);
  *
  * @param {{path:string,frame:number,lane:number}[]} clips
  * @param {(lane:number)=>string} laneName
- * @param {()=>Promise<void>} [afterImport]
+ * @param {{library:object,kinds:string[],only?:Function}} [earlier] sounds that make room
+ * @returns {Promise<{replaced:number,faded:null}>} fades are drawn afterwards here
  */
-export async function placeClips(project, sequence, clips, laneName, afterImport = async () => {}) {
-  if (!clips.length) return;
+export async function placeClips(project, sequence, clips, laneName, earlier = null) {
   const items = await importFiles(project, clips.map((c) => c.path));
   // Everything new is in the project now; only then may earlier sounds make room.
-  await afterImport();
+  const replaced = earlier ? await removeOurs(project, sequence, earlier.library, earlier.kinds, earlier.only) : 0;
   const lanes = Math.max(...clips.map((c) => c.lane)) + 1;
   let tracks = await readAudioTracks(sequence);
   const target = tracks.filter((t) => t.clips.length === 0).map((t) => t.index).slice(0, lanes);
@@ -57,7 +57,7 @@ export async function placeClips(project, sequence, clips, laneName, afterImport
   // Trust the timeline, not the return values.
   const missing = await missingClips(sequence, clips);
   if (missing.length) throw new AppError("PLACE_INCOMPLETE", `${clips.length - missing.length}/${clips.length}`);
-  return target;
+  return { replaced, faded: null };
 }
 
 async function missingClips(sequence, clips) {

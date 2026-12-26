@@ -20,7 +20,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 mkdirSync(TMP, { recursive: true });
 // The edition for After Effects, put together exactly as the package is.
 await build({ stdin: { contents: `export * from "./src/pipeline.js"; export * from "./src/clip.js"; export * from "./src/ending.js"; export { closeSounds } from "./src/services/sound-index.js"; export { readTimeline } from "./src/premiere/timeline.js"; export { HOST } from "./src/premiere/about.js";`, resolveDir: root }, plugins: [useHost(edition)], bundle: true, format: "esm", platform: "node", external: ["premierepro", "aftereffects", "uxp"], outfile: `${TMP}${edition}.mjs`, logLevel: "error" });
-const { Session, removeEarlier, applyToClip, loadSelectedClip, closeSounds, readTimeline, HOST, loadMusic, currentMusic, makeEnding, applyEnding, removeEnding } = await import(pathToFileURL(`${TMP}${edition}.mjs`).href);
+const { Session, removeEarlier, applyToClip, resetSettings, loadSelectedClip, closeSounds, readTimeline, HOST, loadMusic, currentMusic, makeEnding, applyEnding, removeEnding } = await import(pathToFileURL(`${TMP}${edition}.mjs`).href);
 
 let seed = 5;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
@@ -244,5 +244,48 @@ test("markers of a replaced run go with it; the user's own stay", async () => {
   const { timeline } = await Session.inspect();
   await removeEarlier(timeline);
   assert.deepEqual(texts(), ["mine"]);
+});
+
+test("one press is one undo step, and files nothing uses any more leave the project", async () => {
+  const { host, go, ours } = setup(), steps = async (work) => { const n = host.ae.undo.length; const result = await work(); return [host.ae.undo.slice(n).filter((x) => !/read frames/.test(x)), result]; }, sounds = () => host.items.filter((i) => /^sfx_/.test(i.name)).length;
+  const [first] = await steps(go);
+  assert.deepEqual(first, ["SFX Director: place sounds"]);
+  assert.ok(ours().length && ours().every((l) => l.property("ADBE Audio Group").property("ADBE Audio Levels").numKeys >= 3));
+  const [second, { placed }] = await steps(go);
+  assert.deepEqual(second, ["SFX Director: place sounds"], "earlier sounds make room in the same step");
+  assert.ok(placed.replaced > 0 && placed.faded > 0 && placed.unfaded === 0, JSON.stringify(placed));
+  assert.equal(sounds(), ours().length, "the replaced ones are not left behind");
+
+  host.layers().forEach((l) => (l.selected = l === ours()[0] || l.source.name === ours()[0].source.name));
+  const clip = await loadSelectedClip(), [third, next] = await steps(() => applyToClip(clip, { ...clip.settings, preset: "hall" }));
+  assert.deepEqual(third, ["SFX Director: update sound"]);
+  assert.equal(sounds(), ours().length);
+  assert.ok(next.end - next.start > clip.end - clip.start + 1, "a chosen effect is heard at once: the hall rings on");
+  assert.deepEqual({ ...resetSettings(next) }, { ...clip.settings }, "a reset leads back to how it was placed");
+  // A file that is in use elsewhere stays, and so does everything of the user's own.
+  const voices = host.layers().filter((l) => /voice/.test(l.source.name)).length;
+  const { timeline } = await Session.inspect(), [fourth] = await steps(() => removeEarlier(timeline));
+  assert.deepEqual(fourth, ["SFX Director: remove sounds"]);
+  assert.deepEqual([sounds(), voices], [0, host.layers().filter((l) => /voice/.test(l.source.name)).length]);
+});
+
+test("an opened sound is found again after the layers were reordered or moved; a changed one is refused", async () => {
+  const { host, go, ours } = setup(), user = (work) => { host.app.beginUndoGroup("user"); work(); host.app.endUndoGroup(); };
+  await go();
+  const layer = ours()[0], name = layer.source.name;
+  host.layers().forEach((l) => (l.selected = l.source.name === name));
+  let clip = await loadSelectedClip();
+  const others = () => host.layers().filter((l) => !/^sfx_/.test(l.source.name)).map((l) => l.source.name).join(), before = others(), start = layer.startTime;
+  user(() => layer.moveBefore(host.comp.layer(1)));
+  clip = await applyToClip(clip, { ...clip.settings, gain: clip.settings.gain - 2 });
+  assert.equal(others(), before, "nothing else was replaced");
+  assert.ok(!host.layers().some((l) => l.source.name === name) && clip.track === 1);
+  user(() => (host.comp.layer(1).startTime += 1));
+  clip = await applyToClip(clip, { ...clip.settings, gain: clip.settings.gain - 2 });
+  assert.ok(Math.abs(host.comp.layer(1).startTime - start - 1) < 0.05, "it stays where the user put it");
+  user(() => host.comp.layer(1).remove());
+  const left = host.comp.numLayers;
+  await assert.rejects(applyToClip(clip, clip.settings), (e) => e.code === "CLIP_CHANGED");
+  assert.deepEqual([host.comp.numLayers, others()], [left, before]);
 });
 }

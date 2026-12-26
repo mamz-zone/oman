@@ -713,8 +713,9 @@ export class Session {
         sync: item.sync, lead: r.lead + placed.pad, loop: r.loop, label: item.label, prompt: item.prompt,
         ...(item.transition ? { moment: item.category, idea: item.idea || undefined, print: item.print } : {}),
       });
-      if (r.fades && fadePoints({ ...r.fades, from: placed.pad, length: placed.duration }).length) fades.push({ path, fadeIn: r.fades.fadeIn, fadeOut: r.fades.fadeOut, from: placed.pad, length: placed.duration });
-      clips.push({ path, start: placed.start, frame: placed.frame, duration: placed.duration, item });
+      const drawn = r.fades && fadePoints({ ...r.fades, from: placed.pad, length: placed.duration }).length, fade = drawn ? { path, fadeIn: r.fades.fadeIn, fadeOut: r.fades.fadeOut, from: placed.pad, length: placed.duration } : null;
+      if (fade) fades.push(fade);
+      clips.push({ path, fade, start: placed.start, frame: placed.frame, duration: placed.duration, item });
       await step(0.6 + (i / sounds.length) * 0.15);
     }
     const lanes = packTracks(clips), sfxLanes = lanes.length ? Math.max(...lanes.map((c) => c.lane)) + 1 : 0;
@@ -729,18 +730,13 @@ export class Session {
     // The registry is written first: a clip on the timeline must always be known.
     await this.library.save();
     this.report("place", 0.8);
-    let replaced = 0;
-    const kinds = [sounds.length && "sfx", musicClips.length && "music"].filter(Boolean), makeRoom = async () => {
-      if (settings.replaceEarlier) {
-        // A run for transitions takes the place of earlier transitions, not of other effects.
-        const passage = (entry, name) => entry.kind !== "sfx" || !!entry.moment || /_(whoosh|riser)(\.wav)?$/.test(name);
-        replaced = await removeOurs(project, sequence, this.library, kinds, this.design.transitions ? passage : undefined);
-        if (sounds.length) await clearMarkers(timeline, this.library, this.design.transitions);
-      }
-    };
-    await placeClips(project, sequence, lanes, (lane) => (lane < sfxLanes ? `SFX ${lane + 1}` : `Music ${lane - sfxLanes + 1}`), makeRoom);
-    let faded = 0;
-    if (fades.length) {
+    // A run for transitions takes the place of earlier transitions, not of other effects.
+    const kinds = [sounds.length && "sfx", musicClips.length && "music"].filter(Boolean), passage = (entry, name) => entry.kind !== "sfx" || !!entry.moment || /_(whoosh|riser)(\.wav)?$/.test(name);
+    const earlier = settings.replaceEarlier ? { library: this.library, kinds, only: this.design.transitions ? passage : undefined } : null;
+    const result = await placeClips(project, sequence, lanes, (lane) => (lane < sfxLanes ? `SFX ${lane + 1}` : `Music ${lane - sfxLanes + 1}`), earlier), { replaced } = result;
+    if (earlier && sounds.length) await clearMarkers(timeline, this.library, this.design.transitions);
+    let faded = result.faded || 0;
+    if (fades.length && result.faded === null) {
       this.report("fades", 0.85);
       faded = await setFades(project, sequence, fades);
     }

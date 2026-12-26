@@ -7,7 +7,7 @@ import { climax } from "./core/sync.js";
 import { presetFx } from "./core/presets.js";
 import { endingAfter } from "./ending.js";
 import { AppError } from "./services/errors.js";
-import { readBytes, writeBytes } from "./services/files.js";
+import { basename, readBytes, writeBytes } from "./services/files.js";
 import { clipName, openLibrary } from "./services/registry.js";
 import { replaceOnTrack, setFades } from "./premiere/place.js";
 import { activeContext, clipFile, clipOffset, clipSpeed, frameClock, readAudioTracks, selectedClips } from "./premiere/timeline.js";
@@ -33,12 +33,12 @@ export async function loadSelectedClip() {
     library,
     track: track.index,
     name: (entry && entry.label) || clip.name,
+    seen: plain(clip.name),
     start: clip.start,
     end: clip.end,
     // Where sample 0 of the render sits; differs from the clip's start after trims and padding.
     audioStart: clip.start,
-    previousEnd: Math.max(0, ...neighbours.filter((c) => c.end <= clip.start + 0.001).map((c) => c.end)),
-    nextStart: Math.min(Infinity, ...neighbours.filter((c) => c.start >= clip.end - 0.001).map((c) => c.start)),
+    ...room(neighbours, clip),
   };
 
   if (entry) {
@@ -55,6 +55,27 @@ export async function loadSelectedClip() {
     settings: { ...DEFAULT_CLIP, fadeIn: 0, fadeOut: 0, fx: {} },
   };
 }
+
+/** Names come with or without their ending, depending on the program. */
+const plain = (name) => name.replace(/\.wav$/i, "");
+
+/**
+ * The opened clip as it is on the timeline now. The user may have moved it, or
+ * changed the order around it; an edit must never land on something else.
+ */
+async function present(clip) {
+  const all = (await readAudioTracks(clip.sequence)).flatMap((t) => t.clips.map((c) => ({ start: c.start, end: c.end, track: t.index, name: plain(c.name) }))).filter((c) => c.name === clip.seen);
+  const near = (a, b) => Math.abs(a - b) < 0.002, same = all.filter((c) => near(c.start, clip.start) && near(c.end, clip.end)), long = all.filter((c) => near(c.end - c.start, clip.end - clip.start));
+  const now = same.find((c) => c.track === clip.track) || (same.length === 1 ? same[0] : null) || (!same.length && long.length === 1 ? long[0] : null);
+  if (!now) throw new AppError("CLIP_CHANGED");
+  if (now.track === clip.track && near(now.start, clip.start)) return clip;
+  const neighbours = (await readAudioTracks(clip.sequence)).find((t) => t.index === now.track).clips.filter((c) => !near(c.start, now.start));
+  return { ...clip, track: now.track, start: now.start, end: now.end, audioStart: clip.audioStart + now.start - clip.start, ...room(neighbours, now) };
+}
+const room = (neighbours, clip) => ({
+  previousEnd: Math.max(0, ...neighbours.filter((c) => c.end <= clip.start + 0.001).map((c) => c.end)),
+  nextStart: Math.min(Infinity, ...neighbours.filter((c) => c.start >= clip.end - 0.001).map((c) => c.start)),
+});
 
 async function loadStereo(path, range) {
   let audio;
@@ -90,7 +111,8 @@ function moment(clip, settings) {
 }
 
 /** Render with new settings and swap the clip in place, keeping its hit on the same moment. */
-export async function applyToClip(clip, settings) {
+export async function applyToClip(opened, settings) {
+  const clip = await present(opened);
   const channels = renderEdit(clip, settings), wanted = clip.audioStart + moment(clip, clip.settings) - moment(clip, settings);
   // Cover the old clip completely, but never reach into its neighbours.
   const { fps } = await frameClock(clip.sequence);
@@ -106,13 +128,23 @@ export async function applyToClip(clip, settings) {
 
   const path = await clip.library.clipPath(clipName(clip.entry.kind, clip.entry.label || ""));
   await writeBytes(path, encodeWav({ sampleRate: RATE, channels: alignToFrames(out, from, fps).channels }));
-  const entry = { ...clip.entry, settings, lead: wanted - from };
+  const entry = { ...clip.entry, settings, lead: wanted - from, ...(clip.entry.kind === "edit" ? {} : { placed: clip.entry.placed || clip.entry.settings }) };
   clip.library.remember(path, entry);
   await clip.library.save();
-  await replaceOnTrack(clip.project, clip.sequence, { path, frame: Math.round(from * fps), track: clip.track, start: clip.start });
-  if (clip.entry.timelineFades) await setFades(clip.project, clip.sequence, [{ path, fadeIn: settings.fadeIn, fadeOut: settings.fadeOut, from: Math.max(0, wanted - from), length: to - from }]);
+  const fade = clip.entry.timelineFades ? { path, fadeIn: settings.fadeIn, fadeOut: settings.fadeOut, from: Math.max(0, wanted - from), length: to - from } : null;
+  // After Effects draws the fades in the same undo step; Premiere can only do it afterwards.
+  const drawn = await replaceOnTrack(clip.project, clip.sequence, { path, frame: Math.round(from * fps), track: clip.track, start: clip.start, fade });
+  if (fade && !drawn) await setFades(clip.project, clip.sequence, [fade]);
   // Later edits start from what is now on the timeline.
-  return { ...clip, start: from, end: to, audioStart: wanted, entry, settings };
+  const seen = plain(basename(path)), placed = (await readAudioTracks(clip.sequence)).flatMap((t) => t.clips.map((c) => ({ start: c.start, end: c.end, track: t.index, name: plain(c.name) }))).find((c) => c.name === seen);
+  return { ...clip, seen, start: from, end: to, ...(placed ? { start: placed.start, end: placed.end, track: placed.track } : {}), audioStart: wanted, entry, settings };
+}
+
+/** A sound of the plugin goes back to how it was placed; a file of the user's to how it was. */
+export function resetSettings({ entry }) {
+  if (entry.kind !== "sfx") return { ...DEFAULT_CLIP, fadeIn: 0, fadeOut: 0 };
+  const { settings: s } = entry;
+  return entry.placed ? { ...DEFAULT_CLIP, ...entry.placed } : { ...DEFAULT_CLIP, trimStart: s.trimStart, gain: s.gain, pan: s.pan, panEnd: s.panEnd, fadeIn: s.fadeIn, fadeOut: s.fadeOut };
 }
 
 function fadeTail(channels, length) {

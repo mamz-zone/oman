@@ -31,6 +31,18 @@ export function importFiles(project, paths) {
   return found;
 }
 
+/** Take a layer away, and its file from the project too when the plugin brought it and nothing else uses it. */
+export function drop(layer) {
+  const { source } = layer;
+  layer.locked = false;
+  layer.remove();
+  try {
+    if (source.parentFolder && source.parentFolder.name === FOLDER && source.usedIn && !source.usedIn.length) source.remove();
+  } catch {
+    // A file left in the project does no harm.
+  }
+}
+
 /** Take test files out of the project again, and the folder too when nothing else is in it. */
 export async function discard(project, pattern) {
   const { native } = project, all = [];

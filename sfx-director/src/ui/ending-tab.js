@@ -24,6 +24,7 @@ export function endingTab(app) {
   };
   const open = (again) =>
     app.guard(async () => {
+      if (state.message) { state.message = null; draw(); }
       take(await loadMusic({ ...s(), again }));
       if (!again) state.kind = state.music.kind || state.music.suggestion.kind;
       draw();

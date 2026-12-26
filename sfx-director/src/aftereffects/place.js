@@ -3,7 +3,7 @@ import { basename } from "../services/files.js";
 import { ae } from "../services/host.js";
 import { log } from "../services/log.js";
 import { decibelPoints, fadePoints } from "../core/engineer.js";
-import { importFiles } from "./library.js";
+import { drop, importFiles } from "./library.js";
 import { clipSpeed, frameClock, readAudioTracks, transaction } from "./timeline.js";
 
 /** Add one sound as a layer. Its start is set outright: a preference may put new layers elsewhere. */
@@ -13,35 +13,49 @@ function addLayer(comp, item, time) {
   return layer;
 }
 
+const levelsOf = (layer) => layer.property("ADBE Audio Group").property("ADBE Audio Levels");
+/** Draw fades on a layer as keyframes. True when it has every point. */
+function draw(layer, fade) {
+  try {
+    const levels = levelsOf(layer), base = levels.value, points = decibelPoints(fadePoints(fade));
+    for (const [time, level] of points) levels.setValueAtTime(layer.startTime + time, [base[0] + level, base[1] + level]);
+    return levels.numKeys >= points.length;
+  } catch (error) {
+    log("fades", `No audio levels on ${layer.name}`, error.message);
+    return false;
+  }
+}
+
 /**
  * Put sounds in the composition as layers of their own, below everything that is there.
- * @param {{path:string,frame:number,lane:number}[]} clips
+ * Earlier sounds that make room and the fades belong to the same undo step.
+ * @param {{path:string,frame:number,lane:number,fade?:object}[]} clips
  */
-export async function placeClips(project, comp, clips, laneName, afterImport = async () => {}) {
-  if (!clips.length) return;
-  const items = transaction(project, "SFX Director: import", () => importFiles(project, clips.map((c) => c.path)));
-  await afterImport();
-  const clock = await frameClock(comp), selected = comp.selectedLayers || [];
+export async function placeClips(project, comp, clips, laneName, earlier = null) {
+  const clock = await frameClock(comp), gone = earlier ? await oursIn(comp, earlier) : [], selected = (comp.selectedLayers || []).filter((l) => !gone.some((c) => c.item === l || c.item.index === l.index));
+  let faded = 0;
   transaction(project, "SFX Director: place sounds", () => {
+    // Everything new is in the project first; only then do earlier sounds make room.
+    const items = importFiles(project, clips.map((c) => c.path));
+    for (const { item } of gone) drop(item);
     for (const clip of [...clips].sort((a, b) => a.lane - b.lane || a.frame - b.frame)) {
       const layer = addLayer(comp, items.get(basename(clip.path)), clock.at(clip.frame));
       layer.comment = laneName(clip.lane);
       layer.moveToEnd();
       layer.selected = false;
+      if (clip.fade && draw(layer, clip.fade)) faded++;
     }
     for (const layer of selected) layer.selected = true;
   });
   // Trust the composition, not the return values.
   const missing = await missingClips(comp, clips);
   if (missing.length) throw new AppError("PLACE_INCOMPLETE", `${clips.length - missing.length}/${clips.length}`);
-  return clips.map((c) => c.lane);
+  return { replaced: gone.length, faded };
 }
 async function missingClips(comp, clips) {
   const names = new Set((await readAudioTracks(comp)).map((t) => t.clips[0].name));
   return clips.filter((c) => !names.has(basename(c.path)));
 }
-
-const levelsOf = (layer) => layer.property("ADBE Audio Group").property("ADBE Audio Levels");
 
 /** Whether a layer can be exchanged without losing work: no keyframes, no effects, its own speed. */
 export async function untouched(clip) {
@@ -53,9 +67,10 @@ export async function untouched(clip) {
   }
 }
 
-/** Put a new sound in the place of a layer, at its volume; the others keep their order. */
-export async function replaceOnTrack(project, comp, { path, frame, track }) {
+/** Put a new sound in the place of a layer, at its volume; the others keep their order. True when its fades are drawn. */
+export async function replaceOnTrack(project, comp, { path, frame, track, fade }) {
   const clock = await frameClock(comp), old = comp.layer(track);
+  let drawn = false;
   transaction(project, "SFX Director: update sound", () => {
     const item = importFiles(project, [path]).get(basename(path)), layer = addLayer(comp, item, clock.at(frame));
     layer.comment = old.comment || "";
@@ -66,25 +81,24 @@ export async function replaceOnTrack(project, comp, { path, frame, track }) {
     } catch (error) {
       log("aftereffects", "Volume not kept", error.message);
     }
-    old.locked = false;
-    old.remove();
+    if (fade) drawn = draw(layer, fade);
+    drop(old);
     layer.selected = true;
   });
   if ((await missingClips(comp, [{ path }])).length) throw new AppError("PLACE_INCOMPLETE", "0/1");
+  return drawn;
 }
 
+const oursIn = async (comp, { library, kinds, only = () => true }) => (await readAudioTracks(comp)).map((t) => t.clips[0]).filter((clip) => {
+  const entry = library.find(clip.name);
+  return entry && kinds.includes(entry.kind) && only(entry, clip.name);
+});
 /** Remove layers this plugin placed, optionally only some of them. Everything else stays. */
-export async function removeOurs(project, comp, library, kinds, only = () => true) {
-  const ours = (await readAudioTracks(comp)).map((t) => t.clips[0]).filter((clip) => {
-    const entry = library.find(clip.name);
-    return entry && kinds.includes(entry.kind) && only(entry, clip.name);
-  });
+export async function removeOurs(project, comp, library, kinds, only) {
+  const ours = await oursIn(comp, { library, kinds, only });
   if (!ours.length) return 0;
   transaction(project, "SFX Director: remove sounds", () => {
-    for (const { item } of ours) {
-      item.locked = false;
-      item.remove();
-    }
+    for (const { item } of ours) drop(item);
   });
   return ours.length;
 }
@@ -117,15 +131,7 @@ export async function setFades(project, comp, list) {
   const layers = (await readAudioTracks(comp)).map((t) => t.clips[0]).filter((c) => wanted.has(c.name));
   if (!layers.length) return 0;
   transaction(project, "SFX Director: fades", () => {
-    for (const { item, name } of layers) {
-      try {
-        const levels = levelsOf(item), base = levels.value, points = decibelPoints(fadePoints(wanted.get(name)));
-        for (const [time, level] of points) levels.setValueAtTime(item.startTime + time, [base[0] + level, base[1] + level]);
-        if (levels.numKeys >= points.length) done++;
-      } catch (error) {
-        log("fades", `No audio levels on ${name}`, error.message);
-      }
-    }
+    for (const { item, name } of layers) if (draw(item, wanted.get(name))) done++;
   });
   return done;
 }

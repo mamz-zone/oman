@@ -1,6 +1,6 @@
-import { DEFAULT_CLIP, NEUTRAL_FX, RATE } from "../core/dsp.js";
+import { NEUTRAL_FX, RATE } from "../core/dsp.js";
 import { PRESETS, PRESET_GROUPS, PRESET_IDS } from "../core/presets.js";
-import { applyToClip, hearEdit, loadSelectedClip } from "../clip.js";
+import { applyToClip, hearEdit, loadSelectedClip, resetSettings } from "../clip.js";
 import { playPreview } from "../premiere/preview.js";
 import { button, h, mount, press, segmented, slider, toggle } from "./dom.js";
 import { drawEq, drawWave } from "./draw.js";
@@ -17,6 +17,7 @@ export function clipTab(app) {
 
   const open = () =>
     app.guard(async () => {
+      if (state.message) { state.message = null; draw(); }
       const clip = await loadSelectedClip();
       state.clip = clip;
       state.settings = copy(clip.settings);
@@ -52,13 +53,13 @@ export function clipTab(app) {
       h("div", { class: "row actions" },
         button(t("clip.original"), () => app.guard(() => playPreview(clip.stereo.map((c) => c.slice())))),
         button(t("clip.listen"), () => app.guard(() => playPreview(hearEdit(clip, s)))),
-        button(t("clip.reset"), () => { state.settings = clip.entry.kind === "sfx" ? { ...copy(DEFAULT_CLIP), trimStart: s.trimStart, gain: s.gain } : { ...copy(DEFAULT_CLIP), fadeIn: 0, fadeOut: 0 }; draw(); }),
+        button(t("clip.reset"), () => { state.settings = copy(resetSettings(clip)); state.message = null; draw(); }),
       ),
       state.message && h("div", { class: "note good" }, state.message),
       h("div", { class: "section-title" }, t("clip.presets")),
       PRESET_GROUPS.filter((g) => g !== "basic").map((group) =>
         h("div", { class: "preset-group" }, h("div", { class: "group-label" }, t(`group.${group}`)),
-          h("div", { class: "chips" }, PRESET_IDS.filter((id) => PRESETS[id].group === group).map((id) => press({ class: `chip${s.preset === id ? " on" : ""}`, onPress: () => { s.preset = s.preset === id ? "none" : id; draw(); } }, t(`preset.${id}`))))),
+          h("div", { class: "chips" }, PRESET_IDS.filter((id) => PRESETS[id].group === group).map((id) => press({ class: `chip${s.preset === id ? " on" : ""}`, onPress: () => { s.preset = s.preset === id ? "none" : id; s.intensity = s.intensity || 100; draw(); } }, t(`preset.${id}`))))),
       ),
       slider(t("clip.intensity"), { min: 0, max: 150, step: 1, value: s.intensity, format: (v) => `${v}%`, onInput: set("intensity"), disabled: s.preset === "none" }),
       h("div", { class: "section-title" }, t("clip.fades")),

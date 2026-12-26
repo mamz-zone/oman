@@ -76,6 +76,39 @@ var SFX_DIRECTOR = (function () {
     }
     return app.project.items.addFolder(name);
   }
+  /** Import one file into the plugin's folder. */
+  function bring(path, folder) {
+    var file = toFile(path), item;
+    if (!file.exists) throw failure("IMPORT_FAILED", "Not found: " + path);
+    try {
+      item = app.project.importFile(new ImportOptions(file));
+    } catch (e) {
+      throw failure("IMPORT_FAILED", e.message);
+    }
+    if (!item) throw failure("IMPORT_FAILED", path);
+    item.parentFolder = folder;
+    return item;
+  }
+  /** Take a layer away, and its file from the project too when the plugin brought it and nothing else uses it. */
+  function drop(layer, folder) {
+    var source = layer.source, inside, uses;
+    layer.locked = false;
+    layer.remove();
+    try {
+      inside = source.parentFolder && source.parentFolder.name === folder;
+      uses = source.usedIn;
+      if (inside && uses && uses.length === 0) source.remove();
+    } catch (e) {
+      // A file left in the project does no harm.
+      inside = false;
+    }
+  }
+  /** Draw a volume line on a layer. True when it has every point. */
+  function draw(layer, points) {
+    var levels = levelsOf(layer), base = levels.value, k;
+    for (k = 0; k < points.length; k++) levels.setValueAtTime(layer.startTime + points[k][0], [base[0] + points[k][1], base[1] + points[k][1]]);
+    return levels.numKeys >= points.length;
+  }
   function step(label, work) {
     app.beginUndoGroup("SFX Director: " + label);
     try {
@@ -234,40 +267,44 @@ var SFX_DIRECTOR = (function () {
       var n;
       for (n = 0; n < o.paths.length; n++) if (!toFile(o.paths[n]).exists) throw failure("IMPORT_FAILED", "Not found: " + o.paths[n]);
       return step("import", function () {
-        var folder = folderOf(o.folder), out = [], i, file, item;
-        for (i = 0; i < o.paths.length; i++) {
-          file = toFile(o.paths[i]);
-          try {
-            item = app.project.importFile(new ImportOptions(file));
-          } catch (e) {
-            throw failure("IMPORT_FAILED", e.message);
-          }
-          if (!item) throw failure("IMPORT_FAILED", o.paths[i]);
-          item.parentFolder = folder;
-          out.push(item.id);
-        }
+        var folder = folderOf(o.folder), out = [], i;
+        for (i = 0; i < o.paths.length; i++) out.push(bring(o.paths[i], folder).id);
         return out;
       });
     },
     place: function (o) {
       return step("place sounds", function () {
-        var comp = compOf(o.comp), before = [], i, layer;
-        for (i = 1; i <= comp.numLayers; i++) if (comp.layer(i).selected) before.push(comp.layer(i));
+        var comp = compOf(o.comp), folder = folderOf(o.folder), items = [], before = [], gone = [], done = 0, problems = [], i, k, layer, stays;
+        // Everything new is in the project first; only then do earlier sounds make room.
+        for (i = 0; i < o.clips.length; i++) items.push(bring(o.clips[i].path, folder));
+        for (i = 0; i < o.gone.length; i++) gone.push(layerAt(comp, o.gone[i].at, o.gone[i].name));
+        for (i = 1; i <= comp.numLayers; i++) {
+          stays = comp.layer(i).selected;
+          for (k = 0; k < o.gone.length; k++) if (o.gone[k].at === i) stays = false;
+          if (stays) before.push(comp.layer(i));
+        }
+        for (i = 0; i < gone.length; i++) drop(gone[i], o.folder);
         for (i = 0; i < o.clips.length; i++) {
-          layer = comp.layers.add(compOf(o.clips[i].item));
+          layer = comp.layers.add(items[i]);
           // Set outright: a preference may put new layers elsewhere.
           layer.startTime = o.clips[i].time;
           layer.comment = o.clips[i].lane;
           layer.moveToEnd();
           layer.selected = false;
+          if (!o.clips[i].points) continue;
+          try {
+            if (draw(layer, o.clips[i].points)) done++;
+          } catch (e) {
+            problems.push(layer.name + ": " + e.message);
+          }
         }
         for (i = 0; i < before.length; i++) before[i].selected = true;
-        return true;
+        return { done: done, problems: problems };
       });
     },
     replace: function (o) {
       return step("update sound", function () {
-        var comp = compOf(o.comp), old = layerAt(comp, o.at, o.name), layer = comp.layers.add(compOf(o.item)), value;
+        var comp = compOf(o.comp), folder = folderOf(o.folder), old = layerAt(comp, o.at, o.name), layer = comp.layers.add(bring(o.path, folder)), drawn = false, value;
         layer.startTime = o.time;
         layer.comment = old.comment || "";
         layer.moveBefore(old);
@@ -278,20 +315,21 @@ var SFX_DIRECTOR = (function () {
           // Without a volume there is nothing to hand on.
           value = null;
         }
-        old.locked = false;
-        old.remove();
+        try {
+          if (o.points) drawn = draw(layer, o.points);
+        } catch (e) {
+          drawn = false;
+        }
+        drop(old, o.folder);
         layer.selected = true;
-        return true;
+        return drawn;
       });
     },
     remove: function (o) {
       return step("remove sounds", function () {
         var comp = compOf(o.comp), gone = [], i;
         for (i = 0; i < o.layers.length; i++) gone.push(layerAt(comp, o.layers[i].at, o.layers[i].name));
-        for (i = 0; i < gone.length; i++) {
-          gone[i].locked = false;
-          gone[i].remove();
-        }
+        for (i = 0; i < gone.length; i++) drop(gone[i], o.folder);
         return gone.length;
       });
     },
@@ -326,15 +364,10 @@ var SFX_DIRECTOR = (function () {
     },
     fades: function (o) {
       return step("fades", function () {
-        var comp = compOf(o.comp), done = 0, problems = [], i, k, layer, levels, base, points;
+        var comp = compOf(o.comp), done = 0, problems = [], i;
         for (i = 0; i < o.layers.length; i++) {
-          points = o.layers[i].points;
           try {
-            layer = layerAt(comp, o.layers[i].at, o.layers[i].name);
-            levels = levelsOf(layer);
-            base = levels.value;
-            for (k = 0; k < points.length; k++) levels.setValueAtTime(layer.startTime + points[k][0], [base[0] + points[k][1], base[1] + points[k][1]]);
-            if (levels.numKeys >= points.length) done++;
+            if (draw(layerAt(comp, o.layers[i].at, o.layers[i].name), o.layers[i].points)) done++;
           } catch (e) {
             problems.push(o.layers[i].name + ": " + e.message);
           }
@@ -346,19 +379,16 @@ var SFX_DIRECTOR = (function () {
     /** End the music and put an ending right behind it, at the volume the music had there. */
     joinEnding: function (o) {
       return step("music ending", function () {
-        var comp = compOf(o.comp), music = layerAt(comp, o.music.at, o.music.name), old = o.old ? layerAt(comp, o.old.at, o.old.name) : null, kept = true, value = null, extras = 0, ending;
+        var comp = compOf(o.comp), music = layerAt(comp, o.music.at, o.music.name), old = o.old ? layerAt(comp, o.old.at, o.old.name) : null, kept = true, value = null, extras = 0, folder = folderOf(o.folder), item = bring(o.path, folder), ending;
         try {
           value = music.property("ADBE Audio Group").property("ADBE Audio Levels").valueAtTime(o.time, false);
           extras = music.property("ADBE Effect Parade").numProperties;
         } catch (e) {
           kept = false;
         }
-        if (old) {
-          old.locked = false;
-          old.remove();
-        }
+        if (old) drop(old, o.folder);
         music.outPoint = o.time;
-        ending = comp.layers.add(compOf(o.item));
+        ending = comp.layers.add(item);
         ending.startTime = o.time;
         ending.comment = "SFX Director";
         ending.moveBefore(music);
@@ -371,8 +401,7 @@ var SFX_DIRECTOR = (function () {
     bringBack: function (o) {
       return step("whole music", function () {
         var comp = compOf(o.comp), music = layerAt(comp, o.music.at, o.music.name), old = layerAt(comp, o.old.at, o.old.name);
-        old.locked = false;
-        old.remove();
+        drop(old, o.folder);
         music.outPoint = o.end;
         music.selected = true;
         return Math.abs(music.outPoint - o.end) < 0.01;

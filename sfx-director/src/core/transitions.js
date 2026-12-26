@@ -141,7 +141,7 @@ export function transitionSounds(raw, ctx, scenes) {
         passage: true, lead, tail, ring, left: t.left, duration: round(clamp(lead + tail + 1.4, 3, 11), 1),
         libraryId: null, libraryQuery: category === "riser" ? "cinematic riser" : "soft whoosh", gain: speaking ? -4 : 0,
         pan: round(pan, 2), panEnd: round(category === "riser" ? 0 : clamp(number(o.pan_end) ?? -pan, -wide, wide), 2),
-        preset: "none", intensity: 0, fadeIn: 0.02, fadeOut: 0.3,
+        preset: "none", intensity: 100, fadeIn: 0.02, fadeOut: 0.3,
         importance: { chapter: 9, scene: 7, cut: 5 }[t.size], enabled: true,
       });
     };

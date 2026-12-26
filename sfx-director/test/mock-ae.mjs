@@ -90,7 +90,7 @@ export function createAe({ pixel, fps = 25, duration = 12, width = 1920, height 
     importFile(o) {
       edit();
       if (!(o instanceof ImportOptions)) throw new Error("ImportOptions expected");
-      const path = pathOf(o.file), audio = decodeWav(files.get(path)), item = guard({ id: ids++, name: path.split(sep).pop(), file: o.file, duration: audio.channels[0].length / audio.sampleRate, hasAudio: true, hasVideo: false, parentFolder: null, remove() { edit(); items.splice(items.indexOf(item), 1); item.gone = true; } });
+      const path = pathOf(o.file), audio = decodeWav(files.get(path)), item = guard({ id: ids++, name: path.split(sep).pop(), file: o.file, duration: audio.channels[0].length / audio.sampleRate, hasAudio: true, hasVideo: false, parentFolder: null, get usedIn() { return items.filter((c) => c.layers && Array.from({ length: c.numLayers }, (_, i) => c.layer(i + 1)).some((l) => l.source === item)); }, remove() { edit(); items.splice(items.indexOf(item), 1); item.gone = true; } });
       items.push(item);
       return item;
     },

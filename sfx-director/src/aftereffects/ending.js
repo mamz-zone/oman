@@ -1,6 +1,6 @@
 import { basename } from "../services/files.js";
 import { log } from "../services/log.js";
-import { importFiles } from "./library.js";
+import { drop, importFiles } from "./library.js";
 import { frameClock, transaction } from "./timeline.js";
 
 /** A layer can always be made longer again, and moves on its own. */
@@ -24,10 +24,7 @@ export async function joinEnding(project, comp, { clip, path, frame, old }) {
       log("ending", "Volume not readable", error.message);
       kept = false;
     }
-    if (before) {
-      before.locked = false;
-      before.remove();
-    }
+    if (before) drop(before);
     layer.outPoint = time;
     const ending = comp.layers.add(item);
     ending.startTime = time;
@@ -44,8 +41,7 @@ export async function joinEnding(project, comp, { clip, path, frame, old }) {
 export async function bringBack(project, comp, { old, clip, end }) {
   return transaction(project, "SFX Director: whole music", () => {
     const layer = clip.item;
-    old.item.locked = false;
-    old.item.remove();
+    drop(old.item);
     layer.outPoint = end;
     layer.selected = true;
     return Math.abs(layer.outPoint - end) < 0.01;

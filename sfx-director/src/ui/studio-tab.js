@@ -6,7 +6,7 @@ import { POWER } from "../core/loudness.js";
 import { PRESET_IDS } from "../core/presets.js";
 import { Session, estimateCredits, knownScan, removeEarlier } from "../pipeline.js";
 import { playPreview } from "../premiere/preview.js";
-import { movePlayhead } from "../premiere/timeline.js";
+import { activeContext, movePlayhead } from "../premiere/timeline.js";
 import { basename } from "../services/files.js";
 import { copyText } from "../services/clipboard.js";
 import { openClaudeApp } from "../services/claude-code.js";
@@ -44,6 +44,18 @@ export function studioTab(app) {
     if (st.view === "setup") draw();
   }
   const inspect = () => app.guard(readSource);
+  /** Another composition may have been opened since the panel was last used: never show the name of the old one. */
+  const identity = ({ id, guid, name }) => `${id ?? guid ?? ""} ${name}`;
+  let looked = 0;
+  async function notice() {
+    if (app.busy || st.view !== "setup" || !st.source || Date.now() - looked < 800) return;
+    looked = Date.now();
+    try {
+      if (identity((await activeContext()).sequence) !== identity(st.source.sequence) && !app.busy && st.view === "setup") await readSource();
+    } catch {
+      // Nothing is open just now: the last one stays until there is another.
+    }
+  }
 
   /** The panel often opens before the project does: wait for a sequence instead of reporting an error. */
   async function waitForSequence() {
@@ -439,7 +451,7 @@ export function studioTab(app) {
       !item.audio && !item.own && slider(t("item.duration"), { min: 0.5, max: item.category === "ambience" ? 120 : 22, step: 0.1, value: item.duration, format: sec, onInput: put("duration") }),
       item.audio && treatment(item),
       s.goal !== "music" && field(t("eng.item"), segmented(["off", "light", "balanced", "strong"].map((id) => [id, t(`eng.${id}`)]), item.treat || s.engineer, (v) => { item.treat = v; item.report = null; if (item.audio) st.session.render(item); draw(); })),
-      field(t("item.preset"), select(PRESET_IDS.map((id) => [id, t(`preset.${id}`)]), item.preset, put("preset"), t("item.preset"))),
+      field(t("item.preset"), select(PRESET_IDS.map((id) => [id, t(`preset.${id}`)]), item.preset, (v) => { item.preset = v; if (!item.intensity) { item.intensity = 100; draw(); } }, t("item.preset"))),
       slider(t("item.intensity"), { min: 0, max: 100, step: 1, value: item.intensity, format: (v) => `${v}%`, onInput: put("intensity") }),
       slider(t("item.gain"), { min: -18, max: 12, step: 0.5, value: item.gain, format: db, reset: 0, onInput: put("gain") }),
       slider(t("item.pan"), { min: -1, max: 1, step: 0.05, value: item.pan, format: pan, reset: 0, onInput: put("pan") }),
@@ -497,6 +509,7 @@ export function studioTab(app) {
   const VIEWS = { setup, running, review, done };
   draw();
   st.root = root;
-  if (st.view === "setup" && !st.source) waitForSequence();
+  root.addEventListener("mouseenter", notice);
+  if (st.view === "setup") st.source ? notice() : waitForSequence();
   return root;
 }
