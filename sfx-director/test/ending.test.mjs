@@ -5,7 +5,7 @@ import { rms, song } from "./ending-song.mjs";
 import { ENDINGS, LENGTHS, beatOf, buildEnding, nearestNote, suggest } from "../src/core/ending.js";
 import { RATE } from "../src/core/dsp.js";
 import { decodeWav, encodeWav } from "../src/core/wav.js";
-import { applyEnding, gatherSounds, hearEnding, lengthRange, loadMusic, makeEnding, removeEnding } from "../src/ending.js";
+import { applyEnding, currentMusic, gatherSounds, hearEnding, lengthRange, loadMusic, makeEnding, removeEnding } from "../src/ending.js";
 import { removeEarlier } from "../src/pipeline.js";
 import { loadSelectedClip } from "../src/clip.js";
 import { readTimeline } from "../src/premiere/timeline.js";
@@ -100,6 +100,25 @@ test("an ending is put on the timeline, swapped, moved and undone", async () => 
   m = await loadMusic({ again: m });
   await removeEnding(m);
   assert.deepEqual(items().map((i) => [i.name, i.start, i.end]), [["song.wav", 2, 22]]);
+});
+
+test("other endings one after another do not creep backwards", async () => {
+  const { items, named } = setup();
+  let m = await loadMusic();
+  await applyEnding(m, makeEnding(m, { kind: "riser" }));
+  const first = named(/song/)[0].end;
+  for (const kind of ["reverb", "echo", "riser", "echo", "riser"]) {
+    m = await loadMusic({ again: m });
+    await applyEnding(m, makeEnding(m, { kind }));
+    assert.equal(named(/song/)[0].end, first, kind);
+  }
+  assert.equal(items().length, 2);
+  // Moved by the user as a pair, it comes back whole at its new place.
+  const [cut] = named(/song/), [end] = named(/_ending_/);
+  for (const i of [cut, end]) { i.start += 3; i.end += 3; }
+  cut.selected = true;
+  await removeEnding(await currentMusic(await loadMusic()));
+  assert.deepEqual(items().map((i) => [i.name, i.start, i.end]), [["song.wav", 5, 25]]);
 });
 
 test("the next clip is never touched, and neither is another piece of the same song", async () => {

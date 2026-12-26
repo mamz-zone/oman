@@ -5,6 +5,8 @@ import { importFiles } from "./library.js";
 import { effectsOn, plainNumber, removeItems, setVolume, volumeLine } from "./place.js";
 import { clipOffset, frameClock, readAudioTracks, seconds, tick, transaction } from "./timeline.js";
 
+/** Premiere may refuse to lengthen music again, so a later ending begins no later than the one it replaces. */
+export const LENGTHENS = false;
 export const playhead = async (sequence) => seconds(await sequence.getPlayerPosition());
 /** Seconds free after `time` before something else begins on the same track. */
 export async function roomAfter(sequence, clip, time) {

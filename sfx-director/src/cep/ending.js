@@ -3,6 +3,8 @@ import { call } from "./bridge.js";
 import { importFiles } from "./library.js";
 import { frameClock } from "./timeline.js";
 
+/** A layer can always be made longer again, and moves on its own. */
+export const LENGTHENS = true;
 export const playhead = async (comp) => (await call("context")).comp.time;
 export const roomAfter = async (comp, clip, time) => comp.duration - time;
 

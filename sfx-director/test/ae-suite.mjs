@@ -20,7 +20,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 mkdirSync(TMP, { recursive: true });
 // The edition for After Effects, put together exactly as the package is.
 await build({ stdin: { contents: `export * from "./src/pipeline.js"; export * from "./src/clip.js"; export * from "./src/ending.js"; export { closeSounds } from "./src/services/sound-index.js"; export { readTimeline } from "./src/premiere/timeline.js"; export { HOST } from "./src/premiere/about.js";`, resolveDir: root }, plugins: [useHost(edition)], bundle: true, format: "esm", platform: "node", external: ["premierepro", "aftereffects", "uxp"], outfile: `${TMP}${edition}.mjs`, logLevel: "error" });
-const { Session, removeEarlier, applyToClip, loadSelectedClip, closeSounds, readTimeline, HOST, loadMusic, makeEnding, applyEnding, removeEnding } = await import(pathToFileURL(`${TMP}${edition}.mjs`).href);
+const { Session, removeEarlier, applyToClip, loadSelectedClip, closeSounds, readTimeline, HOST, loadMusic, currentMusic, makeEnding, applyEnding, removeEnding } = await import(pathToFileURL(`${TMP}${edition}.mjs`).href);
 
 let seed = 5;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
@@ -79,6 +79,73 @@ test("music gets an ending in a layer of its own, which can be swapped and undon
   pick(/ending/);
   await removeEnding(await loadMusic());
   assert.deepEqual(host.layers().map((l) => [l.source.name, l.outPoint]), [["above.png", 12], ["song.wav", 11]]);
+});
+
+/** A long song under an ending, and what a person may do around it. */
+function ending() {
+  const seconds = 40, { host } = setup({ duration: 60, layers: [{ name: "song.wav", audio: true, start: 0, end: seconds }] });
+  host.files.set(`${host.home}${host.sep}Movies${host.sep}song.wav`, new Uint8Array(encodeWav({ sampleRate: RATE, channels: song({ seconds }) })));
+  // A layer ends where its recording ends, as in the real program.
+  for (const l of host.layers()) { l.selected = true; l.source.duration = seconds; }
+  const comp = host.app.project.activeItem, find = (re) => host.layers().find((l) => re.test(l.source.name)), user = (work) => { host.app.beginUndoGroup("user"); work(); host.app.endUndoGroup(); };
+  const put = async (kind, again) => { const m = await currentMusic(again || (await loadMusic())); await applyEnding(m, makeEnding(m, { kind })); return loadMusic({ again: m, keep: true }); };
+  const whole = () => host.layers().map((l) => [l.source.name, +l.inPoint.toFixed(3), +l.outPoint.toFixed(3)]);
+  return { host, comp, find, user, put, whole };
+}
+
+test("other endings one after another stay where the music was stopped", async () => {
+  const { comp, find, put, whole } = ending(), alone = {}, after = {};
+  comp.time = 20.1;
+  let m;
+  for (const kind of ["reverb", "echo", "tape", "riser", "hit"]) { m = await put(kind); alone[kind] = find(/_ending_/).startTime; await removeEnding(m); }
+  m = null;
+  for (const kind of ["reverb", "echo", "tape", "riser", "hit", "reverb"]) { m = await put(kind, m); after[kind] = find(/_ending_/).startTime; assert.equal(find(/song/).outPoint, after[kind]); }
+  assert.deepEqual(after, alone, "the same place as the first time");
+  comp.time = 30;
+  m = await loadMusic({ again: m });
+  await applyEnding(m, makeEnding(m, { kind: "reverb" }));
+  assert.ok(find(/_ending_/).startTime > 28 && find(/song/).outPoint === find(/_ending_/).startTime, "the music is longer again when the stop comes later");
+  assert.ok(find(/_ending_/).outPoint - find(/_ending_/).inPoint < 9, "the ending holds no long piece of the music");
+  await removeEnding(await loadMusic({ again: m }));
+  assert.deepEqual(whole(), [["song.wav", 0, 40]]);
+});
+
+test("music moved together with its ending, or alone, comes back whole", async () => {
+  for (const [name, both, by] of [["together", true, 7], ["together", true, -3], ["alone", false, 5], ["alone", false, -12]]) {
+    const { comp, find, user, put, whole } = ending();
+    comp.time = 20.1;
+    const m = await put("reverb");
+    user(() => { find(/song/).startTime += by; if (both) find(/_ending_/).startTime += by; });
+    const now = await currentMusic(m);
+    assert.ok(now.old, `${name} ${by}: the ending is still known`);
+    assert.ok(Math.abs(now.stop - m.stop - by) < 0.03, `the stop moves with the music: ${m.stop} to ${now.stop}`);
+    await removeEnding(now);
+    assert.deepEqual(whole(), [["song.wav", by, 40 + by]], `${name} ${by}`);
+  }
+});
+
+test("what is on the timeline counts, not what the panel remembers", async () => {
+  const { host, comp, find, user, put, whole } = ending();
+  comp.time = 20.1;
+  // Opened, then moved, then applied: the ending continues the music where it now is.
+  let m = await loadMusic();
+  user(() => (find(/song/).startTime += 6));
+  comp.time = 3;
+  let now = await currentMusic(m);
+  assert.ok(Math.abs(now.stop - m.stop - 6) < 0.03, `${m.stop} to ${now.stop}`);
+  assert.equal(await currentMusic(now), now, "nothing changed, nothing is read again");
+  // Undone by the user: there is no ending to take away, and a new one can be put.
+  m = await put("reverb", now);
+  user(() => { find(/_ending_/).remove(); find(/song/).outPoint = 46; });
+  now = await currentMusic(m);
+  assert.equal(now.old, null);
+  await removeEnding(now);
+  assert.deepEqual(whole(), [["song.wav", 6, 46]]);
+  // Layers added above change every number.
+  m = await put("echo", now);
+  user(() => host.comp.layers.add({ name: "title.png", duration: 5, hasVideo: true, hasAudio: false }));
+  await removeEnding(await currentMusic(m));
+  assert.deepEqual(whole().slice(1), [["song.wav", 6, 46]]);
 });
 
 for (const options of [{}, { ignoresResolution: true, windows: true }]) test(`a whole run${options.windows ? " on Windows, where saved frames ignore the resolution" : ""}: found, chosen, treated, placed and faded`, async () => {

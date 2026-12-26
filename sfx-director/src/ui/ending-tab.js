@@ -1,5 +1,5 @@
 import { ENDINGS, NEEDS_SOUND } from "../core/ending.js";
-import { applyEnding, gatherSounds, hearEnding, lengthRange, loadMusic, makeEnding, removeEnding } from "../ending.js";
+import { applyEnding, currentMusic, gatherSounds, hearEnding, lengthRange, loadMusic, makeEnding, removeEnding } from "../ending.js";
 import { playPreview } from "../premiere/preview.js";
 import { chooseFolder } from "../services/library.js";
 import { sleep } from "../services/host.js";
@@ -43,6 +43,12 @@ export function endingTab(app) {
     state.made = { key, ...makeEnding(music, { kind, length, amount: o.amount, sounds: found.sounds }), names: found.names, missing: from === "folder" && Object.keys(found.sounds).length < NEEDS_SOUND[kind].length };
     return state.made;
   }
+  /** The music as it is on the timeline now, before anything is changed there. */
+  const refresh = async () => {
+    const now = await currentMusic(state.music);
+    if (now !== state.music) take(now);
+    return now;
+  };
   const listen = () =>
     app.guard(async () => {
       const made = await make();
@@ -58,15 +64,15 @@ export function endingTab(app) {
   };
   const apply = () =>
     app.guard(async () => {
-      const { music } = state, made = await make(), result = await applyEnding(music, made);
+      const music = await refresh(), made = await make(), result = await applyEnding(music, made);
       const notes = [t("end.applied", { name: t(`end.${made.kind}`), time: clock(music.stop) }), !result.kept && t("end.volume"), result.extras > 0 && t("end.effects")].filter(Boolean).join(" ");
-      take(await loadMusic({ ...s(), again: music }), notes);
+      take(await loadMusic({ ...s(), again: music, keep: true }), notes);
       draw();
       app.scrollTop();
     });
   const restore = () =>
     app.guard(async () => {
-      const { music } = state;
+      const music = await refresh();
       try {
         await removeEnding(music);
       } catch (error) {
@@ -74,7 +80,7 @@ export function endingTab(app) {
         draw();
         throw error;
       }
-      take(await loadMusic({ ...s(), again: music }), t("end.restored"));
+      take(await loadMusic({ ...s(), again: music, keep: true }), t("end.restored"));
       draw();
       app.scrollTop();
     });

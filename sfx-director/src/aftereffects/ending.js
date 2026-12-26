@@ -3,6 +3,8 @@ import { log } from "../services/log.js";
 import { importFiles } from "./library.js";
 import { frameClock, transaction } from "./timeline.js";
 
+/** A layer can always be made longer again, and moves on its own. */
+export const LENGTHENS = true;
 export const playhead = async (comp) => Number(comp.time);
 /** Layers overlap freely, so only the end of the composition is a limit. */
 export const roomAfter = async (comp, clip, time) => Number(comp.duration) - time;
