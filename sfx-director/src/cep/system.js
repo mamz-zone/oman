@@ -109,7 +109,8 @@ globalThis.fetch = async (url, options) => {
   } catch (error) {
     // Some virus scanners sign connections themselves, and some networks need a proxy: the browser knows both from the
     // system. Only for errors before anything was sent, so nothing is ever paid for twice.
-    if (browserFetch && (error.syscall === "connect" || /CERT|SIGNATURE|certificate|ENOTFOUND|EAI_AGAIN/i.test(`${error.code} ${error.message}`))) return browserFetch(url, options);
+    // Newer versions of Node try several addresses and hand over all their errors as one.
+    if (browserFetch && ([].concat(error.errors || error).every((e) => e.syscall === "connect") || /CERT|SIGNATURE|certificate|ENOTFOUND|EAI_AGAIN/i.test(`${error.code} ${error.message}`))) return browserFetch(url, options);
     throw error;
   }
 };

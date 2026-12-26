@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
+import { normalize } from "node:path";
 import https from "node:https";
 import vm from "node:vm";
 import { build } from "esbuild";
@@ -29,9 +30,9 @@ await new Promise((r) => server.listen(0, r));
 test.after(() => { server.closeAllConnections(); server.close(); });
 const at = (p) => `https://localhost:${server.address().port}${p}`;
 
-function panel({ trusted = true, dialog } = {}) {
+function panel({ trusted = true, dialog, system = "linux", web } = {}) {
   const asked = [], require = createRequire(import.meta.url), agent = new https.Agent(trusted ? { ca: cert } : {});
-  const node = (name) => (name === "https" ? { request: (url, o, done) => https.request(url, { ...o, agent }, done) } : name === "process" ? { ...process, env: { ...process.env, APPDATA: home }, versions: process.versions } : name === "os" ? { ...require("os"), homedir: () => home, tmpdir: () => home, platform: () => "linux", release: () => "1" } : require(name));
+  const node = (name) => (name === "https" ? web || { request: (url, o, done) => https.request(url, { ...o, agent }, done) } : name === "process" ? { ...process, env: { ...process.env, APPDATA: home }, versions: process.versions } : name === "os" ? { ...require("os"), homedir: () => home, tmpdir: () => home, platform: () => system, release: () => "1" } : require(name));
   const window = { require: node, location: { pathname: `${encodeURI(root)}index.html` }, navigator: { userAgent: "Chrome/99.0" }, document: { createElement() {}, readyState: "complete" }, console, setTimeout, clearTimeout, Uint8Array, TextEncoder,
     fetch: async (url) => (asked.push(url), { ok: true, status: 200, browser: true }), __adobe_cs__: { getHostEnvironment: () => JSON.stringify({ appVersion: "25.1" }) }, cep: { fs: { showOpenDialogEx: () => dialog } } };
   window.globalThis = window;
@@ -64,6 +65,29 @@ test("the browser takes over where only the system knows the certificate or the 
   assert.equal(asked.length, 2);
 });
 
+test("a connection refused at every address goes to the browser; one lost later does not", async () => {
+  const fail = (error) => ({ request: () => ({ on(name, f) { if (name === "error") setTimeout(() => f(error)); }, end() {} }) });
+  const refused = (syscall) => Object.assign(new Error("x"), { code: "ECONNREFUSED", syscall }), several = (...list) => Object.assign(new AggregateError(list), { code: "ECONNREFUSED" });
+  const { fetch, asked } = panel({ web: fail(several(refused("connect"), refused("connect"))) });
+  assert.equal((await fetch("https://localhost/")).browser, true);
+  assert.equal(asked.length, 1);
+  const later = panel({ web: fail(several(refused("connect"), refused("read"))) });
+  await assert.rejects(later.fetch("https://localhost/"));
+  assert.deepEqual(later.asked, []);
+});
+
+test("Windows encrypts a key, and another panel can open it", { skip: process.platform !== "win32" }, async () => {
+  const { secureStorage } = panel({ system: "win32" }).uxp.storage, secret = "sk_مفتاح-123";
+  await secureStorage.setItem("elevenKey", secret);
+  const written = readFileSync(`${home}/SFX Director/keys.json`, "utf8");
+  for (const form of [secret, Buffer.from(secret).toString("base64")]) assert.ok(!written.includes(form));
+  assert.ok(JSON.parse(written).elevenKey.length > 100);
+  const next = panel({ system: "win32" }).uxp.storage.secureStorage;
+  assert.equal(Buffer.from(await next.getItem("elevenKey")).toString(), secret);
+  await next.removeItem("elevenKey");
+  await assert.rejects(panel({ system: "win32" }).uxp.storage.secureStorage.getItem("elevenKey"));
+});
+
 test("without encryption a key is never written down; chosen folders keep their names", async () => {
   const { uxp } = panel({ dialog: { err: 0, data: ["/tmp/أصوات 100% a%20b"] } }), { secureStorage, localFileSystem } = uxp.storage;
   await secureStorage.setItem("elevenKey", "secret-123");
@@ -72,7 +96,7 @@ test("without encryption a key is never written down; chosen folders keep their 
   for (const f of written) assert.ok(!readFileSync(`${f.parentPath}/${f.name}`, "utf8").includes("secret-123"), f.name);
   await secureStorage.removeItem("elevenKey");
   await assert.rejects(secureStorage.getItem("elevenKey"));
-  assert.equal((await localFileSystem.getFolder()).nativePath, "/tmp/أصوات 100% a%20b");
+  assert.equal((await localFileSystem.getFolder()).nativePath, normalize("/tmp/أصوات 100% a%20b"));
   assert.equal(panel({ dialog: { err: 0, data: [] } }).uxp.host.version, "25.1");
   assert.equal(await panel({ dialog: { err: 0, data: [] } }).uxp.storage.localFileSystem.getFolder(), null);
 });

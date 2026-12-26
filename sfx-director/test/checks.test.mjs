@@ -86,9 +86,9 @@ test("After Effects never speaks of Premiere, sequences or tracks", () => {
 
 test("every part of the program is reached by a check", () => {
   // Following the imports from the checks must lead to every module except the panel itself.
-  const seen = new Set(), walk = (file) => { if (seen.has(file)) return; seen.add(file); for (const [, p] of readFileSync(file, "utf8").matchAll(/from "(\.[^"]+)"/g)) walk(resolve(dirname(file), p)); };
+  const seen = new Set(), plain = (file) => file.replace(/\\/g, "/"), walk = (file) => { if (seen.has(plain(file))) return; seen.add(plain(file)); for (const [, p] of readFileSync(file, "utf8").matchAll(/from "(\.[^"]+)"/g)) walk(resolve(dirname(file), p)); };
   walk(`${root}src/diagnostics.js`);
   walk(`${root}src/aftereffects/checks.js`);
-  const missing = ["core", "services", "premiere", "aftereffects"].flatMap((d) => readdirSync(`${root}src/${d}`).map((f) => `${root}src/${d}/${f}`)).filter((f) => !seen.has(f) && !seen.has(f.replace("/aftereffects/", "/premiere/"))).map((f) => f.replace(root, ""));
+  const missing = ["core", "services", "premiere", "aftereffects"].flatMap((d) => readdirSync(`${root}src/${d}`).map((f) => plain(`${root}src/${d}/${f}`))).filter((f) => !seen.has(f) && !seen.has(f.replace("/aftereffects/", "/premiere/"))).map((f) => f.replace(plain(root), ""));
   assert.deepEqual(missing.filter((f) => !["src/core/plan.js", "src/core/score.js", "src/services/errors.js"].includes(f)), []);
 });
