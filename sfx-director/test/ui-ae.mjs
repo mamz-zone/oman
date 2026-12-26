@@ -1,4 +1,5 @@
 /** Drives the built panel for After Effects in Chromium against the mock After Effects. */
+import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -7,7 +8,7 @@ import { build } from "esbuild";
 import { TMP } from "./fixture.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const root = new URL("..", import.meta.url).pathname, shots = process.env.SHOTS || `${TMP}shots/`;
+const root = fileURLToPath(new URL("..", import.meta.url)), shots = process.env.SHOTS || `${TMP}shots/`;
 mkdirSync(shots, { recursive: true });
 ["pink", "brown", "white", "violet", "blue", "pink"].forEach((colour, i) => execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `anoisesrc=d=${1.2 + i * 0.2}:r=48000:a=0.8:c=${colour}:seed=${i + 1}`, "-af", `volume='exp(-pow((t-${0.6 + i * 0.1})/${0.18 + i * 0.05},2))':eval=frame,lowpass=f=${900 + i * 1500}`, "-ac", "2", `${TMP}ae-whoosh${i}.wav`]));
 // Uncompressed zlib and Node's Buffer are all the mock needs from Node.

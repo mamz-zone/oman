@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -5,7 +6,7 @@ import { encodePng } from "./mock-ae.mjs";
 import { decodePng } from "../src/core/png.js";
 import { suite } from "./ae-suite.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 test("reads PNG files of every kind After Effects writes, and knows an unfinished one", () => {
   const rgb = (x, y) => [(x * 9) % 256, (y * 13) % 256, (x * y) % 256];

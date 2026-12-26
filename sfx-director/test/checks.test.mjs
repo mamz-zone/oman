@@ -1,6 +1,8 @@
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { build } from "esbuild";
 import { useHost } from "../scripts/hosts.mjs";
 import { createAe } from "./mock-ae.mjs";
@@ -11,10 +13,10 @@ import { encodeWav } from "../src/core/wav.js";
 
 buildVideo();
 mkdirSync(TMP, { recursive: true });
-const root = new URL("..", import.meta.url).pathname, editions = {};
+const root = fileURLToPath(new URL("..", import.meta.url)), editions = {};
 for (const host of ["premiere", "aftereffects"]) {
   await build({ stdin: { contents: `export * from "./src/diagnostics.js"; export { loadSettings, saveSettings } from "./src/services/settings.js"; export { LANGUAGES, words, setLanguage, t } from "./src/ui/i18n.js";`, resolveDir: root }, plugins: [useHost(host)], bundle: true, format: "esm", platform: "node", external: ["premierepro", "aftereffects", "uxp"], outfile: `${TMP}checks-${host}.mjs`, logLevel: "error" });
-  editions[host] = await import(`${TMP}checks-${host}.mjs`);
+  editions[host] = await import(pathToFileURL(`${TMP}checks-${host}.mjs`).href);
 }
 // The film was made at 25 frames a second; Premiere stands at 50, unlike the sequence the checks edit in.
 const media = { premiere: (o) => createHost({ frameFile: async (f, ext) => readFileSync((ext === "bmp" ? bmpPath : jpgPath)(f >> 1)), voice: { name: "voice.wav", start: 0.5, end: 2 }, fps: 50, ...o }), aftereffects: (o) => createAe({ pixel: (f, u, v) => (f < 100 ? [40, 90 * u, 120] : [200, 120 * v, 60]), layers: [{ name: "B.mp4", start: 4, end: 12 }, { name: "A.mp4", start: 0, end: 4 }, { name: "voice.wav", audio: true, start: 1, end: 3 }], ...o }) };
@@ -84,7 +86,7 @@ test("After Effects never speaks of Premiere, sequences or tracks", () => {
 
 test("every part of the program is reached by a check", () => {
   // Following the imports from the checks must lead to every module except the panel itself.
-  const seen = new Set(), walk = (file) => { if (seen.has(file)) return; seen.add(file); for (const [, p] of readFileSync(file, "utf8").matchAll(/from "(\.[^"]+)"/g)) walk(new URL(p, `file://${file}`).pathname); };
+  const seen = new Set(), walk = (file) => { if (seen.has(file)) return; seen.add(file); for (const [, p] of readFileSync(file, "utf8").matchAll(/from "(\.[^"]+)"/g)) walk(resolve(dirname(file), p)); };
   walk(`${root}src/diagnostics.js`);
   walk(`${root}src/aftereffects/checks.js`);
   const missing = ["core", "services", "premiere", "aftereffects"].flatMap((d) => readdirSync(`${root}src/${d}`).map((f) => `${root}src/${d}/${f}`)).filter((f) => !seen.has(f) && !seen.has(f.replace("/aftereffects/", "/premiere/"))).map((f) => f.replace(root, ""));

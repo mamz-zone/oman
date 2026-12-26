@@ -1,0 +1,22 @@
+# SFX Director
+
+A panel for Premiere Pro and After Effects that scans the timeline and places, treats and fades real sound effects and music. `README.md` says what it does; this file is what to know before changing it.
+
+## Editions
+One source, three builds (`scripts/hosts.mjs`): Premiere UXP (`dist`), After Effects Beta UXP (`dist-ae`), stable After Effects CEP (`dist-cep`). The build swaps `src/premiere/X` for `src/aftereffects/X`, or `src/cep/X` if it exists. Every module in `src/premiere` needs a counterpart in `src/aftereffects` with the names that are used.
+
+## Rules
+- Nothing synthesises sound. Every stage transforms a recorded or generated sound.
+- `src/cep/host.jsx` is ES3 only. One call is one undo group.
+- Texts live in `src/ui/i18n.js`, with the same keys in Arabic and English. `src/ui/i18n-ae.js` replaces what names Premiere, a sequence or a track. Every check needs `ck.<id>` in both.
+- Placement must be exact to the frame. Count frames with the rate of the sequence being edited, never of another one.
+- Edit `src/`, never the bundled `index.js`.
+
+## Commands
+```bash
+npm install
+node scripts/build.mjs --fetch   # downloads the hearing model once into .cache/
+npm test                         # needs ffmpeg and openssl on the PATH
+npm run pack                     # needs ZXPSIGN for the stable After Effects edition
+```
+`test/runtime.test.mjs` rebuilds `dist*` without the hearing model: build again before packing. The version is in `package.json`, `package-lock.json` (twice) and `public/manifest.json`. Only `release/*-light.*` is committed.

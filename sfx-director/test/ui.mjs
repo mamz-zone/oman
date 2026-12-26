@@ -1,4 +1,5 @@
 /** Drives the built panel in Chromium against the mock Premiere and takes screenshots. */
+import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -7,7 +8,7 @@ import { buildVideo, bmpPath, jpgPath, TMP } from "./fixture.mjs";
 import { execFileSync } from "node:child_process";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const root = new URL("..", import.meta.url).pathname, shots = process.env.SHOTS || `${TMP}shots/`;
+const root = fileURLToPath(new URL("..", import.meta.url)), shots = process.env.SHOTS || `${TMP}shots/`;
 mkdirSync(shots, { recursive: true });
 buildVideo();
 if (!existsSync(`${TMP}hit.mp3`)) {

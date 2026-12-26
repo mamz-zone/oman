@@ -4,13 +4,14 @@
  * .cache/; it is too large for the repository. Without it the plugin still
  * works and judges sounds by their shape and names alone.
  */
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const REPOSITORY = "Xenova/clap-htsat-unfused", FILE = "onnx/audio_model_quantized.onnx", SHA = "3fcff2c8824e7bcb83a983f2a49edab3b60cbcf4872ac70efee517355173bd1f";
-const root = new URL("..", import.meta.url).pathname, cached = `${root}.cache/clap-audio-q8.onnx`;
+const root = fileURLToPath(new URL("..", import.meta.url)), cached = `${root}.cache/clap-audio-q8.onnx`;
 const good = () => existsSync(cached) && createHash("sha256").update(readFileSync(cached)).digest("hex") === SHA;
 
 export async function buildHearing({ out: target, fetchModel = false }) {

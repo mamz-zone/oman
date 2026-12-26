@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -9,7 +10,7 @@ import { build } from "esbuild";
 import { TMP } from "./fixture.mjs";
 
 /** What the older panel offers in place of the newer one: the web, keys, files and dialogs, over real connections and files. */
-const root = new URL("..", import.meta.url).pathname, home = `${TMP}cep home`;
+const root = fileURLToPath(new URL("..", import.meta.url)), home = `${TMP}cep home`;
 mkdirSync(home, { recursive: true });
 await build({ entryPoints: [`${root}src/cep/system.js`], bundle: true, format: "iife", outfile: `${TMP}system.js`, logLevel: "error" });
 execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", `${TMP}k.pem`, "-out", `${TMP}c.pem`, "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"], { stdio: "ignore" });

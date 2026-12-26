@@ -1,4 +1,5 @@
 /** Make the files people install: .ccx for Creative Cloud, and a folder with an installer for older After Effects. */
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { HOSTS } from "./hosts.mjs";
 
-const root = new URL("..", import.meta.url).pathname, { version } = JSON.parse(readFileSync(`${root}public/manifest.json`));
+const root = fileURLToPath(new URL("..", import.meta.url)), { version } = JSON.parse(readFileSync(`${root}public/manifest.json`));
 const list = (dir, at = "") => readdirSync(dir + at).sort().flatMap((n) => (statSync(dir + at + n).isDirectory() ? list(dir, `${at}${n}/`) : [at + n]));
 
 mkdirSync(`${root}release`, { recursive: true });
@@ -21,13 +22,13 @@ for (const host of Object.values(HOSTS)) {
 /**
  * After Effects opens an older panel only when its folder is signed, by anyone.
  * Adobe's own ZXPSignCmd does that; ZXPSIGN is the command that starts it, for
- * example "wine /path/ZXPSignCmd.exe".
+ * example "wine /path/ZXPSignCmd.exe". On Windows it is the path of the program.
  */
 function packFolder(dist, out) {
   if (!process.env.ZXPSIGN) return void console.log("Not packed: set ZXPSIGN to pack the edition for older After Effects");
   const id = "com.mamzzone.sfxdirector.classic", key = `${root}.cache/sign.p12`, password = "sfx-director", work = mkdtempSync(join(tmpdir(), "sfx-pack-"));
   // Short plain names inside one folder, because the tool may run through another system's path rules.
-  const sign = (...args) => execFileSync("sh", ["-c", `${process.env.ZXPSIGN} "$@"`, "sign", ...args], { cwd: work, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const program = process.env.ZXPSIGN, sign = (...args) => execFileSync(...(process.platform === "win32" ? [program, args] : ["sh", ["-c", `${program} "$@"`, "sign", ...args]]), { cwd: work, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   try {
     cpSync(dist, join(work, id), { recursive: true });
     if (!existsSync(key)) {

@@ -1,9 +1,10 @@
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { buildHearing } from "./hearing.mjs";
 import { HOSTS, useHost } from "./hosts.mjs";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
-const root = new URL("..", import.meta.url).pathname, light = process.argv.includes("--light"), only = process.argv.find((a) => HOSTS[a.replace("--", "")]);
+const root = fileURLToPath(new URL("..", import.meta.url)), light = process.argv.includes("--light"), only = process.argv.find((a) => HOSTS[a.replace("--", "")]);
 // The MP3 library also has Node-only file and hash helpers. The decoder never calls them.
 const withoutNode = {
   name: "without-node",

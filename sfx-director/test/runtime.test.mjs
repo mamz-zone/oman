@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
@@ -12,7 +13,7 @@ function uxpContext(extra = {}) {
   context.window = context;
   return context;
 }
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 execFileSync("node", [`${root}scripts/build.mjs`, "--light"]);
 mkdirSync(TMP, { recursive: true });
 

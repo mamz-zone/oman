@@ -1,8 +1,9 @@
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { decodeBmp, frameSignature } from "../src/core/bmp.js";
 
-export const TMP = new URL("./.tmp/", import.meta.url).pathname;
+export const TMP = fileURLToPath(new URL("./.tmp/", import.meta.url));
 export const FPS = 25;
 export const VIDEO_SECONDS = 12;
 

@@ -4,13 +4,14 @@
  * Effects itself is a stand-in. ELECTRON is the path of an Electron: version 12
  * is nearest to After Effects 2022-2024, version 18 to 2025 and later.
  */
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
 
-const root = new URL("..", import.meta.url).pathname, electron = process.env.ELECTRON, shots = process.env.SHOTS || `${root}test/.tmp/shots/`;
+const root = fileURLToPath(new URL("..", import.meta.url)), electron = process.env.ELECTRON, shots = process.env.SHOTS || `${root}test/.tmp/shots/`;
 if (!electron) {
   console.log("Skipped: set ELECTRON to the path of an Electron");
   process.exit(0);
@@ -32,7 +33,7 @@ writeFileSync(join(app, "package.json"), JSON.stringify({ name: "stand-in", main
 writeFileSync(join(app, "preload.js"), `
   const fs = require("fs"), path = require("path");
   if (location.protocol === "file:" && /index.html$/.test(location.pathname) && !/hearing/.test(location.pathname)) {
-    globalThis.__root = ${JSON.stringify(`file://${root}test/x.mjs`)};
+    globalThis.__root = ${JSON.stringify(pathToFileURL(`${root}test/x.mjs`).href)};
     // The script is taken from the package, not from the source.
     const read = fs.readFileSync;
     fs.readFileSync = (p, ...rest) => (/cep\\/host\\.jsx$/.test(String(p)) ? read(${JSON.stringify(join(panel, "host.jsx"))}, ...rest) : read(p, ...rest));
@@ -112,7 +113,7 @@ writeFileSync(join(app, "main.js"), `
     app.exit(0);
   });
 `);
-const { stdout, stderr } = spawnSync("xvfb-run", ["-a", electron, "--no-sandbox", app], { env: { ...process.env, TMPDIR: temporary, HOME: home, XDG_CONFIG_HOME: join(home, ".config") }, encoding: "utf8", timeout: 170000 }), line = stdout.split("\n").find((l) => l.startsWith("RESULT"));
+const { stdout, stderr } = spawnSync(...(process.platform === "win32" ? [electron, [app]] : ["xvfb-run", ["-a", electron, "--no-sandbox", app]]), { env: { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, ".config") }, encoding: "utf8", timeout: 170000 }), line = stdout.split("\n").find((l) => l.startsWith("RESULT"));
 const result = line ? JSON.parse(line.slice(6)) : { error: `No answer\n${stdout.slice(-1500)}\n${stderr.slice(-1500)}` };
 console.log(JSON.stringify(result, null, 1));
 const faults = [];

@@ -1,3 +1,4 @@
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -15,11 +16,11 @@ import { DEFAULT_SETTINGS } from "../src/services/settings.js";
 /** The same tests for both kinds of panel: the new one, and the older one that talks to a script. */
 export async function suite(edition) {
 const create = edition === "cep" ? createCep : createAe;
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 mkdirSync(TMP, { recursive: true });
 // The edition for After Effects, put together exactly as the package is.
 await build({ stdin: { contents: `export * from "./src/pipeline.js"; export * from "./src/clip.js"; export * from "./src/ending.js"; export { closeSounds } from "./src/services/sound-index.js"; export { readTimeline } from "./src/premiere/timeline.js"; export { HOST } from "./src/premiere/about.js";`, resolveDir: root }, plugins: [useHost(edition)], bundle: true, format: "esm", platform: "node", external: ["premierepro", "aftereffects", "uxp"], outfile: `${TMP}${edition}.mjs`, logLevel: "error" });
-const { Session, removeEarlier, applyToClip, loadSelectedClip, closeSounds, readTimeline, HOST, loadMusic, makeEnding, applyEnding, removeEnding } = await import(`${TMP}${edition}.mjs`);
+const { Session, removeEarlier, applyToClip, loadSelectedClip, closeSounds, readTimeline, HOST, loadMusic, makeEnding, applyEnding, removeEnding } = await import(pathToFileURL(`${TMP}${edition}.mjs`).href);
 
 let seed = 5;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
