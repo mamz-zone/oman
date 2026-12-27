@@ -5,7 +5,8 @@ import { PHRASES } from "../src/core/phrases.js";
 import { bestMeaning, meaningOf, support, surelyOther } from "../src/core/meaning.js";
 import { fitness, hear, namedAs } from "../src/core/ear.js";
 import { FRAMES, melPicture, tenSeconds } from "../src/hearing/mel.js";
-import { closeSounds, hearAll, hearFor, openSounds, understoodCount } from "../src/services/sound-index.js";
+import { closeSounds, folderCounts, hearAll, hearFor, heardCount, markUnusable, openSounds, understoodCount } from "../src/services/sound-index.js";
+import { listSounds } from "../src/services/library.js";
 import { resetHearing, startHearing, state, understand } from "../src/services/hearing.js";
 import { encodeWav } from "../src/core/wav.js";
 import { RATE } from "../src/core/dsp.js";
@@ -28,7 +29,7 @@ function setup({ included = true, says = () => "whoosh", start = "ready", files 
     body: { appendChild: (v) => { log.views++; v.parentNode = { removeChild: () => (v.parentNode = null) }; send(start === "ready" ? { hearing: "ready", ms: 3 } : { hearing: "failed", reason: "no engine" }); } },
   };
   host.dirs.add(root);
-  for (const [name, make] of Object.entries(files)) host.files.set(`${root}/${name}`, new Uint8Array(encodeWav({ sampleRate: RATE, channels: make() })));
+  for (const [name, make] of Object.entries(files)) name.split("/").slice(0, -1).reduce((at, part) => (host.dirs.add(`${at}/${part}`), `${at}/${part}`), root), host.files.set(`${root}/${name}`, new Uint8Array(encodeWav({ sampleRate: RATE, channels: make() })));
   resetHearing();
   closeSounds();
   return { host, root, log };
@@ -89,6 +90,43 @@ test("a sound the model fails on is skipped, and Stop works in between", async (
   const other = setup({ files: { "SK_1.wav": whoosh, "SK_2.wav": whoosh } }), next = await openSounds(other.root);
   let calls = 0;
   await assert.rejects(hearAll(next, { check: () => { if (++calls > 2) throw new Error("CANCELLED"); } }), /CANCELLED/);
+});
+
+/** Folders as deep as real collections: eight levels, folder names with dots, one large folder first. */
+const deep = () => Object.fromEntries([...Array.from({ length: 12 }, (_, i) => `A big pack/SK_${i}.wav`), "B/SK_20.wav", "C v1.25/x/SK_21.wav", "D/1/2/3/4/5/6/7/SK_22.wav", "SK_23.wav"].map((n) => [n, whoosh]));
+
+test("stopped half way, ear and model have been in every folder, and go on from there", async () => {
+  const { root, host, log } = setup({ files: deep() }), index = await openSounds(root);
+  assert.equal(index.files.length, 16);
+  let last = null;
+  await assert.rejects(hearAll(index, { onProgress: (p) => (last = p), check: () => { if (heardCount(index) >= 6) throw new Error("CANCELLED"); } }), /CANCELLED/);
+  const rows = Object.fromEntries(folderCounts(index).map((r) => [r.name, r]));
+  for (const name of ["A big pack", "B", "C v1.25", "D", ""]) assert.ok(rows[name].heard >= 1, `${name} was heard`);
+  assert.equal(rows.D.inside, 1);
+  assert.ok(understoodCount(index) >= 2 && last.all === 16 && last.able, "the model works while the ear goes on");
+  const next = await openSounds(root, { fresh: true }), known = heardCount(next), asked = log.heard;
+  assert.ok(known >= 6 && understoodCount(next) === understoodCount(index), "all of it was kept");
+  await hearAll(next, {});
+  assert.deepEqual([heardCount(next), understoodCount(next), log.heard], [16, 16, asked + 16 - understoodCount(index)], "every file, and none twice");
+  assert.equal((await listSounds(root)).filter((x) => x.source === "folder").length, 16, "the folder beside ElevenLabs is searched as deeply");
+  host.files.set(`${root}/B/_SK_20.wav`, Uint8Array.from([0, 5, 22, 7, ...new Array(300).fill(0)]));
+  assert.equal((await openSounds(root, { fresh: true })).files.length, 16, "a Mac companion file is no sound");
+});
+
+test("a run with enough sounds still gets to know more folders", async () => {
+  const { root } = setup({ files: { ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`A/whoosh ${i}.wav`, whoosh])), "B/deep/SK_1.wav": whoosh, "C/SK_2.wav": whoosh } }), index = await openSounds(root);
+  await hearFor(index, { whoosh: 1 }, { onProgress() {}, check() {} });
+  assert.ok(folderCounts(index).every((r) => r.heard === r.files && r.understood > 0));
+});
+
+test("a file without a sound in it is offered once at most", async () => {
+  const { root, host } = setup({ files: { "whoosh.wav": whoosh } });
+  host.files.set(`${root}/whoosh broken.wav`, new Uint8Array(20000));
+  const index = await openSounds(root), broken = index.files.find((f) => /broken/.test(f.name));
+  await markUnusable(index, broken.path, new Error("EIO: the device is not ready"));
+  assert.ok(!broken.f, "a drive that is away says nothing about the file");
+  await markUnusable(index, broken.path, new Error("UNSUPPORTED_AUDIO"));
+  assert.equal(fitness((await openSounds(root, { fresh: true })).files.find((f) => /broken/.test(f.name)), "whoosh"), null);
 });
 
 test("base64 matches Node in both directions", () => {

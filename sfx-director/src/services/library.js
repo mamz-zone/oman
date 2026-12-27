@@ -3,7 +3,7 @@ import { hash } from "./bytes.js";
 import { AppError } from "./errors.js";
 import { cleanPath, dataDir, ensureDir, exists, homeDir, join, readBytes, readRecord, writeBytes, writeRecord } from "./files.js";
 import { fs, sleep, uxp } from "./host.js";
-import { log } from "./log.js";
+import { findSounds } from "./sound-files.js";
 
 /**
  * Sounds the user already has, searched before anything is generated: every
@@ -39,28 +39,10 @@ export async function remember(bytes, { description, seconds, category, source }
   return id;
 }
 
+/** The user's own folder with everything inside it. */
 async function scanFolder(root) {
-  const out = [];
-  const walk = async (dir, depth, label) => {
-    let names = [];
-    try {
-      names = await fs().readdir(dir);
-    } catch (error) {
-      log("library", `Cannot read ${dir}`, error.message);
-      return;
-    }
-    for (const name of names) {
-      if (out.length >= 20000 || name.startsWith(".")) continue;
-      const path = join(dir, name);
-      if (AUDIO.test(name)) out.push({ id: `F${hash(path).slice(0, 10)}`, path, description: describeFile(name, label), source: "folder" });
-      else if (depth < 4 && !/\.[A-Za-z0-9]{2,5}$/.test(name)) {
-        const stat = await fs().lstat(path).catch(() => null);
-        if (stat && stat.isDirectory()) await walk(path, depth + 1, name);
-      }
-    }
-  };
-  if (root) await walk(root, 0, "");
-  return out;
+  const { files } = await findSounds(root);
+  return files.map(({ path, name, dir }) => ({ id: `F${hash(path).slice(0, 10)}`, path, description: describeFile(name, dir.split("/").pop()), source: "folder" }));
 }
 
 /** Every sound available now, newest recordings first. */

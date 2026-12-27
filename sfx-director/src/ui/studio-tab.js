@@ -4,7 +4,7 @@ import { GOALS, SOUND_KINDS, TYPE_FIELDS, goalFor, TYPE_IDS, levelSettings, reso
 import { COVERAGE, transitionMap } from "../core/transitions.js";
 import { POWER } from "../core/loudness.js";
 import { PRESET_IDS } from "../core/presets.js";
-import { Session, estimateCredits, knownScan, removeEarlier } from "../pipeline.js";
+import { Session, estimateCredits, knownScan, removeEarlier, resetScan } from "../pipeline.js";
 import { playPreview } from "../premiere/preview.js";
 import { activeContext, movePlayhead } from "../premiere/timeline.js";
 import { basename } from "../services/files.js";
@@ -13,7 +13,7 @@ import { openClaudeApp } from "../services/claude-code.js";
 import { sleep, uxp } from "../services/host.js";
 import { chooseFile, chooseFolder, downloadsFolder, pickFromElevenLabs } from "../services/library.js";
 import { canHear, state as hearingState } from "../services/hearing.js";
-import { hearAll, heardCount, openSounds, understoodCount } from "../services/sound-index.js";
+import { folderCounts, hearAll, heardCount, openSounds, understoodCount } from "../services/sound-index.js";
 import { button, field, h, mount, press, segmented, select, slider, toggle } from "./dom.js";
 import { COLORS, drawStrip } from "./draw.js";
 import { pan } from "./clip-tab.js";
@@ -115,11 +115,23 @@ export function studioTab(app) {
     });
   const listenToAll = () =>
     run(async () => {
-      const index = await openSounds(s.libraryFolder), all = index.files.length;
-      await hearAll(index, { check: () => { if (cancelled) throw Object.assign(new Error("CANCELLED"), { code: "CANCELLED" }); }, onProgress: () => report("listen", heardCount(index) / all, { kind: "all", count: heardCount(index), all }), onUnderstood: (n, of) => report("listen", n / of, { kind: "clapall", count: n, all: of }) });
+      const index = await openSounds(s.libraryFolder);
+      await hearAll(index, { check: () => { if (cancelled) throw Object.assign(new Error("CANCELLED"), { code: "CANCELLED" }); }, onProgress: (p) => report("listen", (p.able ? p.heard + p.understood : p.heard) / (p.all * (p.able ? 2 : 1)), { kind: "all", ...p }) });
       st.view = "setup";
       draw();
     }, "setup");
+
+  /** Every folder inside the chosen one, and how far the plugin has got to know it. */
+  function folderList(f) {
+    const rows = folderCounts(f), n = (v) => v.toLocaleString("en-US");
+    if (rows.length < 2 && !(rows[0] && rows[0].inside)) return null;
+    return [
+      h("div", { class: "row links" }, button(t(st.showFolders ? "from.folders.hide" : "from.folders", { n: new Set(f.files.map((x) => x.dir).filter(Boolean)).size }), () => { st.showFolders = !st.showFolders; draw(); }, { kind: "link" })),
+      st.showFolders && h("div", { class: "folders" }, rows.map((r) => h("div", { class: "folder" },
+        h("div", { class: "row" }, h("div", { class: "grow folder-name" }, r.name ? rtl(r.name) : t("from.root")), h("div", { class: "source-meta" }, r.inside ? t("from.inside", { n: r.inside }) : "")),
+        h("div", { class: "hint nomargin" }, t("from.row", { n: n(r.files), heard: n(r.heard), clap: n(r.understood) })),
+        h("div", { class: "energy" }, h("div", { class: "energy-fill", style: { width: `${Math.round(((r.heard + r.understood) / (2 * r.files)) * 100)}%` } })))))];
+  }
 
   function sourceSection() {
     const own = s.source === "folder", f = st.folder;
@@ -137,10 +149,37 @@ export function studioTab(app) {
           // Said once it is known: whether the model hears here, and how much it has understood.
           return h0.state === "unavailable" || !st.clap ? h("div", { class: "hint" }, t("clap.off")) : h("div", { class: "hint good" }, t("clap.on", { n: understoodCount(f).toLocaleString("en-US") }));
         })(),
-        f && heardCount(f) < f.files.length && h("div", { class: "row actions" }, button(t("from.listen"), listenToAll, { kind: "small" })),
+        f && folderList(f),
+        f && (heardCount(f) < f.files.length || (st.clap && hearingState().state !== "unavailable" && f.files.some((x) => !x.m && !x.f.silent))) && [h("div", { class: "row actions" }, button(t("from.listen"), listenToAll, { kind: "small" })), h("div", { class: "hint" }, t("from.listen.hint"))],
         h("div", { class: "hint" }, t("from.hint"))),
     ];
   }
+
+  /** Read the picture again from nothing, whatever was known. Works from every view; no sounds are made and nothing is paid for. */
+  const rescan = () =>
+    run(async () => {
+      const { timeline } = await Session.inspect(), session = new Session({ settings: { ...s }, keys: { ...app.keys }, report, isCancelled: () => cancelled }), scan = await session.scan(timeline);
+      // What was planned from the old reading goes; until here it was kept, so Stop loses nothing.
+      Object.assign(st, { source: timeline, known: await knownScan(timeline, s), plan: null, session: null, outcome: null, generated: false, view: "setup" });
+      draw();
+      app.scrollTop();
+      const saved = st.known && st.known.saved === scan.saved;
+      app.notify(t(saved ? "scan.done" : "scan.still", { shots: scan.film.shots.length }), saved ? "good" : "warn");
+    }, st.view);
+  /** Forget what was read, without reading it again now. */
+  const clearScan = () =>
+    app.guard(async () => {
+      const { timeline } = await Session.inspect();
+      await resetScan(timeline);
+      Object.assign(st, { source: timeline, known: null, plan: null, session: null, outcome: null, generated: false });
+      draw();
+      app.notify(t("scan.cleared"), "good");
+    });
+  const scanSection = () => [
+    h("div", { class: "section-title" }, t("scan.title")),
+    st.known ? h("div", { class: "note good" }, t("scan.known", { shots: st.known.film.shots.length })) : h("div", { class: "hint" }, t("scan.none")),
+    h("div", { class: "row actions" }, button(t(st.known ? "scan.again" : "scan.now"), rescan, { kind: "small" }), st.known && button(t("scan.clear"), clearScan, { kind: "small" })),
+  ];
 
   function setup() {
     const src = st.source, design = resolveDesign(s), withAudio = src ? src.audio.filter((a) => a.clips.length) : [];
@@ -154,7 +193,7 @@ export function studioTab(app) {
       missing && h("div", { class: "note warn row" }, h("div", { class: "grow" }, t(missing)), missing !== "need.folder" && button(t("need.open"), () => app.show("settings"), { kind: "small" })),
       !src && h("div", { class: "hint" }, t("source.none")),
       src && h("div", { class: "source row" }, h("div", { class: "grow source-name" }, src.name), h("div", { class: "source-meta" }, clock(src.duration)), h("div", { class: "source-meta" }, `${Math.round(src.fps * 100) / 100} fps`), button(t("run.refresh"), inspect, { kind: "small" })),
-      src && st.known && h("div", { class: "note good row" }, h("div", { class: "grow" }, t("scan.known", { shots: st.known.film.shots.length })), button(t("scan.again"), () => { st.rescan = true; st.known = null; draw(); }, { kind: "small" })),
+src && scanSection(),
       sourceSection(),
       h("div", { class: "section-title" }, t("goal.title")),
       h("div", { class: "chips" }, Object.keys(GOALS).map((id) => chip(t(`goal.${id}`), s.goal === id, () => set("goal")(id)))),
@@ -243,7 +282,9 @@ export function studioTab(app) {
     return [stageBox, h("div", { class: "row actions" }, button(t("run.cancel"), () => (cancelled = true)))];
   }
   function paintStage() {
-    const g = st.stage || { stage: "scan", fraction: 0 }, key = `${g.stage}|${g.rejected || ""}|${g.part || ""}|${g.kind || ""}|${g.all ? g.count >> 3 : ""}`;
+    const g = st.stage || { stage: "scan", fraction: 0 };
+    if (g.stage === "listen" && g.kind === "all") return paintListening(g);
+    const key = `${g.stage}|${g.rejected || ""}|${g.part || ""}|${g.kind || ""}|${g.all ? g.count >> 3 : ""}`;
     if (stageBox && key === stageShown && stageBox.bar) {
       stageBox.bar.style.width = `${Math.round(g.fraction * 100)}%`;
       return;
@@ -269,6 +310,23 @@ export function studioTab(app) {
     }
     const title = t(`stage.${g.stage}`) + (g.stage === "listen" && g.kind ? `: ${t(`listen.${g.kind}`)}${g.all ? ` ${g.count}/${g.all}` : ""}` : "") + (g.parts > 1 ? ` ${g.part}/${g.parts}` : "");
     mount(stageBox, h("div", { class: "stage-title" }, title), h("div", { class: "bar" }, bar));
+  }
+
+  /** The whole folder: how far the ear and the model are, where they are now, and how long it still takes. */
+  let painted = 0;
+  function paintListening(g) {
+    if (!stageBox || (stageShown === "folder" && Date.now() - painted < 250)) return;
+    stageShown = "folder";
+    painted = Date.now();
+    stageBox.bar = null;
+    const n = (v) => v.toLocaleString("en-US"), line = (label, count) => [h("div", { class: "row folder" }, h("div", { class: "grow" }, label), h("div", { class: "source-meta ltr" }, `${n(count)} / ${n(g.all)}`)), h("div", { class: "bar" }, h("div", { class: "bar-fill", style: { width: `${Math.round((count / g.all) * 100)}%` } }))];
+    mount(stageBox,
+      h("div", { class: "stage-title" }, t("listen.whole")),
+      line(t("listen.ear"), g.heard),
+      g.able && line(t("listen.model"), g.understood),
+      h("div", { class: "hint path" }, g.folder ? rtl(g.folder) : t("from.root")),
+      h("div", { class: "hint" }, g.seconds === null ? t("listen.measuring") : t("listen.left", { n: Math.max(1, Math.round(g.seconds / 60)) })),
+      h("div", { class: "hint" }, t("listen.keep")));
   }
 
   /** The same job through a terminal, for people who prefer it. The box can also be selected by hand. */
@@ -306,8 +364,7 @@ export function studioTab(app) {
       const { timeline } = await Session.inspect();
       st.source = timeline;
       st.session = new Session({ settings: { ...s }, keys: { ...app.keys }, report, isCancelled: () => cancelled });
-      await st.session.analyse({ timeline, voiceTracks: st.voice || [], notes: st.notes.trim(), rescan: !!st.rescan });
-      st.rescan = false;
+      await st.session.analyse({ timeline, voiceTracks: st.voice || [], notes: st.notes.trim() });
       st.plan = await st.session.plan();
       st.generated = false;
       st.outcome = null;
@@ -348,6 +405,7 @@ export function studioTab(app) {
       st.generated && h("div", { class: "note good" }, t("review.ready")),
       plan.concept ? [h("div", { class: "section-title" }, t("review.concept")), h("div", { class: "body" }, rtl(plan.concept))] : plan.summary && h("div", { class: "body" }, rtl(plan.summary)),
       filmReading(plan, session.film),
+      h("div", { class: "row links" }, button(t("scan.again"), rescan, { kind: "link" })),
       plan.sfx.some((x) => x.transition) && h("div", { class: "note good" }, t("pass.ready", { n: new Set(plan.sfx.filter((x) => x.transition).map((x) => x.transition.id)).size })),
       plan.unfilled > 0 && h("div", { class: "note warn" }, t("own.unfilled", { n: plan.unfilled })),
       plan.noMusic && h("div", { class: "note warn" }, t("own.nomusic")),
@@ -502,6 +560,7 @@ export function studioTab(app) {
       h("div", { class: "body" }, t("done.next")),
       // The picture is already read, so the other half can start at once.
       s.goal === "music" && button(t("done.addtransitions"), () => { app.update({ goal: "transitions" }); analyse(); }, { kind: "primary wide" }),
+      h("div", { class: "row links" }, button(t("scan.again"), rescan, { kind: "link" })),
       h("div", { class: "row actions" }, button(t("done.edit"), () => app.show("clip"), s.goal === "music" ? {} : { kind: "primary" }), button(t("run.again"), () => { st.view = "setup"; draw(); inspect(); })),
     ];
   }

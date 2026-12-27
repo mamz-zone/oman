@@ -27,14 +27,16 @@ import { bestFormat, generateMusic, generateSfx, getBalance } from "./services/e
 import { hash } from "./services/bytes.js";
 import { AppError } from "./services/errors.js";
 import { basename, ensureDir, join, readBytes, writeBytes } from "./services/files.js";
-import { findScan, saveScan, scanKey } from "./services/scan-cache.js";
+import { findScan, forgetScan, saveScan, scanKey } from "./services/scan-cache.js";
 import { listSounds, remember } from "./services/library.js";
 import { sleep } from "./services/host.js";
-import { hearFor, hearMusic, openSounds } from "./services/sound-index.js";
+import { hearFor, hearMusic, markUnusable, openSounds } from "./services/sound-index.js";
 import { log } from "./services/log.js";
 
 /** Seconds asked for beyond the length of a separate piece of music, for its crossfade. */
 const SPARE = 3;
+
+const rangeOf = (timeline, settings) => (settings.scope === "inout" && timeline.hasRange ? [timeline.inPoint, timeline.outPoint] : [0, timeline.duration]);
 
 /**
  * One analyse-plan-generate-place run. `report(stage, fraction, data)` feeds
@@ -79,13 +81,23 @@ export class Session {
       if (this.exporter) await this.exporter.close();
     }
   }
+  /** Read the picture alone, afresh: nothing is planned, generated or placed. */
+  async scan(timeline) {
+    this.timeline = timeline;
+    if (!timeline.clips.length) throw new AppError("NO_PICTURE");
+    try {
+      return await this.readPicture(rangeOf(timeline, this.settings), true);
+    } finally {
+      if (this.exporter) await this.exporter.close();
+    }
+  }
 
   async read({ timeline, voiceTracks, notes, rescan = false }) {
     const { settings } = this, { fps } = timeline;
     this.timeline = timeline;
     this.design = resolveDesign(settings);
     if (this.design.transitions && !timeline.clips.length) throw new AppError("NO_PICTURE");
-    const range = settings.scope === "inout" && timeline.hasRange ? [timeline.inPoint, timeline.outPoint] : [0, timeline.duration];
+    const range = rangeOf(timeline, settings);
     this.range = { start: range[0], end: range[1] };
     this.speech = (await speechRanges(timeline.audio, voiceTracks)).filter((s) => s.end > range[0] && s.start < range[1]);
 
@@ -102,29 +114,7 @@ export class Session {
       log("library", `${offered.length} of ${all.length} stored sounds offered`);
     }
 
-    const exporter = (this.exporter = new FrameExporter(timeline)), startFrame = Math.round(range[0] * fps), endFrame = Math.max(startFrame + 2, Math.floor(range[1] * fps + 1e-3));
-    await exporter.prepare(scanKey(timeline));
-    // The picture is read once per edit: later runs, for music or for transitions, start from what is known.
-    let known = rescan ? null : await findScan(timeline, range, settings.density);
-    this.reused = !!known;
-    if (!known) {
-      this.report("scan", 0);
-      const density = exporter.pace ? await exporter.pace(settings.density, startFrame) : settings.density;
-      const scan = await scanTimeline({
-        getSignature: (f) => exporter.signature(f),
-        fps,
-        startFrame,
-        endFrame,
-        density,
-        edits: editPoints(timeline),
-        spans: timeline.transitions.map((t) => ({ from: Math.round(t.start * fps), to: Math.round(t.end * fps), name: t.name })),
-        isCancelled: this.isCancelled,
-        onProgress: (p) => this.report("scan", p),
-      });
-      const read = await readFilm({ events: scan.events, samples: scan.samples, fps, start: range[0], end: range[1], pause: async () => { await sleep(0); this.check(); } });
-      known = { start: range[0], end: range[1], density: settings.density, saved: Date.now(), events: scan.events, energy: scan.energy, film: read };
-      await saveScan(timeline, known);
-    }
+    const known = await this.readPicture(range, rescan), { exporter } = this, startFrame = Math.round(range[0] * fps), endFrame = Math.max(startFrame + 2, Math.floor(range[1] * fps + 1e-3));
     const whole = known.start >= range[0] - 1e-3 && known.end <= range[1] + 1e-3;
     const scan = (this.scan = whole ? known : { events: known.events.filter((e) => e.time >= range[0] && e.time < range[1]), energy: known.energy.slice(Math.floor(range[0] - known.start), Math.ceil(range[1] - known.start)) });
     const film = (this.film = whole ? known.film : cropFilm(known.film, range[0], range[1])), { design } = this;
@@ -180,6 +170,34 @@ export class Session {
         frames,
       });
     }
+  }
+
+  /** The picture is read once per edit: later runs, for music or for transitions, start from what is known. */
+  async readPicture(range, rescan) {
+    const { timeline, settings } = this, { fps } = timeline;
+    const exporter = (this.exporter = new FrameExporter(timeline)), startFrame = Math.round(range[0] * fps), endFrame = Math.max(startFrame + 2, Math.floor(range[1] * fps + 1e-3));
+    await exporter.prepare(scanKey(timeline));
+    let known = rescan ? null : await findScan(timeline, range, settings.density);
+    this.reused = !!known;
+    if (!known) {
+      this.report("scan", 0);
+      const density = exporter.pace ? await exporter.pace(settings.density, startFrame) : settings.density;
+      const scan = await scanTimeline({
+        getSignature: (f) => exporter.signature(f),
+        fps,
+        startFrame,
+        endFrame,
+        density,
+        edits: editPoints(timeline),
+        spans: timeline.transitions.map((t) => ({ from: Math.round(t.start * fps), to: Math.round(t.end * fps), name: t.name })),
+        isCancelled: this.isCancelled,
+        onProgress: (p) => this.report("scan", p),
+      });
+      const read = await readFilm({ events: scan.events, samples: scan.samples, fps, start: range[0], end: range[1], pause: async () => { await sleep(0); this.check(); } });
+      known = { start: range[0], end: range[1], density: settings.density, saved: Date.now(), events: scan.events, energy: scan.energy, film: read };
+      await saveScan(timeline, known);
+    }
+    return known;
   }
 
   context(job) {
@@ -259,6 +277,7 @@ export class Session {
         return;
       } catch (error) {
         log("sounds", `Could not use ${file.name}`, error.message);
+        await markUnusable(this.index, file.path, error);
       }
     }
     throw new AppError("NO_OTHER_FILE");
@@ -309,6 +328,7 @@ export class Session {
         await this.useFile(item, item.libraryId ? this.sounds.get(item.libraryId).path : item.file);
       } catch (error) {
         log("sounds", `Could not use ${item.file}`, error.message);
+        await markUnusable(this.index, item.file, error);
         try {
           await this.nextFile(plan, item);
         } catch (last) {
@@ -757,9 +777,10 @@ export class Session {
 
 /** When this edit was read before, or null: lets the panel say that no new scan is needed. */
 export async function knownScan(timeline, settings) {
-  const range = settings.scope === "inout" && timeline.hasRange ? [timeline.inPoint, timeline.outPoint] : [0, timeline.duration];
-  return findScan(timeline, range, settings.density);
+  return findScan(timeline, rangeOf(timeline, settings), settings.density);
 }
+/** Forget what was read of this edit; the next run starts from nothing. */
+export const resetScan = (timeline) => forgetScan(timeline);
 
 /** Remove what earlier runs placed, for a clean second attempt. */
 export async function removeEarlier(timeline, kinds = ["sfx", "music"]) {

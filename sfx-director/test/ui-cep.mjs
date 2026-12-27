@@ -68,6 +68,13 @@ async function person() {
   await press("ضعها على التايملاين");
   await until("the end", () => find("انتهى"));
   words("done"); await snap("3-done");
+  const placed = window.__host.layers().length;
+  await press("أعد تحليل التايملاين");
+  await until("the new reading", () => says("اكتمل تحليل التايملاين من جديد"));
+  await press("امسح التحليل");
+  await until("the cleared reading", () => says("لم يُحلل بعد"));
+  words("cleared"); await snap("7-cleared");
+  if (window.__host.layers().length !== placed) throw new Error("reading the picture changed the layers");
   const layers = window.__host.layers().map((l) => [l.name, +l.startTime.toFixed(2), l.hasAudio ? l.property("ADBE Audio Group").property("ADBE Audio Levels").numKeys : 0]);
   window.__host.files.set(`${window.__host.home}${window.__host.sep}Movies${window.__host.sep}song.wav`, new Uint8Array(window.__mock.encodeWav({ sampleRate: 48000, channels: window.__mock.song({ seconds: 11 }) })));
   window.__host.layers().forEach((l) => (l.selected = l.source.name === "song.wav"));

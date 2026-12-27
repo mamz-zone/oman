@@ -204,8 +204,8 @@ try {
   await page.evaluate(async () => {
     const h = window.__host, data = new Uint8Array(await (await window.__nativeFetch("/audio/hit.mp3")).arrayBuffer());
     if ((await window.__nativeFetch("/hearing/index.html")).ok) { h.dirs.add("plugin:/hearing"); h.files.set("plugin:/hearing/model.js", new Uint8Array(1)); }
-    ["/Users/me/Sounds", "/Users/me/Sounds/Whoosh"].forEach((d) => h.dirs.add(d));
-    for (let i = 0; i < 14; i++) h.files.set(`/Users/me/Sounds/${i < 9 ? "Whoosh/انتقال هوائي " : "رايزر "}${i}.mp3`, data);
+    ["/Users/me/Sounds", "/Users/me/Sounds/Whoosh", "/Users/me/Sounds/Whoosh/v1.25", "/Users/me/Sounds/Whoosh/v1.25/ناعم"].forEach((d) => h.dirs.add(d));
+    for (let i = 0; i < 14; i++) h.files.set(`/Users/me/Sounds/${i < 2 ? "Whoosh/v1.25/ناعم/انتقال " : i < 9 ? "Whoosh/انتقال هوائي " : "رايزر "}${i}.mp3`, data);
     h.modules.uxp.storage.localFileSystem.getFolder = async () => ({ nativePath: "/Users/me/Sounds" });
   });
   await click("تشغيل جديد");
@@ -227,10 +227,37 @@ try {
   await page.getByText(/رسم Fade in/).waitFor();
   expect((await page.evaluate(() => window.__host.audio.flatMap((t) => t.items).filter((i) => /^sfx_/.test(i.name) && i.levelKeys && i.levelKeys.length >= 2).length)) >= 2, "fades are drawn on the clips");
   await shot("20-folder-done");
+  // The picture can be read again from here, and its reading can be cleared: nothing on the timeline changes.
+  const clips = () => page.evaluate(() => JSON.stringify(window.__host.audio.map((t) => t.items.map((i) => [i.name, i.start])))), frames = () => page.evaluate(() => window.__host.log.frames), kept = await clips(), read = await frames();
+  await click("أعد تحليل التايملاين");
+  await page.getByText(/اكتمل تحليل التايملاين من جديد/).waitFor({ timeout: 40000 });
+  expect((await frames()) > read + 10, "the picture is read again");
+  await shot("21-scanned-again", true); await noOverflow("scanned again");
+  await click("امسح التحليل");
+  await page.getByText("مُسح التحليل المحفوظ").waitFor();
+  await page.getByText("لم يُحلل بعد").waitFor();
+  await shot("22-scan-cleared", true); await noOverflow("scan cleared");
+  await click("حلّل التايملاين الآن");
+  await page.getByText(/اكتمل تحليل التايملاين من جديد/).waitFor({ timeout: 40000 });
+  expect((await clips()) === kept, "the sounds on the timeline stay");
+  await click("شاهد المجلدات الفرعية (2)");
+  await page.getByText("بداخله 1 مجلد").waitFor();
+  await shot("23-folders", true); await noOverflow("folders");
   expect((await page.evaluate(() => window.__calls)) === calls, "no request leaves the computer");
-  await click("تشغيل جديد");
-  await click("استمع إلى المجلد كاملًا").catch(() => {});
-  await page.getByText("14 ملف صوتي").waitFor();
+  // New files in a deep folder: the whole folder is listened to, by the ear and the model.
+  await page.evaluate(() => {
+    const h = window.__host, data = h.files.get("/Users/me/Sounds/رايزر 13.mp3"), deep = "/Users/me/Sounds/حزمة/أ/ب/ج/د/هـ/و";
+    deep.split("/").slice(4).reduce((at, x) => (h.dirs.add(`${at}/${x}`), `${at}/${x}`), "/Users/me/Sounds");
+    for (let i = 0; i < 16; i++) h.files.set(`${deep}/SK_${i}.mp3`, data);
+  });
+  await page.locator(".btn", { hasText: "اختيار" }).click();
+  await page.getByText("30 ملف صوتي").waitFor();
+  await click("استمع إلى المجلد كاملًا");
+  await page.getByText("سمعت الإضافة").waitFor();
+  await page.getByText(/الوقت المتبقي: نحو/).waitFor({ timeout: 60000 }).catch(() => {});
+  await shot("24-listening", true); await noOverflow("listening");
+  await page.getByText(/استمعت الإضافة إلى 30 منها/).waitFor({ timeout: 90000 });
+  await page.getByText(/وتعرّف حتى الآن على 30/).waitFor();
   await page.locator(".seg", { hasText: "ElevenLabs" }).first().click();
 
   await page.evaluate(() => { const i = window.__host.audio.flatMap((t) => t.items).filter((x) => x.name.startsWith("sfx_")).pop(); i.selected = true; });

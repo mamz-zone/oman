@@ -200,3 +200,8 @@ body {
 .ending-tag { font-size: 11px; color: #e9b949; margin: 0 4px; }
 .ending-tag.placed { color: #9ad17b; }
 .end-time { margin-bottom: 4px; }
+
+/* folders inside the chosen one */
+.folders { margin-top: 6px; }
+.folder { padding: 6px 0 2px 0; }
+.folder-name { color: #dcd7ce; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

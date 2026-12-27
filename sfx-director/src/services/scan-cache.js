@@ -15,19 +15,22 @@ export function scanKey(timeline) {
   return hash(JSON.stringify([VERSION, timeline.name, timeline.fps, timeline.width, timeline.height, items(timeline.clips), items(timeline.transitions), ...(timeline.look ? [timeline.look] : [])]));
 }
 const folder = async () => ensureDir(join(await dataDir(), "scans"));
+/** A long stretch without one change or movement is more likely a picture that could not be read than a film: never relied on. */
+const isStill = (scan) => !scan.events.length && !!scan.film && !scan.film.motion && scan.end - scan.start > 20;
 const covers = (scan, range, density) => scan && scan.start <= range[0] + 1e-3 && scan.end >= range[1] - 1e-3 && (RANK[scan.density] ?? 0) >= (RANK[density] ?? 1);
 
 /** The saved scan for this edit and range, or null. */
 export async function findScan(timeline, range, density) {
   try {
     const saved = await readJson(join(await folder(), `${scanKey(timeline)}.json`), null);
-    return covers(saved, range, density) ? saved : null;
+    return covers(saved, range, density) && !isStill(saved) ? saved : null;
   } catch {
     return null;
   }
 }
 
 export async function saveScan(timeline, scan) {
+  if (isStill(scan)) return;
   try {
     const dir = await folder();
     await writeText(join(dir, `${scanKey(timeline)}.json`), JSON.stringify(scan));

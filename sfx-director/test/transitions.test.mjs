@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { bmpPath, buildVideo, jpgPath } from "./fixture.mjs";
 import { createHost } from "./mock-host.mjs";
 import { DEFAULT_SETTINGS } from "../src/services/settings.js";
-import { Session, knownScan, removeEarlier } from "../src/pipeline.js";
+import { Session, knownScan, removeEarlier, resetScan } from "../src/pipeline.js";
+import { saveScan } from "../src/services/scan-cache.js";
 import { applyToClip, loadSelectedClip } from "../src/clip.js";
 import { decodeWav, encodeWav } from "../src/core/wav.js";
 import { RATE } from "../src/core/dsp.js";
@@ -100,6 +101,24 @@ test("a scan survives a restart, and changes with the edit but not with the soun
   assert.ok(await knownScan({ ...timeline, hasRange: true, inPoint: 2, outPoint: 9 }, { ...DEFAULT_SETTINGS, scope: "inout" }), "part of a known edit is known");
   assert.equal(await knownScan(timeline, { ...DEFAULT_SETTINGS, density: "every" }), null, "a finer scan was not made");
   assert.equal(await knownScan({ ...timeline, clips: timeline.clips.map((c, i) => (i ? { ...c, start: 3.2 } : c)) }, DEFAULT_SETTINGS), null);
+});
+
+test("the timeline can be read again, or its reading cleared, whenever the user asks", async () => {
+  const ctx = setup();
+  await ctx.go({ goal: "transitions" });
+  const { timeline } = await Session.inspect(), first = await knownScan(timeline, DEFAULT_SETTINGS), placed = ctx.clips("sfx_").length, exported = ctx.host.log.frames;
+  await new Promise((r) => setTimeout(r, 5));
+  const session = new Session({ settings: DEFAULT_SETTINGS, keys: { eleven: "", claude: "" }, report() {}, isCancelled: () => false }), again = await session.scan(timeline), kept = await knownScan(timeline, DEFAULT_SETTINGS);
+  assert.ok(ctx.host.log.frames > exported, "the picture is really read again");
+  assert.ok(kept.saved === again.saved && kept.saved > first.saved && again.film.shots.length === first.film.shots.length);
+  assert.equal(ctx.clips("sfx_").length, placed, "nothing on the timeline changes");
+  const stopped = new Session({ settings: DEFAULT_SETTINGS, keys: {}, report() {}, isCancelled: () => true });
+  await assert.rejects(stopped.scan(timeline), /CANCELLED/);
+  assert.equal((await knownScan(timeline, DEFAULT_SETTINGS)).saved, again.saved, "Stop keeps the old reading");
+  await resetScan(timeline);
+  assert.equal(await knownScan(timeline, DEFAULT_SETTINGS), null);
+  await saveScan(timeline, { ...again, events: [], start: 0, end: 60, film: { ...again.film, motion: 0 } });
+  assert.equal(await knownScan(timeline, DEFAULT_SETTINGS), null, "a picture without any movement is not relied on");
 });
 
 test("no idea and no sound is heard twice, even when the planner and ElevenLabs repeat themselves", async () => {
