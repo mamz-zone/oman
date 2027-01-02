@@ -107,7 +107,7 @@ const CHECKS = [
     need(await exists(ctx.settings.libraryFolder), `The folder is gone: ${ctx.settings.libraryFolder}`);
     const own = (ctx.own = await openSounds(ctx.settings.libraryFolder, { fresh: true }));
     if (!own.files.length) return warn(`No readable sounds in ${ctx.settings.libraryFolder}`);
-    return `${own.files.length} sounds, ${heardCount(own)} heard, ${understoodCount(own)} understood by CLAP, ${own.other} in formats that cannot be read`;
+    return `${own.files.length} sounds, ${heardCount(own)} heard, ${understoodCount(own)} understood by CLAP, ${own.told} known from the other program, ${own.other} in formats that cannot be read`;
   } },
   { id: "files.decode", group: "files", needs: "files.folder", run: async (ctx) => {
     if (!ctx.own || !ctx.own.files.length) return "Nothing to read";

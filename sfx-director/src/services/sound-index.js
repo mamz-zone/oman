@@ -1,9 +1,9 @@
 import { decodeAudio } from "../core/decode.js";
 import { fitness, hear, namedAs, quickStereo } from "../core/ear.js";
 import { meaningOf } from "../core/meaning.js";
-import { hash } from "./bytes.js";
 import { AppError } from "./errors.js";
-import { dataDir, ensureDir, join, readBytes, readRecord, writeRecord } from "./files.js";
+import { readBytes } from "./files.js";
+import { openHeard } from "./heard-store.js";
 import { startHearing, understand } from "./hearing.js";
 import { sleep } from "./host.js";
 import { log } from "./log.js";
@@ -14,26 +14,27 @@ import { findSounds, spread } from "./sound-files.js";
  * longer, so it goes where it is needed first and is remembered: every run
  * knows the collection better, and nothing is listened to twice.
  */
-const VERSION = 1;
 let open = null;
 
 /** Open a folder: its files with what is already known about them. Fails when it cannot be read. */
 export async function openSounds(root, { onProgress = () => {}, fresh = false } = {}) {
   if (!root) throw new AppError("NO_SOUND_FOLDER");
   if (open && open.root === root && !fresh && Date.now() - open.listed < 60000) return open;
-  const store = join(await ensureDir(join(await dataDir(), "sounds")), `${hash(root)}.json`), saved = await readRecord(store, {}), known = saved.version === VERSION && saved.heard ? saved.heard : {};
-  const { files, other, unread } = await findSounds(root, { onProgress });
+  const store = await openHeard(root), { files, other, unread } = await findSounds(root, { onProgress });
   if (!files.length) throw new AppError(unread ? "SOUND_FOLDER_UNREADABLE" : "SOUND_FOLDER_EMPTY", root);
+  let told = 0;
   for (const file of files) {
     file.named = namedAs(file.name, file.folders);
-    const old = known[file.key];
-    if (old && (!file.size || !old.s || old.s === file.size)) {
-      file.f = old.f;
-      if (old.e) { file.e = old.e; file.m = meaningOf(old.e); }
-    }
+    const old = store.about(file);
+    if (!old) continue;
+    file.f = old.f;
+    if (old.e) { file.e = old.e; file.m = meaningOf(old.e); }
+    if (old.told) told++;
   }
-  open = { root, store, files, other, unread, listed: Date.now() };
-  log("sounds", `${files.length} files, ${files.filter((f) => f.f).length} known by ear`, other ? `${other} in formats that cannot be read` : "");
+  open = { root, store, files, other, unread, told, listed: Date.now() };
+  // Heard by an earlier version, which kept it to itself.
+  if (store.unshared) await save(open);
+  log("sounds", `${files.length} files, ${files.filter((f) => f.f).length} known by ear`, [told && `${told} from the other program`, other && `${other} in formats that cannot be read`].filter(Boolean).join(", "));
   return open;
 }
 
@@ -55,11 +56,7 @@ export function folderCounts(index) {
   return [...tops.values()].map((r) => ({ ...r, inside: r.inside.size }));
 }
 
-async function save(index) {
-  const heard = {};
-  for (const file of index.files) if (file.f) heard[file.key] = { s: file.size, f: file.f, ...(file.e ? { e: file.e } : {}) };
-  await writeRecord(index.store, { version: VERSION, heard }).catch((error) => log("sounds", "Could not store what was heard", error.message));
-}
+const save = (index) => index.store.save(index.files);
 
 /** The start of a file, decoded: enough to know it by. */
 async function openStart(file) {

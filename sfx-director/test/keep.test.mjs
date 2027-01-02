@@ -9,7 +9,8 @@ import { Session, estimateCredits, removeEarlier } from "../src/pipeline.js";
 import { applyToClip, loadSelectedClip } from "../src/clip.js";
 import { applyEnding, loadMusic, makeEnding, removeEnding } from "../src/ending.js";
 import { openLibrary } from "../src/services/registry.js";
-import { closeSounds, hearAll, heardCount, openSounds } from "../src/services/sound-index.js";
+import { hash } from "../src/services/bytes.js";
+import { closeSounds, hearAll, heardCount, markUnusable, openSounds } from "../src/services/sound-index.js";
 import { encodeWav } from "../src/core/wav.js";
 import { RATE } from "../src/core/dsp.js";
 import { readTimeline, speechRanges } from "../src/premiere/timeline.js";
@@ -187,4 +188,52 @@ test("speech is found where it is, also when Premiere gives the speed in percent
 test("the estimate counts the extra music asked for between separate pieces", () => {
   const plan = { sfx: [], music: [{ start: 0, end: 10 }, { start: 10, end: 20 }] }, cost = (musicShape) => estimateCredits(plan, { ...DEFAULT_SETTINGS, musicShape }).musicSeconds;
   assert.deepEqual([cost("score"), cost("tracks")], [20, 26]);
+});
+
+/** The same computer and sound folder, seen from another program with a data folder of its own. */
+const from = (host, name) => { host.modules.uxp.storage.localFileSystem.getDataFolder = async () => ({ nativePath: `${host.home}/${name}` }); host.dirs.add(`${host.home}/${name}`); closeSounds(); };
+
+test("what one program heard is known to the other, and neither writes over the other's file", async () => {
+  const { host, root } = setup(), all = Object.keys(SOUNDS).length, files = () => [...host.files.keys()].filter((p) => /\/heard\/.*\.json$/.test(p));
+  await hearAll(await openSounds(root));
+  from(host, "ae");
+  const there = await openSounds(root);
+  assert.deepEqual([heardCount(there), there.told], [all, all]);
+  // The other one hears a new file; the first one learns it and keeps its own record as it was.
+  const [first] = files(), before = host.files.get(first);
+  host.files.set(`${root}/New whoosh.wav`, whoosh(0.7, 0.3));
+  await hearAll(await openSounds(root, { fresh: true }));
+  assert.deepEqual([files().length, host.files.get(first) === before], [2, true]);
+  from(host, "data");
+  const back = await openSounds(root);
+  assert.deepEqual([heardCount(back), back.told], [all + 1, 1]);
+  // A file that changed is not taken for the one that was heard.
+  host.files.set(`${root}/New whoosh.wav`, whoosh(0.9, 0.3));
+  assert.equal(heardCount(await openSounds(root, { fresh: true })), all);
+});
+
+test("sounds heard by an earlier version are kept and shared; a program's own verdict stays", async () => {
+  const { host, root } = setup(), all = Object.keys(SOUNDS).length;
+  await hearAll(await openSounds(root));
+  // As 2.5.1 left it: in the program's own folder, and nothing shared.
+  const [shared] = [...host.files.keys()].filter((p) => /\/heard\/.*\.json$/.test(p)), record = host.files.get(shared), old = `${host.home}/data/sounds/${hash(root)}.json`;
+  for (const p of [...host.files.keys()]) if (p.includes("/heard/")) host.files.delete(p);
+  host.files.set(old, record);
+  closeSounds();
+  assert.equal(heardCount(await openSounds(root)), all);
+  assert.ok(host.files.has(shared) && host.files.get(old) === record, "shared, and the old file is untouched");
+  from(host, "ae");
+  const there = await openSounds(root), one = there.files[0];
+  assert.equal(heardCount(there), all);
+  await markUnusable(there, one.path, new Error("UNSUPPORTED_AUDIO"));
+  assert.ok((await openSounds(root, { fresh: true })).files.find((f) => f.path === one.path).f.bad);
+  from(host, "data");
+  assert.ok(!(await openSounds(root)).files.find((f) => f.path === one.path).f.bad);
+});
+
+test("without the shared folder a program still remembers what it heard", async () => {
+  const { host, root } = setup(), write = host.modules.fs.writeFile;
+  host.modules.fs.writeFile = async (p, d, o) => { if (p.includes("/heard/")) throw new Error("EACCES"); return write(p, d, o); };
+  await hearAll(await openSounds(root));
+  assert.equal(heardCount(await openSounds(root, { fresh: true })), Object.keys(SOUNDS).length);
 });
