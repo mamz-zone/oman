@@ -157,7 +157,11 @@ try {
   await page.waitForFunction(() => /"engineer": "strong"/.test(new TextDecoder2().decode(window.__host.files.get("/Users/me/data/settings.json"))));
   await click("متوازن");
   await click("حلّل التايملاين");
-  await page.locator(".bar").waitFor(); await shot("4-running");
+  await page.locator(".loader").waitFor(); await shot("4-running");
+  // Leaving the page during a run and coming back finds the same run, still moving, and its Stop button.
+  await page.locator(".tab").nth(4).click();
+  await page.locator(".tab").nth(0).click();
+  await page.locator(".loader").waitFor();
   await page.getByText("ولّد الأصوات").waitFor({ timeout: 40000 });
   await shot("5-review", true); await noOverflow("review");
   await page.locator(".sound-name", { hasText: "ضربة الكشف" }).click();

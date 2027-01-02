@@ -32,7 +32,7 @@ async function check(host, options = {}, full = true) {
   globalThis.document = { body: { appendChild() {} }, createElement: () => { const on = {}; return { addEventListener: (e, f) => (on[e] = f), setAttribute: () => setTimeout(() => on.canplay && on.canplay(), 1), play() {}, pause() {}, remove() {} }; } };
   await edition.loadSettings();
   await edition.saveSettings(settings);
-  const ctx = { settings, keys: { eleven: "", claude: "" }, textMode: "ok", probeSlider: async () => "ok", auditLayout: () => [], describeInterface: () => "" }, before = mock.items ? mock.items.length : 0;
+  const ctx = { settings, keys: { eleven: "", claude: "" }, textMode: "ok", probeSlider: async () => "ok", probeMotion: async () => "ok", auditLayout: () => [], describeInterface: () => "" }, before = mock.items ? mock.items.length : 0;
   const results = await edition.runDiagnostics(ctx, { full, onResult() {} });
   return { mock, results, by: Object.fromEntries(results.map((r) => [r.id, r])), report: edition.buildReport(ctx, results, full), before };
 }
@@ -85,10 +85,11 @@ test("After Effects never speaks of Premiere, sequences or tracks", () => {
 });
 
 test("every part of the program is reached by a check", () => {
+  // src/core/progress.js is driven by "ui.motion", through the panel.
   // Following the imports from the checks must lead to every module except the panel itself.
   const seen = new Set(), plain = (file) => file.replace(/\\/g, "/"), walk = (file) => { if (seen.has(plain(file))) return; seen.add(plain(file)); for (const [, p] of readFileSync(file, "utf8").matchAll(/from "(\.[^"]+)"/g)) walk(resolve(dirname(file), p)); };
   walk(`${root}src/diagnostics.js`);
   walk(`${root}src/aftereffects/checks.js`);
   const missing = ["core", "services", "premiere", "aftereffects"].flatMap((d) => readdirSync(`${root}src/${d}`).map((f) => plain(`${root}src/${d}/${f}`))).filter((f) => !seen.has(f) && !seen.has(f.replace("/aftereffects/", "/premiere/"))).map((f) => f.replace(plain(root), ""));
-  assert.deepEqual(missing.filter((f) => !["src/core/plan.js", "src/core/score.js", "src/services/errors.js"].includes(f)), []);
+  assert.deepEqual(missing.filter((f) => !["src/core/plan.js", "src/core/score.js", "src/core/progress.js", "src/services/errors.js"].includes(f)), []);
 });

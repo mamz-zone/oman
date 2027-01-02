@@ -14,8 +14,11 @@ import { sleep, uxp } from "../services/host.js";
 import { chooseFile, chooseFolder, downloadsFolder, pickFromElevenLabs } from "../services/library.js";
 import { canHear, state as hearingState } from "../services/hearing.js";
 import { folderCounts, hearAll, heardCount, openSounds, understoodCount } from "../services/sound-index.js";
-import { button, field, h, mount, press, segmented, select, slider, toggle } from "./dom.js";
+import { button, check, field, h, mount, press, segmented, select, slider, toggle } from "./dom.js";
 import { COLORS, drawStrip } from "./draw.js";
+import { createLoader } from "./loader.js";
+import { enter, enterAll } from "./motion.js";
+import { createProgress, stepsOf } from "../core/progress.js";
 import { pan } from "./clip-tab.js";
 import { db, errorText, rtl, sec, t } from "./i18n.js";
 
@@ -31,7 +34,14 @@ export function studioTab(app) {
   const root = h("div", { class: "page" }), s = app.settings;
   const st = (app.studio = app.studio || { view: "setup", source: null, notes: "", voice: null, plan: null, session: null, info: null, open: null, stage: null });
   const set = (key) => (value) => { app.update({ [key]: value }); draw(); };
-  const draw = () => mount(root, ...[VIEWS[st.view]()].flat());
+  let seen = null;
+  /** The panel may have been left and opened again during a run: whoever draws, it is the page in front that changes. */
+  const draw = () => st.draw();
+  st.draw = () => {
+    mount(root, ...[VIEWS[st.view]()].flat());
+    if (seen && seen !== st.view) enterAll(root);
+    seen = st.view;
+  };
 
   /* ---------- setup ---------- */
 
@@ -116,10 +126,9 @@ export function studioTab(app) {
   const listenToAll = () =>
     run(async () => {
       const index = await openSounds(s.libraryFolder);
-      await hearAll(index, { check: () => { if (cancelled) throw Object.assign(new Error("CANCELLED"), { code: "CANCELLED" }); }, onProgress: (p) => report("listen", (p.able ? p.heard + p.understood : p.heard) / (p.all * (p.able ? 2 : 1)), { kind: "all", ...p }) });
-      st.view = "setup";
-      draw();
-    }, "setup");
+      await hearAll(index, { check: () => { if (st.cancelled) throw Object.assign(new Error("CANCELLED"), { code: "CANCELLED" }); }, onProgress: (p) => report("listen", (p.able ? p.heard + p.understood : p.heard) / (p.all * (p.able ? 2 : 1)), { kind: "all", ...p }) });
+      await arrive("setup");
+    }, "setup", "listen");
 
   /** Every folder inside the chosen one, and how far the plugin has got to know it. */
   function folderList(f) {
@@ -158,14 +167,14 @@ export function studioTab(app) {
   /** Read the picture again from nothing, whatever was known. Works from every view; no sounds are made and nothing is paid for. */
   const rescan = () =>
     run(async () => {
-      const { timeline } = await Session.inspect(), session = new Session({ settings: { ...s }, keys: { ...app.keys }, report, isCancelled: () => cancelled }), scan = await session.scan(timeline);
+      const { timeline } = await Session.inspect(), session = new Session({ settings: { ...s }, keys: { ...app.keys }, report, isCancelled: () => st.cancelled }), scan = await session.scan(timeline);
       // What was planned from the old reading goes; until here it was kept, so Stop loses nothing.
-      Object.assign(st, { source: timeline, known: await knownScan(timeline, s), plan: null, session: null, outcome: null, generated: false, view: "setup" });
-      draw();
+      Object.assign(st, { source: timeline, known: await knownScan(timeline, s), plan: null, session: null, outcome: null, generated: false });
+      await arrive("setup");
       app.scrollTop();
       const saved = st.known && st.known.saved === scan.saved;
       app.notify(t(saved ? "scan.done" : "scan.still", { shots: scan.film.shots.length }), saved ? "good" : "warn");
-    }, st.view);
+    }, st.view, "rescan");
   /** Forget what was read, without reading it again now. */
   const clearScan = () =>
     app.guard(async () => {
@@ -269,29 +278,32 @@ src && scanSection(),
 
   /* ---------- running ---------- */
 
-  let cancelled = false;
   const report = (stage, fraction, data) => {
     st.stage = { ...(st.stage && st.stage.stage === stage ? st.stage : {}), stage, fraction, ...data };
-    if (st.view === "running") paintStage();
+    if (st.progress) st.progress.report(stage, fraction);
+    if (st.view === "running") st.paint();
   };
+  /** The work is done: let the loader reach 100 %, then show what came of it. */
+  async function arrive(view) {
+    if (st.loader) await st.loader.finish();
+    st.view = view;
+    draw();
+  }
   let stageBox = null, stageShown = "";
   function running() {
     stageBox = h("div", {});
     stageShown = "";
     paintStage();
-    return [stageBox, h("div", { class: "row actions" }, button(t("run.cancel"), () => (cancelled = true)))];
+    return [st.loader && st.loader.el, stageBox, h("div", { class: "row actions" }, button(t("run.cancel"), () => (st.cancelled = true)))];
   }
   function paintStage() {
-    const g = st.stage || { stage: "scan", fraction: 0 };
+    const g = st.stage || { stage: st.first || "scan", fraction: 0 };
     if (g.stage === "listen" && g.kind === "all") return paintListening(g);
     const key = `${g.stage}|${g.rejected || ""}|${g.part || ""}|${g.kind || ""}|${g.all ? g.count >> 3 : ""}`;
-    if (stageBox && key === stageShown && stageBox.bar) {
-      stageBox.bar.style.width = `${Math.round(g.fraction * 100)}%`;
-      return;
-    }
+    if (!stageBox || key === stageShown) return;
     stageShown = key;
-    const bar = h("div", { class: "bar-fill", style: { width: `${Math.round(g.fraction * 100)}%` } });
-    stageBox.bar = bar;
+    const title = t(`stage.${g.stage}`) + (g.stage === "listen" && g.kind ? `: ${t(`listen.${g.kind}`)}${g.all ? ` ${g.count}/${g.all}` : ""}` : "") + (g.parts > 1 ? ` ${g.part}/${g.parts}` : "");
+    if (st.loader) st.loader.say(title);
     if (g.stage === "waiting") {
       const openApp = () => app.guard(() => openClaudeApp(g.root, "sfx", s.language), { alongside: true });
       mount(stageBox,
@@ -308,9 +320,9 @@ src && scanSection(),
       }
       return;
     }
-    const title = t(`stage.${g.stage}`) + (g.stage === "listen" && g.kind ? `: ${t(`listen.${g.kind}`)}${g.all ? ` ${g.count}/${g.all}` : ""}` : "") + (g.parts > 1 ? ` ${g.part}/${g.parts}` : "");
-    mount(stageBox, h("div", { class: "stage-title" }, title), h("div", { class: "bar" }, bar));
+    mount(stageBox);
   }
+  st.paint = paintStage;
 
   /** The whole folder: how far the ear and the model are, where they are now, and how long it still takes. */
   let painted = 0;
@@ -318,10 +330,9 @@ src && scanSection(),
     if (!stageBox || (stageShown === "folder" && Date.now() - painted < 250)) return;
     stageShown = "folder";
     painted = Date.now();
-    stageBox.bar = null;
+    if (st.loader) st.loader.say(t("listen.whole"));
     const n = (v) => v.toLocaleString("en-US"), line = (label, count) => [h("div", { class: "row folder" }, h("div", { class: "grow" }, label), h("div", { class: "source-meta ltr" }, `${n(count)} / ${n(g.all)}`)), h("div", { class: "bar" }, h("div", { class: "bar-fill", style: { width: `${Math.round((count / g.all) * 100)}%` } }))];
     mount(stageBox,
-      h("div", { class: "stage-title" }, t("listen.whole")),
       line(t("listen.ear"), g.heard),
       g.able && line(t("listen.model"), g.understood),
       h("div", { class: "hint path" }, g.folder ? rtl(g.folder) : t("from.root")),
@@ -345,14 +356,23 @@ src && scanSection(),
     ];
   };
 
-  async function run(work, back) {
-    cancelled = false;
+  /** Do a piece of work that takes a while, with the loader in front. `kind` tells which steps are coming. */
+  async function run(work, back, kind) {
+    // The loader of work that is still going on must not be replaced.
+    if (app.busy && st.view === "running") return;
+    const design = resolveDesign(s), own = s.source === "folder";
+    st.cancelled = false;
     st.view = "running";
     st.stage = null;
+    const steps = stepsOf({ run: kind, own, local: own && s.goal !== "custom", known: !!st.known, api: s.planner === "api", music: design.music !== "none", sounds: design.categories.length > 0, auto: s.autoMode });
+    st.first = steps[0];
+    st.progress = createProgress(steps);
+    st.loader = createLoader(st.progress).start();
     st.opened = false;
     draw();
     await app.idle();
-    const ok = await app.guard(work);
+    const ok = await app.guard(work, { quiet: true });
+    st.loader.stop();
     if (!ok) {
       st.view = back;
       draw();
@@ -363,7 +383,7 @@ src && scanSection(),
     run(async () => {
       const { timeline } = await Session.inspect();
       st.source = timeline;
-      st.session = new Session({ settings: { ...s }, keys: { ...app.keys }, report, isCancelled: () => cancelled });
+      st.session = new Session({ settings: { ...s }, keys: { ...app.keys }, report, isCancelled: () => st.cancelled });
       await st.session.analyse({ timeline, voiceTracks: st.voice || [], notes: st.notes.trim() });
       st.plan = await st.session.plan();
       st.generated = false;
@@ -374,11 +394,8 @@ src && scanSection(),
       if (s.autoMode && !needsFiles && (st.plan.sfx.length || st.plan.music.length)) {
         await generateNow();
         await placeNow();
-      } else {
-        st.view = "review";
-        draw();
-      }
-    }, "setup");
+      } else await arrive("review");
+    }, "setup", "analyse");
 
   async function generateNow() {
     st.session.settings = { ...s };
@@ -389,8 +406,7 @@ src && scanSection(),
   }
   async function placeNow() {
     st.placed = await st.session.place(st.plan);
-    st.view = "done";
-    draw();
+    await arrive("done");
   }
 
   /* ---------- review ---------- */
@@ -424,8 +440,8 @@ src && scanSection(),
         h("div", { class: "row" },
           button(t("run.back"), () => { st.view = "setup"; draw(); }),
           st.generated
-            ? button(t("review.place"), () => run(placeNow, "review"), { kind: "primary grow", disabled: nothing })
-            : button(t("review.generate"), () => run(async () => { await generateNow(); st.view = "review"; draw(); }, "review"), { kind: "primary grow", disabled: nothing || filesMissing }))),
+            ? button(t("review.place"), () => run(placeNow, "review", "place"), { kind: "primary grow", disabled: nothing })
+            : button(t("review.generate"), () => run(async () => { await generateNow(); await arrive("review"); }, "review", "generate"), { kind: "primary grow", disabled: nothing || filesMissing }))),
     ];
   }
 
@@ -445,7 +461,7 @@ src && scanSection(),
   function soundRow(item) {
     const open = st.open === item.id;
     const head = h("div", { class: "row sound-head" },
-      press({ class: `check${item.enabled ? " on" : ""}`, role: "checkbox", "aria-checked": String(item.enabled), "aria-label": t("item.enable"), onPress: () => { item.enabled = !item.enabled; draw(); } }),
+      check(item.enabled, () => { item.enabled = !item.enabled; draw(); }, t("item.enable")),
       press({ class: "time", onPress: () => app.guard(() => movePlayhead(item.time)) }, clock(item.time)),
       h("div", { class: "dot", style: { backgroundColor: COLORS[item.category] } }),
       press({ class: "grow sound-name", "aria-expanded": String(open), onPress: () => toggleDetails(item, open) }, rtl(item.label), h("div", { class: "sound-reason" }, rtl(item.reason) || t(`cat.${item.category}`)), item.libraryId && h("div", { class: "badge" }, t("lib.badge"))),

@@ -55,6 +55,7 @@ const CHECKS = [
 
   /* interface */
   { id: "ui.slider", group: "ui", run: async (ctx) => ctx.probeSlider() },
+  { id: "ui.motion", group: "ui", run: async (ctx) => ctx.probeMotion() },
   { id: "ui.layout", group: "ui", run: async (ctx) => {
     await sleep(150); // UXP measures new elements as 0x0 until it has drawn them
     const found = ctx.auditLayout();
@@ -260,6 +261,9 @@ const CHECKS = [
 export const checkIds = (full) => CHECKS.filter((c) => full || !c.full).map((c) => c.id);
 
 /** Run the checks. `onResult` receives each one as it finishes. */
+/** How many checks a run will make. */
+export const countChecks = (full) => CHECKS.filter((c) => full || !c.full).length;
+
 export async function runDiagnostics(ctx, { full, onResult, isCancelled = () => false }) {
   const results = [], failed = new Set();
   log("check", full ? "Full check started" : "Quick check started");

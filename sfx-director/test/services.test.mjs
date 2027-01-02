@@ -20,7 +20,7 @@ execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=1
 const SOUND = readFileSync(`${TMP}lib.mp3`);
 const frameFile = async (frame, ext) => readFileSync(framePath(frame, ext));
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
-const ui = { textMode: "marks on", probeSlider: async () => "line 300x4", auditLayout: () => [], describeInterface: () => "Panel 400x800" };
+const ui = { textMode: "marks on", probeSlider: async () => "line 300x4", probeMotion: async () => "60 frames", auditLayout: () => [], describeInterface: () => "Panel 400x800" };
 function setup(options = {}) {
   const host = createHost({ frameFile, ...options });
   globalThis.__sfxHost = host.modules;

@@ -10,8 +10,21 @@ import { clipTab } from "./ui/clip-tab.js";
 import { endingTab } from "./ui/ending-tab.js";
 import { settingsTab } from "./ui/settings-tab.js";
 import { studioTab } from "./ui/studio-tab.js";
+import { createLoader } from "./ui/loader.js";
+import { animate, calm, enter, glide, loop } from "./ui/motion.js";
+import { createProgress } from "./core/progress.js";
 
 const TABS = { studio: studioTab, clip: clipTab, ending: endingTab, check: checkTab, settings: settingsTab };
+
+const logo = () => h("img", { class: "logo", src: "brand/mark.png", alt: "" });
+
+/** Where the line under the tabs is and where it goes, measured before the page is drawn again. */
+function tabPlaces(root, from, to) {
+  const tabs = root.querySelectorAll(".tab"), bar = document.getElementById("tabs");
+  if (!bar || !tabs[from] || !tabs[to]) return null;
+  const edge = bar.getBoundingClientRect().left, place = (el) => { const r = el.getBoundingClientRect(); return { left: r.left - edge, width: r.width }; };
+  return { from: place(tabs[from]), to: place(tabs[to]) };
+}
 
 const app = {
   settings: { ...DEFAULT_SETTINGS },
@@ -50,11 +63,11 @@ const app = {
     const bar = document.getElementById("account");
     if (!bar) return;
     if (this.settings.source === "folder") {
-      return mount(bar, h("div", { class: "lamp ok" }), h("div", { class: "account-state" }, t("account.folder")));
+      return mount(bar, logo(), h("div", { class: "lamp ok" }), h("div", { class: "account-state" }, t("account.folder")));
     }
     const a = this.account, lamp = { ok: "ok", checking: "", none: "", offline: "warn" }[a.status] ?? "fail";
     const facts = a.status === "ok" ? [a.name && h("div", { class: "account-name" }, a.name), a.tier && h("div", { class: "account-meta" }, a.tier), a.limit > 0 && h("div", { class: "account-meta" }, t("account.left", { n: a.left.toLocaleString("en-US") }))] : null;
-    mount(bar, h("div", { class: `lamp ${lamp}` }), h("div", { class: "account-state" }, t(`account.${a.status}`)), h("div", { class: "row grow account-facts" }, facts),
+    mount(bar, logo(), h("div", { class: `lamp ${lamp}` }), h("div", { class: "account-state" }, t(`account.${a.status}`)), h("div", { class: "row grow account-facts" }, facts),
       ["none", "lost", "bad"].includes(a.status) && button(t("need.open"), () => this.show("settings"), { kind: "small" }),
       a.status === "offline" && button(t("account.retry"), () => this.verify(), { kind: "small" }));
   },
@@ -73,7 +86,23 @@ const app = {
   notify(message, kind = "bad") {
     const box = document.getElementById("notice");
     if (!box) return;
-    mount(box, message && h("div", { class: `note ${kind}`, role: "status" }, message));
+    const note = message && h("div", { class: `note ${kind}`, role: "status" }, message);
+    mount(box, note);
+    if (note) enter(note, { rise: -5 });
+  },
+  /** A line runs under the tabs while something is being done, once it takes long enough to be noticed. */
+  working(on) {
+    const mine = (this.work = on ? {} : null);
+    const line = () => document.getElementById("busy-run");
+    if (!on) return void (line() && (line().style.display = "none"));
+    setTimeout(() => {
+      let at = 0;
+      loop((seconds) => {
+        const run = line();
+        at = (at + seconds / 1.1) % 1;
+        if (run) Object.assign(run.style, { display: "block", left: `${(at * 130 - 30).toFixed(1)}%`, opacity: calm() ? "0.6" : "1" });
+      }, () => this.work === mine);
+    }, 300);
   },
   /** Resolves when the current operation, such as reading the timeline, has finished. */
   async idle() {
@@ -81,12 +110,14 @@ const app = {
   },
   /**
    * Run one operation at a time and turn any failure into a readable message.
-   * `alongside` is for small actions offered while a long one is running.
+   * `alongside` is for small actions offered while a long one is running;
+   * `quiet` is for work that shows its own progress.
    */
-  async guard(work, { alongside = false } = {}) {
+  async guard(work, { alongside = false, quiet = false } = {}) {
     if (this.busy && !alongside) return false;
     if (!alongside) this.busy = true;
     this.notify(null);
+    if (!alongside && !quiet) this.working(true);
     try {
       await work();
       return true;
@@ -97,7 +128,10 @@ const app = {
       this.notify(stopped ? errorText(error) : [h("div", { class: "grow" }, errorText(error)), button(t("err.details"), () => this.show("check"), { kind: "small" })], stopped ? "warn" : "bad row");
       return false;
     } finally {
-      if (!alongside) this.busy = false;
+      if (!alongside) {
+        this.busy = false;
+        this.working(false);
+      }
     }
   },
   scrollTop() {
@@ -106,17 +140,25 @@ const app = {
   },
 
   show(tab) {
+    const root = document.getElementById("app"), ids = Object.keys(TABS), slide = tab !== this.tab && !calm() && tabPlaces(root, ids.indexOf(this.tab), ids.indexOf(tab));
     this.tab = tab;
-    const root = document.getElementById("app");
     root.className = isRtl() ? "rtl" : "";
     mount(
       root,
-      h("div", { class: "tabs row", role: "tablist" }, Object.keys(TABS).map((id) => press({ class: `tab${id === tab ? " on" : ""}`, role: "tab", "aria-selected": String(id === tab), onPress: () => this.show(id) }, t(`tab.${id}`)))),
       h("div", { id: "account", class: "row" }),
+      h("div", { id: "tabs", class: "tabs row", role: "tablist" }, ids.map((id) => press({ class: `tab${id === tab ? " on" : ""}`, role: "tab", "aria-selected": String(id === tab), onPress: () => this.show(id) }, t(`tab.${id}`))), h("div", { class: "tab-line" })),
+      h("div", { id: "busy" }, h("div", { id: "busy-run" })),
       h("div", { id: "notice" }),
       h("div", { id: "scroll" }, TABS[tab](this)),
     );
     this.showAccount();
+    if (slide) {
+      const bar = document.getElementById("tabs");
+      bar.className = "tabs row moving";
+      glide(bar.querySelector(".tab-line"), slide.from, slide.to, "px", { end: () => (bar.className = "tabs row") });
+      // Tabs are changed often, so the page only fades, and briefly.
+      enter(document.getElementById("scroll").firstChild, { rise: 0, time: 140 });
+    }
   },
 
   /* ---------- measurements for the check tab ---------- */
@@ -165,6 +207,36 @@ const app = {
       area.removeChild(el);
     }
   },
+  /** Run the loader once from 0 to 100 % and see how the host draws movement: how many frames, and whether it can scale. */
+  async probeMotion() {
+    const progress = createProgress(["scan", "place"]), loader = createLoader(progress), box = h("div", { style: { width: "40px", height: "4px" } }), area = document.getElementById("scroll");
+    area.appendChild(loader.el);
+    area.appendChild(box);
+    try {
+      box.style.transform = "scale(0.5)";
+      await sleep(60);
+      const scaled = Math.abs(box.getBoundingClientRect().width - 20) < 2, began = Date.now();
+      let frames = 0;
+      await new Promise((resolve) => animate({ time: 400, draw: () => frames++, end: resolve }));
+      const rate = Math.round((frames / (Date.now() - began)) * 1000);
+      loader.start();
+      let last = 0;
+      for (const [step, part] of [["scan", 0.5], ["place", 0.5], ["scan", 0]]) {
+        const now = progress.report(step, part);
+        if (now < last) throw new Error(`The percentage went back from ${last} to ${now}`);
+        last = now;
+      }
+      await loader.finish();
+      const end = loader.el.getAttribute("aria-valuenow");
+      if (end !== "100") throw new Error(`The loader stopped at ${end} %`);
+      const detail = `${rate} frames a second from ${typeof requestAnimationFrame === "function" ? "requestAnimationFrame" : "timers"}, scaling ${scaled ? "works" : "not available, opacity is used"}${calm() ? ", less movement asked for" : ""}`;
+      return rate < 12 ? { status: "warn", detail } : detail;
+    } finally {
+      loader.stop();
+      area.removeChild(loader.el);
+      area.removeChild(box);
+    }
+  },
   /** Elements that collapsed to nothing or stick out of the panel. */
   auditLayout() {
     const area = document.getElementById("app"), edge = area.getBoundingClientRect(), found = [];
@@ -190,6 +262,14 @@ const app = {
 if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("error", (event) => logError("window", event.error || new Error(event.message)));
   window.addEventListener("unhandledrejection", (event) => logError("promise", event.reason));
+}
+
+/** The outline around what has the focus is for the keyboard; a click needs none. */
+if (typeof document !== "undefined" && document.addEventListener) {
+  const keys = (on) => () => document.body && (document.body.className = on ? "keys" : "");
+  document.addEventListener("keydown", keys(true));
+  document.addEventListener("pointerdown", keys(false));
+  document.addEventListener("mousedown", keys(false));
 }
 
 let started = false;

@@ -1,3 +1,6 @@
+import { isRtl } from "./i18n.js";
+import { animate, calm, enter, glide, moveOf, pressable, startMove, TIME } from "./motion.js";
+
 let direction = null;
 /** Set when the host shows direction marks as visible characters; text then relies on `dir`. */
 export const setTextDirection = (value) => (direction = value);
@@ -34,12 +37,14 @@ export function mount(parent, ...children) {
 /** A click target that also answers Enter and Space. */
 export function press(props, ...children) {
   const { onPress, disabled, class: cls = "", ...rest } = props;
+  let acted = null;
   const run = (event) => {
     if (disabled) return;
     event.preventDefault();
     onPress(event);
+    if (acted && event.type === "click") acted();
   };
-  return h(
+  const el = h(
     "div",
     {
       role: "button",
@@ -52,21 +57,53 @@ export function press(props, ...children) {
     },
     ...children,
   );
+  if (!disabled) acted = pressable(el);
+  return el;
 }
 
 export const button = (label, onPress, { kind = "", disabled } = {}) => press({ class: `btn ${kind}`, disabled, onPress }, label);
 
+/** One choice of a few. The mark slides from the old choice to the new one; the keyboard moves it at once. */
 export function segmented(options, value, onChange, cls = "") {
-  return h(
-    "div",
-    { class: `seg ${cls}`, role: "radiogroup" },
-    options.map(([id, label]) => press({ class: `seg-item${id === value ? " on" : ""}`, role: "radio", "aria-checked": String(id === value), onPress: () => id !== value && onChange(id) }, label)),
-  );
+  const count = options.length, key = `seg ${options.map(([, label]) => label).join("|")}`, name = `seg ${cls}`.trim();
+  const place = (id) => {
+    const i = options.findIndex(([x]) => x === id);
+    return ((isRtl() ? count - 1 - i : i) / count) * 100;
+  };
+  const thumb = h("div", { class: "seg-thumb", style: { width: `${100 / count}%` } });
+  const slide = (m) => {
+    box.className = `${name} moving`;
+    glide(thumb, { left: m.from }, { left: m.to }, "%", { since: m.at, end: () => (box.className = name) });
+  };
+  const choose = (id) => (event) => {
+    if (id === value) return;
+    if (event.type === "click" && !calm() && options.some(([x]) => x === value)) slide(startMove(key, place(value), place(id)));
+    onChange(id);
+  };
+  const box = h("div", { class: name, role: "radiogroup" },
+    h("div", { class: "seg-rail" }, thumb, options.map(([id, label]) => press({ class: `seg-item${id === value ? " on" : ""}`, role: "radio", "aria-checked": String(id === value), onPress: choose(id) }, label))));
+  const moving = moveOf(key, place(value));
+  if (moving) slide(moving);
+  return box;
 }
 
+const DOT = { off: 2, on: 18 };
 export function toggle(label, value, onChange) {
-  return press({ class: `toggle${value ? " on" : ""}`, role: "switch", "aria-checked": String(!!value), onPress: () => onChange(!value) }, h("div", { class: "toggle-track" }, h("div", { class: "toggle-dot" })), h("div", { class: "toggle-label" }, label));
+  const key = `toggle ${label}`, dot = h("div", { class: "toggle-dot" }), to = value ? DOT.on : DOT.off;
+  const slide = (m) => glide(dot, { left: m.from }, { left: m.to }, "px", { since: m.at });
+  const flip = (event) => {
+    if (event.type === "click" && !calm()) slide(startMove(key, to, value ? DOT.off : DOT.on));
+    onChange(!value);
+  };
+  const el = press({ class: `toggle${value ? " on" : ""}`, role: "switch", "aria-checked": String(!!value), onPress: flip }, h("div", { class: "toggle-track" }, dot), h("div", { class: "toggle-label" }, label));
+  const moving = moveOf(key, to);
+  if (moving) slide(moving);
+  return el;
 }
+
+/** A box to tick. */
+export const check = (on, onPress, label) =>
+  press({ class: `check${on ? " on" : ""}`, role: "checkbox", "aria-checked": String(on), "aria-label": label, onPress }, on && h("img", { class: "tick", src: "brand/tick.png", alt: "" }));
 
 /**
  * Labelled slider drawn from plain elements. The host's own range input does not
@@ -96,6 +133,8 @@ export function slider(label, { min, max, step, value, format = String, onInput,
     if (onInput) onInput(current);
   };
   const commit = () => onCommit && onCommit(current);
+  /** The knob grows while it is held, so it can be seen beside the finger. */
+  const hold = (held) => !calm() && animate({ time: TIME.press, draw: (p) => (knob.style.transform = `scale(${(1 + 0.25 * (held ? p : 1 - p)).toFixed(3)})`), end: () => held || (knob.style.transform = "") });
 
   let kind = null;
   const move = (event) => {
@@ -105,6 +144,7 @@ export function slider(label, { min, max, step, value, format = String, onInput,
   const stop = () => {
     document.removeEventListener(`${kind}move`, move);
     document.removeEventListener(`${kind}up`, stop);
+    hold(false);
     commit();
   };
   const start = (type) => (event) => {
@@ -121,6 +161,7 @@ export function slider(label, { min, max, step, value, format = String, onInput,
     }
     document.addEventListener(`${kind}move`, move);
     document.addEventListener(`${kind}up`, stop);
+    hold(true);
     move(event);
   };
   hit.addEventListener("pointerdown", start("pointer"));
@@ -145,12 +186,15 @@ export function select(options, value, onChange, label) {
   let current = value, open = false;
   const name = () => (options.find(([id]) => id === current) || ["", ""])[1];
   const box = h("div", { class: "select" });
-  const draw = () =>
+  const draw = () => {
+    const list = open && h("div", { class: "select-list" }, options.map(([id, text]) => press({ class: `select-item${id === current ? " on" : ""}`, role: "option", onPress: () => { open = false; current = id; draw(); onChange(id); } }, text)));
     mount(
       box,
       press({ class: "select-head", "aria-label": label, "aria-expanded": String(open), onPress: () => { open = !open; draw(); } }, h("div", { class: "grow" }, name()), h("div", { class: `arrow${open ? " up" : ""}` })),
-      open && h("div", { class: "select-list" }, options.map(([id, text]) => press({ class: `select-item${id === current ? " on" : ""}`, role: "option", onPress: () => { open = false; current = id; draw(); onChange(id); } }, text))),
+      list,
     );
+    if (list) enter(list, { rise: -4, time: 160 });
+  };
   draw();
   return box;
 }
