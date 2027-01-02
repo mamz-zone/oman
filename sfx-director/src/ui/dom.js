@@ -1,5 +1,5 @@
 import { isRtl } from "./i18n.js";
-import { animate, calm, enter, glide, moveOf, pressable, startMove, TIME } from "./motion.js";
+import { animate, calm, isMoving, pop, pressable, startMove, startPop, SWITCH, TIME, travel, unfold } from "./motion.js";
 
 let direction = null;
 /** Set when the host shows direction marks as visible characters; text then relies on `dir`. */
@@ -67,43 +67,63 @@ export const button = (label, onPress, { kind = "", disabled } = {}) => press({ 
 export function segmented(options, value, onChange, cls = "") {
   const count = options.length, key = `seg ${options.map(([, label]) => label).join("|")}`, name = `seg ${cls}`.trim();
   const place = (id) => {
-    const i = options.findIndex(([x]) => x === id);
-    return ((isRtl() ? count - 1 - i : i) / count) * 100;
+    const i = options.findIndex(([x]) => x === id), at = isRtl() ? count - 1 - i : i;
+    return { left: (at / count) * 100, right: ((at + 1) / count) * 100 };
   };
-  const thumb = h("div", { class: "seg-thumb", style: { width: `${100 / count}%` } });
-  const slide = (m) => {
+  const thumb = h("div", { class: "seg-thumb" });
+  const slide = () => {
     box.className = `${name} moving`;
-    glide(thumb, { left: m.from }, { left: m.to }, "%", { since: m.at, end: () => (box.className = name) });
+    travel(thumb, key, "%", () => (box.className = name));
   };
   const choose = (id) => (event) => {
     if (id === value) return;
-    if (event.type === "click" && !calm() && options.some(([x]) => x === value)) slide(startMove(key, place(value), place(id)));
+    if (event.type === "click" && !calm() && options.some(([x]) => x === value)) {
+      startMove(key, place(value), place(id));
+      slide();
+    }
     onChange(id);
   };
   const box = h("div", { class: name, role: "radiogroup" },
     h("div", { class: "seg-rail" }, thumb, options.map(([id, label]) => press({ class: `seg-item${id === value ? " on" : ""}`, role: "radio", "aria-checked": String(id === value), onPress: choose(id) }, label))));
-  const moving = moveOf(key, place(value));
-  if (moving) slide(moving);
+  if (isMoving(key, place(value))) slide();
   return box;
 }
 
-const DOT = { off: 2, on: 18 };
+/** Where the dot of a switch lies, and how it leans towards the other side while it is held. */
+const DOT = { off: { left: 2, right: 18 }, on: { left: 18, right: 34 } }, HELD = { off: { left: 2, right: 21, stay: true }, on: { left: 15, right: 34, stay: true } };
 export function toggle(label, value, onChange) {
-  const key = `toggle ${label}`, dot = h("div", { class: "toggle-dot" }), to = value ? DOT.on : DOT.off;
-  const slide = (m) => glide(dot, { left: m.from }, { left: m.to }, "px", { since: m.at });
+  const key = `toggle ${label}`, dot = h("div", { class: "toggle-dot" }), side = value ? "on" : "off";
+  const go = (to) => {
+    startMove(key, DOT[side], to, SWITCH);
+    travel(dot, key, "px");
+  };
   const flip = (event) => {
-    if (event.type === "click" && !calm()) slide(startMove(key, to, value ? DOT.off : DOT.on));
+    if (event.type === "click" && !calm()) go(DOT[value ? "off" : "on"]);
     onChange(!value);
   };
   const el = press({ class: `toggle${value ? " on" : ""}`, role: "switch", "aria-checked": String(!!value), onPress: flip }, h("div", { class: "toggle-track" }, dot), h("div", { class: "toggle-label" }, label));
-  const moving = moveOf(key, to);
-  if (moving) slide(moving);
+  let held = false;
+  const hold = (on) => (event) => {
+    if (held === on || calm() || (on && event.button > 0)) return;
+    held = on;
+    go((on ? HELD : DOT)[side]);
+  };
+  for (const name of ["pointerdown", "mousedown"]) el.addEventListener(name, hold(true));
+  for (const name of ["pointerup", "mouseup", "pointerleave", "mouseleave", "pointercancel"]) el.addEventListener(name, hold(false));
+  if (isMoving(key, DOT[side])) travel(dot, key, "px");
   return el;
 }
 
-/** A box to tick. */
-export const check = (on, onPress, label) =>
-  press({ class: `check${on ? " on" : ""}`, role: "checkbox", "aria-checked": String(on), "aria-label": label, onPress }, on && h("img", { class: "tick", src: "brand/tick.png", alt: "" }));
+/** A box to tick. `key` names it among others with the same label, so that only the one just ticked springs. */
+export function check(on, onPress, label, key = label) {
+  const tick = on && h("img", { class: "tick", src: "brand/tick.png", alt: "" });
+  const set = (event) => {
+    if (!on && event.type === "click" && !calm()) startPop(key);
+    onPress(event);
+  };
+  if (tick) pop(tick, key);
+  return press({ class: `check${on ? " on" : ""}`, role: "checkbox", "aria-checked": String(on), "aria-label": label, onPress: set }, tick);
+}
 
 /**
  * Labelled slider drawn from plain elements. The host's own range input does not
@@ -183,17 +203,26 @@ export function slider(label, { min, max, step, value, format = String, onInput,
 
 /** Drop-down drawn from plain elements, for the same reason as the slider. */
 export function select(options, value, onChange, label) {
-  let current = value, open = false;
+  let current = value, open = false, fold = null;
   const name = () => (options.find(([id]) => id === current) || ["", ""])[1];
-  const box = h("div", { class: "select" });
+  const box = h("div", { class: "select" }), arrow = h("div", {});
+  const turn = (event) => {
+    open = !open;
+    const was = fold;
+    if (event.type !== "click") return draw();
+    if (!open) {
+      arrow.className = "arrow";
+      return unfold(was, { to: 0, end: () => open || draw() });
+    }
+    draw();
+    // Opened again while it was still closing: go on from there.
+    if (was) fold.unfolded = was.unfolded;
+    unfold(fold);
+  };
   const draw = () => {
-    const list = open && h("div", { class: "select-list" }, options.map(([id, text]) => press({ class: `select-item${id === current ? " on" : ""}`, role: "option", onPress: () => { open = false; current = id; draw(); onChange(id); } }, text)));
-    mount(
-      box,
-      press({ class: "select-head", "aria-label": label, "aria-expanded": String(open), onPress: () => { open = !open; draw(); } }, h("div", { class: "grow" }, name()), h("div", { class: `arrow${open ? " up" : ""}` })),
-      list,
-    );
-    if (list) enter(list, { rise: -4, time: 160 });
+    fold = open ? h("div", {}, h("div", { class: "select-list" }, options.map(([id, text]) => press({ class: `select-item${id === current ? " on" : ""}`, role: "option", onPress: () => { open = false; current = id; draw(); onChange(id); } }, text)))) : null;
+    arrow.className = `arrow${open ? " up" : ""}`;
+    mount(box, press({ class: "select-head", "aria-label": label, "aria-expanded": String(open), onPress: turn }, h("div", { class: "grow" }, name()), arrow), fold);
   };
   draw();
   return box;

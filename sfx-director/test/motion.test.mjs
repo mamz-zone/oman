@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { createProgress, stepsOf } from "../src/core/progress.js";
+import { spring } from "../src/ui/motion.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -46,6 +47,25 @@ test("waiting for one answer keeps moving, but never claims it has come", () => 
   assert.ok(seen.at(-1) < createProgress(["waiting", "place"], () => 0).report("place", 0));
 });
 
+/* ---------- springs ---------- */
+
+test("a spring starts where it is, with the speed it has, and comes to rest at its goal", () => {
+  for (const [stiffness, damping] of [[500, 40], [300, 35], [300, 25], [500, 24], [300, 60]]) {
+    const at = spring(stiffness, damping), step = 1e-5;
+    for (const speed of [0, 900, -400]) {
+      const [x, v] = at(0, 10, 50, speed);
+      assert.ok(Math.abs(x - 10) < 1e-9 && Math.abs(v - speed) < 1e-9);
+      for (const s of [0.01, 0.07, 0.2]) {
+        const [here, v1] = at(s, 10, 50, speed), [next, v2] = at(s + step, 10, 50, speed);
+        assert.ok(Math.abs((next - here) / step - v1) < 1, "the speed is the slope of the way");
+        const pull = stiffness * (50 - here) - Math.min(damping, 2 * 0.999 * Math.sqrt(stiffness)) * v1;
+        assert.ok(Math.abs((v2 - v1) / step - pull) < Math.abs(pull) * 0.01 + 5, "and it obeys its spring");
+      }
+      assert.ok(Math.abs(at(1, 10, 50, speed)[0] - 50) < 0.1);
+    }
+  }
+});
+
 /* ---------- what is seen ---------- */
 
 let browser, script;
@@ -83,17 +103,19 @@ const grows = (list, sign = 1) => list.every((v, i) => !i || (v - list[i - 1]) *
 
 for (const poor of [false, true]) test(`controls act at once and their movement survives the redraw${poor ? ", also in a host that can do little" : ""}`, async () => {
   const { page, errors } = await open({ poor });
-  const dot = page.evaluate(() => window.watch(() => parseFloat(getComputedStyle(document.querySelector(".toggle-dot")).left), 420));
+  const dot = page.evaluate(() => window.watch(() => parseFloat(getComputedStyle(document.querySelector(".toggle-dot")).left), 700));
   await page.locator(".toggle").click();
   assert.equal(await page.evaluate(() => state.on), true, "the value changes with the click, not after the movement");
   const lefts = await dot;
-  assert.ok(grows(lefts) && lefts[0] === 2 && lefts.at(-1) === 18, lefts.join(" "));
+  const there = lefts.findIndex((x) => x >= 18);
+  assert.ok(grows(lefts.slice(0, there)) && lefts[0] === 2 && lefts.at(-1) === 18 && Math.max(...lefts) < 19, lefts.join(" "));
   assert.ok(lefts.filter((x) => x > 3 && x < 17).length >= 3, `the dot is seen on its way: ${lefts.join(" ")}`);
 
-  const thumb = page.evaluate(() => window.watch(() => { const t = document.querySelector(".seg-thumb"); return getComputedStyle(t).display === "none" ? null : t.getBoundingClientRect().left; }, 420));
+  const thumb = page.evaluate(() => window.watch(() => { const t = document.querySelector(".seg-thumb"), r = t.getBoundingClientRect(); return getComputedStyle(t).display === "none" ? null : [r.left, r.width]; }, 700));
   await page.locator(".seg-item", { hasText: "Three" }).click();
-  const way = (await thumb).filter((x) => x !== null);
-  assert.ok(way.length >= 3 && grows(way, -1) && way[0] - way.at(-1) > 100, `right to left, three places: ${way.join(" ")}`);
+  const seen = (await thumb).filter((x) => x !== null), way = seen.map((x) => x[0]), wide = seen.map((x) => x[1]);
+  assert.ok(way.length >= 3 && grows(way.filter((x) => x > 4), -1) && Math.min(...way) > 2 && way[0] - way.at(-1) > 100, `right to left, three places: ${way.join(" ")}`);
+  assert.ok(Math.max(...wide) > wide.at(-1) * 1.1, `the mark stretches on its way: ${wide.join(" ")}`);
   const rest = await page.evaluate(() => ({ seg: document.querySelector(".seg").className, thumb: getComputedStyle(document.querySelector(".seg-thumb")).display, on: document.querySelector(".seg-item.on").textContent, left: document.querySelector(".toggle-dot").style.left }));
   assert.deepEqual(rest, { seg: "seg", thumb: "none", on: "Three", left: "" }, "at rest the stylesheet alone decides");
 
@@ -135,21 +157,89 @@ for (const poor of [false, true]) test(`the loader counts from 0 to 100 without 
   const seen = await page.evaluate(async () => {
     const p = ui.createProgress(["scan", "frames", "place"]), loader = ui.createLoader(p), app = document.getElementById("app");
     ui.mount(app, loader.start().el);
-    const list = [], read = () => list.push([parseInt(loader.el.querySelector(".load-number").textContent.replace(/[^0-9]/g, ""), 10), parseFloat(loader.el.querySelector(".wave-head").style.left), loader.el.querySelectorAll(".wave-bar.on").length]), timer = setInterval(read, 10);
+    const list = [], read = () => list.push([Number(loader.el.getAttribute("aria-valuenow")), parseFloat(loader.el.querySelector(".wave-head").style.left), loader.el.querySelectorAll(".wave-bar.on").length]), timer = setInterval(read, 10);
     read();
     for (const [s, f] of [["scan", 0.2], ["scan", 0.9], ["frames", 0], ["frames", 1], ["place", 0.1], ["place", 1]]) { p.report(s, f); await new Promise((r) => setTimeout(r, 120)); }
     const before = list.at(-1)[0], started = Date.now();
     await loader.finish();
     read();
     clearInterval(timer);
-    return { list, before, took: Date.now() - started };
+    const took = Date.now() - started, window_ = loader.el.querySelector(".load-number").getBoundingClientRect();
+    const shown = Array.from(loader.el.querySelectorAll(".digit-face")).filter((f) => Math.abs(f.getBoundingClientRect().top - window_.top) < 1).map((f) => f.textContent).join("");
+    return { list, before, took, shown };
   });
   const numbers = seen.list.map((x) => x[0]);
   assert.ok(numbers[0] === 0 && numbers.at(-1) === 100 && seen.before < 100, `${numbers[0]} ${seen.before} ${numbers.at(-1)}`);
   for (const i of [0, 1, 2]) assert.ok(grows(seen.list.map((x) => x[i])));
   assert.ok(new Set(numbers).size > 25, `smooth: ${new Set(numbers).size} different numbers`);
   assert.equal(seen.list.at(-1)[2], 44, "the whole wave has been played");
+  assert.equal(seen.shown, "100", "the rollers have arrived");
   assert.ok(seen.took < 1300, `${seen.took} ms`);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("a mark sent back halfway turns round where it is", async () => {
+  const { page, errors } = await open();
+  const seen = await page.evaluate(async () => {
+    const thumb = () => { const t = document.querySelector(".seg-thumb"); return getComputedStyle(t).display === "none" ? null : t.getBoundingClientRect().left; };
+    const items = () => document.querySelectorAll(".seg-item"), click = (i) => items()[i].click(), way = window.watch(thumb, 900);
+    click(2);
+    await new Promise((r) => setTimeout(r, 70));
+    const turn = thumb();
+    click(0);
+    const after = thumb();
+    return { turn, after, way: (await way).filter((x) => x !== null), pick: state.pick };
+  });
+  assert.equal(seen.pick, "a");
+  // The last frame drawn is a few milliseconds older than the click.
+  assert.ok(Math.abs(seen.turn - seen.after) < 40, `no jump: ${seen.turn} then ${seen.after}`);
+  for (let i = 1; i < seen.way.length; i++) assert.ok(Math.abs(seen.way[i] - seen.way[i - 1]) < 90, seen.way.join(" "));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("the switch leans while held, the tick springs, the list unfolds, and the words of the loader roll", async () => {
+  const { page, errors } = await open();
+  const dot = () => page.evaluate(() => document.querySelector(".toggle-dot").getBoundingClientRect().width), box = await page.locator(".toggle-track").boundingBox();
+  await page.mouse.move(box.x + 10, box.y + 10);
+  await page.mouse.down();
+  await page.waitForTimeout(250);
+  assert.ok((await dot()) > 18, "it leans");
+  await page.mouse.move(box.x + 10, box.y + 300);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  assert.equal(await dot(), 16);
+  assert.equal(await page.evaluate(() => state.on), false, "let go elsewhere, nothing changes");
+
+  const seen = await page.evaluate(async () => {
+    const app = document.getElementById("app"), on = { a: false, b: true };
+    const draw = () => ui.mount(app, ["a", "b"].map((k) => ui.check(on[k], () => { on[k] = !on[k]; draw(); }, "use", k)), ui.select([["x", "X"], ["y", "Y"]], "x", () => {}, "list"), ui.h("div", { class: "after" }, "after"));
+    draw();
+    const look = (i) => window.watch(() => { const t = document.querySelectorAll(".tick"); return t[i] ? t[i].style.transform : null; }, 120);
+    document.querySelectorAll(".check")[0].click();
+    const [first, second] = await Promise.all([look(0), look(1)]);
+    const top = () => document.querySelector(".after").getBoundingClientRect().top, opening = window.watch(top, 380);
+    document.querySelector(".select-head").click();
+    const down = await opening, closing = window.watch(top, 380);
+    document.querySelector(".select-head").click();
+    const up = await closing, lists = document.querySelectorAll(".select-list").length;
+    const loader = ui.createLoader(ui.createProgress(["scan"]));
+    ui.mount(app, loader.el);
+    loader.say("Reading 1/9");
+    await new Promise((r) => setTimeout(r, 450));
+    loader.say("Reading 2/9");
+    const counted = document.querySelectorAll(".load-gone").length;
+    await new Promise((r) => setTimeout(r, 450));
+    loader.say("Writing");
+    const rolled = document.querySelectorAll(".load-gone").length;
+    await new Promise((r) => setTimeout(r, 450));
+    return { first, second, down, up, lists, counted, rolled, left: document.querySelectorAll(".load-gone").length, text: document.querySelector(".load-title").textContent };
+  });
+  assert.ok(seen.first.some((x) => /scale/.test(x)) && seen.second.every((x) => x === ""), "only the tick just set springs");
+  assert.ok(grows(seen.down) && new Set(seen.down).size > 4 && seen.down.at(-1) - seen.down[0] > 40, `what lies below moves aside: ${seen.down.join(" ")}`);
+  assert.ok(grows(seen.up, -1) && new Set(seen.up).size > 4 && seen.up.at(-1) === seen.down[0] && seen.lists === 0, seen.up.join(" "));
+  assert.deepEqual([seen.counted, seen.rolled, seen.left, seen.text], [0, 1, 0, "Writing"]);
   assert.deepEqual(errors, []);
   await page.close();
 });

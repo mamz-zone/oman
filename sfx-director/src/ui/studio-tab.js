@@ -17,7 +17,7 @@ import { folderCounts, hearAll, heardCount, openSounds, understoodCount } from "
 import { button, check, field, h, mount, press, segmented, select, slider, toggle } from "./dom.js";
 import { COLORS, drawStrip } from "./draw.js";
 import { createLoader } from "./loader.js";
-import { enter, enterAll } from "./motion.js";
+import { enter, enterAll, unfold } from "./motion.js";
 import { createProgress, stepsOf } from "../core/progress.js";
 import { pan } from "./clip-tab.js";
 import { db, errorText, rtl, sec, t } from "./i18n.js";
@@ -461,14 +461,14 @@ src && scanSection(),
   function soundRow(item) {
     const open = st.open === item.id;
     const head = h("div", { class: "row sound-head" },
-      check(item.enabled, () => { item.enabled = !item.enabled; draw(); }, t("item.enable")),
+      check(item.enabled, () => { item.enabled = !item.enabled; draw(); }, t("item.enable"), `item ${item.id}`),
       press({ class: "time", onPress: () => app.guard(() => movePlayhead(item.time)) }, clock(item.time)),
       h("div", { class: "dot", style: { backgroundColor: COLORS[item.category] } }),
-      press({ class: "grow sound-name", "aria-expanded": String(open), onPress: () => toggleDetails(item, open) }, rtl(item.label), h("div", { class: "sound-reason" }, rtl(item.reason) || t(`cat.${item.category}`)), item.libraryId && h("div", { class: "badge" }, t("lib.badge"))),
+      press({ class: "grow sound-name", "aria-expanded": String(open), onPress: (event) => toggleDetails(item, open, event.type === "click") }, rtl(item.label), h("div", { class: "sound-reason" }, rtl(item.reason) || t(`cat.${item.category}`)), item.libraryId && h("div", { class: "badge" }, t("lib.badge"))),
       item.own && item.choices && button(t("own.other"), () => app.guard(async () => { await st.session.nextFile(st.plan, item); draw(); await playPreview(st.session.preview(item)); }), { kind: "small" }),
       item.audio && button(t("item.listen"), () => app.guard(() => playPreview(st.session.preview(item))), { kind: "small" }),
-      button(t(open ? "item.close" : "item.edit"), () => toggleDetails(item, open), { kind: "small" }));
-    return h("div", { class: `sound${open ? " open" : ""}${item.enabled ? "" : " off"}` }, head, item.error && h("div", { class: "hint bad" }, t("item.failed", { error: errorText({ code: item.error }) })), open && details(item));
+      button(t(open ? "item.close" : "item.edit"), (event) => toggleDetails(item, open, event.type === "click"), { kind: "small" }));
+    return h("div", { class: `sound${open ? " open" : ""}${item.enabled ? "" : " off"}` }, head, item.error && h("div", { class: "hint bad" }, t("item.failed", { error: errorText({ code: item.error }) })), open && opened(item));
   }
 
   /** Open the ElevenLabs library at the right page, then use whatever the user downloads. */
@@ -488,9 +488,10 @@ src && scanSection(),
   };
 
   /** Opening a sound shows what the engineer does to it, which is known once it has been rendered. */
-  function toggleDetails(item, open) {
+  function toggleDetails(item, open, byHand) {
     if (!open && item.audio && !item.report) st.session.render(item);
     st.open = open ? null : item.id;
+    st.opening = byHand && st.open;
     draw();
   }
 
@@ -507,6 +508,14 @@ src && scanSection(),
     if (r.stretch > 1.05 && r.to) parts.push(t("eng.done.length", { a: sec(r.from), b: sec(r.to) }));
     if (item.fades && s.timelineFades) parts.push(t("eng.done.fades", { a: sec(item.fades.fadeIn), b: sec(item.fades.fadeOut) }));
     return h("div", { class: "treatment" }, parts.length ? parts.map((x) => h("div", { class: "treatment-part" }, x)) : t("eng.done.none"));
+  }
+
+  /** The sounds below move aside for what was just opened. */
+  function opened(item) {
+    const box = h("div", {}, details(item));
+    if (st.opening === item.id) unfold(box);
+    st.opening = null;
+    return box;
   }
 
   function details(item) {

@@ -24,7 +24,20 @@ export function bezier(x1, y1, x2, y2) {
 }
 /** Things that answer or arrive start fast; things that travel across the panel start and stop gently. */
 export const OUT = bezier(0.23, 1, 0.32, 1), IN_OUT = bezier(0.77, 0, 0.175, 1);
-export const TIME = { press: 120, release: 180, glide: 220, enter: 220, ring: 460 };
+export const TIME = { press: 120, release: 180, enter: 220, unfold: 260, pop: 420, ring: 460 };
+
+/**
+ * A spring, solved exactly: where it is and how fast it goes after `s` seconds.
+ * Unlike a curve it can be given a new goal halfway, and goes on from the speed it has.
+ */
+export function spring(stiffness, damping) {
+  // Just below critical damping the same formula holds, and the difference cannot be seen.
+  const w0 = Math.sqrt(stiffness), z = Math.min(0.999, damping / (2 * w0)), w = w0 * Math.sqrt(1 - z * z), d = z * w0;
+  return (s, from, to, speed = 0) => {
+    const x = from - to, b = (speed + d * x) / w, fade = Math.exp(-d * s), cos = Math.cos(w * s), sin = Math.sin(w * s);
+    return [to + fade * (x * cos + b * sin), fade * ((b * w - d * x) * cos - (x * w + d * b) * sin)];
+  };
+}
 
 let reduce = null;
 /** People can ask their system for less movement. */
@@ -188,20 +201,92 @@ export function pressable(el) {
 
 /* ---------- things that slide from one place to another ---------- */
 
-const moves = {};
-/** Remember a slide, so that the control drawn after the change continues it. */
-export const startMove = (key, from, to) => (moves[key] = { from, to, at: Date.now() });
-export const moveOf = (key, to) => {
-  const m = moves[key];
-  return m && m.to === to && Date.now() - m.at < TIME.glide ? m : null;
-};
+/**
+ * What slides has two edges, each on a spring of its own. The one in front is
+ * quicker, so the mark stretches on its way and gathers itself on arrival.
+ */
+export const SLIDE = { front: spring(500, 40), back: spring(300, 35) };
+/** A switch may swing a little: its way is so short that this is less than a pixel. */
+export const SWITCH = { front: spring(500, 40), back: spring(300, 25) };
 
-/** Slide `el` between two sets of numbers, such as `{ left: 0 }` and `{ left: 50 }`. */
-export function glide(el, from, to, unit, { since, end } = {}) {
-  const names = Object.keys(to);
-  animate({
-    time: TIME.glide, ease: IN_OUT, since,
-    draw: (p) => { for (const n of names) el.style[n] = `${mix(from[n], to[n], p).toFixed(3)}${unit}`; },
-    end: () => { for (const n of names) el.style[n] = ""; if (end) end(); },
+const moves = {}, EDGES = ["left", "right"];
+const same = (a, b) => a.left === b.left && a.right === b.right;
+function read(m) {
+  const s = (Date.now() - m.at) / 1000, forward = m.to.left + m.to.right > m.from.left + m.from.right, at = {}, speed = {};
+  for (const e of EDGES) [at[e], speed[e]] = (forward === (e === "right") ? m.feel.front : m.feel.back)(s, m.from[e], m.to[e], m.speed[e]);
+  return { at, speed, moving: s < 1 && EDGES.some((e) => Math.abs(at[e] - m.to[e]) > 0.1 || Math.abs(speed[e]) > 2) };
+}
+
+/**
+ * Send the mark called `key` to a new place, `{ left, right }`. If it is still on
+ * its way somewhere it goes on from where it is; otherwise it starts at `from`.
+ * It is known by name, because a click redraws the page and the movement goes on
+ * in the element drawn after it.
+ */
+export function startMove(key, from, to, feel = SLIDE) {
+  const m = moves[key], now = m && read(m), going = now && now.moving;
+  if (going && same(m.to, to)) return;
+  moves[key] = { from: going ? now.at : from, speed: going ? now.speed : { left: 0, right: 0 }, to, feel, at: Date.now() };
+}
+/** Whether that mark is on its way to just this place. */
+export const isMoving = (key, to) => !!moves[key] && same(moves[key].to, to) && read(moves[key]).moving;
+
+/** Draw the mark called `key` with this element until it has arrived. A place marked `stay` is kept; any other is where the stylesheet puts it anyway. */
+export function travel(el, key, unit, end) {
+  if (el.travels) return;
+  el.travels = true;
+  let now = null;
+  loop(() => {
+    el.style.left = `${now.at.left.toFixed(3)}${unit}`;
+    el.style.width = `${Math.max(0, now.at.right - now.at.left).toFixed(3)}${unit}`;
+  }, () => {
+    now = read(moves[key]);
+    if (now.moving) return true;
+    el.travels = false;
+    if (moves[key].to.stay) return false;
+    el.style.left = el.style.width = "";
+    if (end) end();
+    return false;
   });
+}
+
+/* ---------- things that appear in place ---------- */
+
+const pops = {}, SWING = spring(500, 24);
+/** Remember that the tick called `key` was just set by hand. */
+export const startPop = (key) => (pops[key] = Date.now());
+/** A tick set a moment ago springs into its box; one that was there before lies still. */
+export function pop(el, key) {
+  const since = pops[key];
+  if (!since || Date.now() - since > TIME.pop) return;
+  animate({
+    time: TIME.pop, since,
+    ease: (p) => SWING((p * TIME.pop) / 1000, 0, 1)[0],
+    draw: (p) => { el.style.transform = `scale(${mix(0.4, 1, p).toFixed(3)})`; el.style.opacity = String(Math.min(1, p)); },
+    end: () => { el.style.transform = ""; el.style.opacity = ""; },
+  });
+}
+
+/**
+ * Open a box, or close it, by growing its height, so that what lies below moves
+ * aside instead of jumping. The box holds a single element, which keeps its size.
+ */
+export function unfold(box, { to = 1, end } = {}) {
+  const from = box.unfolded ?? 1 - to, done = () => { box.style.overflow = box.style.height = box.style.opacity = ""; if (end) end(); };
+  if (box.stopFold) box.stopFold();
+  if (calm()) return done();
+  let full = 0, left = false;
+  box.style.overflow = "hidden";
+  const stop = animate({
+    time: TIME.unfold,
+    draw: (p) => {
+      // Some hosts know the size only once they have drawn the element.
+      full = full || box.firstChild.getBoundingClientRect().height;
+      box.unfolded = mix(from, to, p);
+      box.style.height = `${(full * box.unfolded).toFixed(1)}px`;
+      box.style.opacity = box.unfolded.toFixed(3);
+    },
+    end: () => left || done(),
+  });
+  box.stopFold = () => { left = true; stop(); };
 }

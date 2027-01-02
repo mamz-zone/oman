@@ -147,8 +147,12 @@ body {
 .corner-b { right: 0px; top: 0px; border-right: 2px solid #8fb2dc; border-top: 2px solid #8fb2dc; }
 .corner-c { left: 0px; bottom: 0px; border-left: 2px solid #8fb2dc; border-bottom: 2px solid #8fb2dc; }
 .corner-d { right: 0px; bottom: 0px; border-right: 2px solid #8fb2dc; border-bottom: 2px solid #8fb2dc; }
-.load-title { font-family: "thmanyah serif display", "thmanyah sans", "Adobe Clean", "SF Arabic", "Segoe UI", "Geeza Pro", Tahoma, Arial, sans-serif; font-size: 16px; line-height: 1.4; font-weight: bold; color: #ffffff; }
-.load-number { flex-shrink: 0; margin: 0 2px; font-family: "Inter ExtraBold", "Inter", "Adobe Clean", "Segoe UI", Arial, sans-serif; font-size: 30px; line-height: 1.1; font-weight: bold; color: #ffffff; }
+.load-title { position: relative; font-family: "thmanyah serif display", "thmanyah sans", "Adobe Clean", "SF Arabic", "Segoe UI", "Geeza Pro", Tahoma, Arial, sans-serif; font-size: 16px; line-height: 1.4; font-weight: bold; color: #ffffff; }
+.load-gone { position: absolute; left: 0px; right: 0px; top: 0px; }
+.load-number { flex-shrink: 0; display: flex; flex-direction: row; margin: 0 2px; font-family: "Inter ExtraBold", "Inter", "Adobe Clean", "Segoe UI", Arial, sans-serif; font-size: 30px; line-height: 34px; font-weight: bold; color: #ffffff; }
+.digit { position: relative; flex-shrink: 0; width: 20px; height: 34px; overflow: hidden; }
+.digit-face { position: absolute; left: 0px; width: 20px; height: 34px; text-align: center; }
+.load-sign { margin-left: 2px; }
 .load-wave { position: relative; height: 56px; margin-top: 16px; }
 .wave-bar { position: absolute; width: 1.35%; border-radius: 3px; background-color: #3f72b5; }
 .wave-bar.on { background-color: #ffffff; }

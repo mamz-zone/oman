@@ -11,7 +11,7 @@ import { endingTab } from "./ui/ending-tab.js";
 import { settingsTab } from "./ui/settings-tab.js";
 import { studioTab } from "./ui/studio-tab.js";
 import { createLoader } from "./ui/loader.js";
-import { animate, calm, enter, glide, loop } from "./ui/motion.js";
+import { animate, calm, enter, loop, startMove, travel } from "./ui/motion.js";
 import { createProgress } from "./core/progress.js";
 
 const TABS = { studio: studioTab, clip: clipTab, ending: endingTab, check: checkTab, settings: settingsTab };
@@ -22,7 +22,7 @@ const logo = () => h("img", { class: "logo", src: "brand/mark.png", alt: "" });
 function tabPlaces(root, from, to) {
   const tabs = root.querySelectorAll(".tab"), bar = document.getElementById("tabs");
   if (!bar || !tabs[from] || !tabs[to]) return null;
-  const edge = bar.getBoundingClientRect().left, place = (el) => { const r = el.getBoundingClientRect(); return { left: r.left - edge, width: r.width }; };
+  const edge = bar.getBoundingClientRect().left, place = (el) => { const r = el.getBoundingClientRect(); return { left: r.left - edge, right: r.right - edge }; };
   return { from: place(tabs[from]), to: place(tabs[to]) };
 }
 
@@ -155,7 +155,8 @@ const app = {
     if (slide) {
       const bar = document.getElementById("tabs");
       bar.className = "tabs row moving";
-      glide(bar.querySelector(".tab-line"), slide.from, slide.to, "px", { end: () => (bar.className = "tabs row") });
+      startMove("tabs", slide.from, slide.to);
+      travel(bar.querySelector(".tab-line"), "tabs", "px", () => (bar.className = "tabs row"));
       // Tabs are changed often, so the page only fades, and briefly.
       enter(document.getElementById("scroll").firstChild, { rise: 0, time: 140 });
     }

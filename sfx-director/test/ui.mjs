@@ -333,7 +333,9 @@ try {
   await shot("13-check", true); await noOverflow("check");
   const lamps = await page.evaluate(() => ({ fail: document.querySelectorAll(".lamp.fail").length, warn: document.querySelectorAll(".lamp.warn").length, ok: document.querySelectorAll(".lamp.ok").length }));
   console.log(JSON.stringify(lamps));
+  for (const text of await page.evaluate(() => Array.from(document.querySelectorAll(".check-row")).filter((r) => r.querySelector(".lamp.warn, .lamp.fail")).map((r) => r.textContent))) console.log("not ok:", text);
   expect(lamps.ok + lamps.warn + lamps.fail >= 60, "every check is shown");
+  expect(lamps.warn === 0, "nothing to warn about");
   const clap = await page.locator(".check-row", { hasText: "CLAP" }).allInnerTexts();
   console.log(clap.map((x) => x.replace(/\s+/g, " ")).join(" | "));
   expect(process.env.LIGHT || (clap.length >= 2 && /ready after/.test(clap[0]) && /whoosh/.test(clap[1])), "the real hearing model runs");
