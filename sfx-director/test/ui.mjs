@@ -139,7 +139,7 @@ try {
   await click("ملكة وأعراس عمانية");
   await page.getByText("دون أي طابع عربي").waitFor();
   expect((await page.locator(".level").count()) === 0, "levels give way to the chosen kind");
-  await shot("3-setup-wedding", true); await noOverflow("wedding");
+  await page.waitForTimeout(300); await shot("3-setup-wedding", true); await noOverflow("wedding");
   await page.locator('input[type=text]').fill("ملكاتي");
   await click("حفظ");
   await page.locator(".chip.on", { hasText: "ملكاتي" }).waitFor();
@@ -163,7 +163,11 @@ try {
   await page.locator(".tab").nth(0).click();
   await page.locator(".loader").waitFor();
   await page.getByText("ولّد الأصوات").waitFor({ timeout: 40000 });
-  await shot("5-review", true); await noOverflow("review");
+  
+  // A view arrives from top to bottom: nothing further down may be seen before what stands above it.
+  const seen = await page.evaluate(() => Array.from(document.querySelectorAll(".page > *"), (el) => +getComputedStyle(el).opacity));
+  expect(seen.every((v, i) => !i || v <= seen[i - 1] + 0.01), `arrives out of order: ${seen.join(" ")}`);
+  await page.waitForTimeout(600); await shot("5-review", true); await noOverflow("review");
   await page.locator(".sound-name", { hasText: "ضربة الكشف" }).click();
   await page.locator(".details").waitFor(); await shot("6-details", true); await noOverflow("details");
   const active = () => page.locator(".sound .check.on").count(), beforeOff = await active();

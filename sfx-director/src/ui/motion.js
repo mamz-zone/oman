@@ -100,8 +100,8 @@ export function enter(el, { delay = 0, rise = 6, time = TIME.enter } = {}) {
     end: () => { el.style.opacity = ""; el.style.transform = ""; },
   });
 }
-/** A new view arrives from top to bottom, quickly enough that nobody waits for it. */
-export const enterAll = (parent) => Array.from(parent.children).slice(0, 14).forEach((el, i) => enter(el, { delay: i * 22 }));
+/** A new view arrives from top to bottom, quickly enough that nobody waits for it. What lies far below the panel is simply there. */
+export const enterAll = (parent) => Array.from(parent.children).slice(0, 48).forEach((el, i) => enter(el, { delay: Math.min(i, 13) * 22 }));
 
 /* ---------- buttons ---------- */
 
