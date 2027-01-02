@@ -24,7 +24,7 @@ function createRollers() {
       r.faces.forEach((f, i) => mount(f, waits || (low + i === 0 && r.worth > 1) ? "" : String((low + i) % 10)));
     }
     // A digit fades with its distance, so that it is never seen cut off at the edge.
-    r.faces.forEach((f, i) => Object.assign(f.style, { top: `${((i - part) * TALL).toFixed(1)}px`, opacity: (1 - Math.abs(i - part)).toFixed(2) }));
+    r.faces.forEach((f, i) => Object.assign(f.style, { top: `${((i - part) * TALL).toFixed(2)}px`, opacity: (1 - Math.abs(i - part)).toFixed(2) }));
     r.el.style.width = `${(waits ? 0 : width).toFixed(1)}px`;
   };
   rollers.forEach(draw);
@@ -61,7 +61,7 @@ function createCaption() {
       el.appendChild(gone);
       animate({
         time: 160,
-        draw: (p) => { gone.style.opacity = String(1 - p); gone.style.transform = `translateY(${(-10 * p).toFixed(1)}px)`; },
+        draw: (p) => { gone.style.opacity = String(1 - p); gone.style.top = `${(-10 * p).toFixed(2)}px`; },
         end: () => gone.parentNode && gone.parentNode.removeChild(gone),
       });
       enter(now, { rise: 12, time: 280, delay: 60 });
@@ -83,12 +83,12 @@ export function createLoader(progress) {
   let shown = 0, running = true, said = -1, played = -1, clock = 0, arrived = null;
 
   const size = (i, lift) => {
-    const height = Math.max(4, Math.round(HIGH * Math.min(1, shape(i) * lift)));
-    Object.assign(bars[i].style, { height: `${height}px`, top: `${Math.round((HIGH - height) / 2)}px` });
+    const height = Math.max(4, HIGH * Math.min(1, shape(i) * lift));
+    Object.assign(bars[i].style, { height: `${height.toFixed(2)}px`, top: `${((HIGH - height) / 2).toFixed(2)}px` });
   };
   const draw = () => {
     const at = shown * BARS, whole = Math.floor(shown * 100 + 1e-6), edge = Math.floor(at + 1e-6);
-    head.style.left = `${(shown * 100).toFixed(2)}%`;
+    head.style.left = `${(shown * 100).toFixed(3)}%`;
     if (whole !== said) {
       said = whole;
       number.show(whole);

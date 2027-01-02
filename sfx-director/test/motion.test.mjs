@@ -119,19 +119,21 @@ for (const poor of [false, true]) test(`controls act at once and their movement 
   const rest = await page.evaluate(() => ({ seg: document.querySelector(".seg").className, thumb: getComputedStyle(document.querySelector(".seg-thumb")).display, on: document.querySelector(".seg-item.on").textContent, left: document.querySelector(".toggle-dot").style.left }));
   assert.deepEqual(rest, { seg: "seg", thumb: "none", on: "Three", left: "" }, "at rest the stylesheet alone decides");
 
+  const neighbour = await page.locator(".btn").first().boundingBox();
   // Two buttons with the same words: the ring goes on with the one that was pressed.
   const second = await page.locator(".btn").nth(1).boundingBox();
   await page.mouse.move(second.x + 20, second.y + 10);
   await page.mouse.down();
   await page.waitForTimeout(90);
-  const pressed = await page.evaluate(() => { const b = document.querySelectorAll(".btn")[1]; return { opacity: +b.style.opacity, scale: b.style.transform, rings: b.querySelectorAll(".ring").length }; });
-  assert.ok(pressed.opacity < 0.97 && pressed.rings === 1 && (poor || /scale\(0\.9/.test(pressed.scale)), JSON.stringify(pressed));
+  const pressed = await page.evaluate(() => { const b = document.querySelectorAll(".btn")[1]; return { opacity: +b.style.opacity, inner: b.getBoundingClientRect().width, rings: b.querySelectorAll(".ring").length }; });
+  assert.ok(pressed.opacity < 0.97 && pressed.rings === 1 && pressed.inner < second.width - 1, JSON.stringify(pressed));
+  assert.deepEqual(await page.locator(".btn").first().boundingBox(), neighbour, "what lies beside it stays where it is");
   await page.mouse.up();
   const after = await page.evaluate(() => [state.clicks, ...Array.from(document.querySelectorAll(".btn"), (b) => b.querySelectorAll(".ring").length)]);
   assert.deepEqual(after, [10, 0, 1]);
-  await page.waitForTimeout(600);
-  const still = await page.evaluate(() => Array.from(document.querySelectorAll(".btn"), (b) => `${b.style.opacity}|${b.style.transform}|${b.children.length}`));
-  assert.deepEqual(still, ["||0", "||0"], "nothing is left behind");
+  await page.waitForTimeout(800);
+  const still = await page.evaluate(() => Array.from(document.querySelectorAll(".btn"), (b) => `${b.getAttribute("style") || ""}|${b.children.length}`));
+  assert.deepEqual(still, ["|0", "|0"], "nothing is left behind");
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -216,12 +218,12 @@ test("the switch leans while held, the tick springs, the list unfolds, and the w
     const app = document.getElementById("app"), on = { a: false, b: true };
     const draw = () => ui.mount(app, ["a", "b"].map((k) => ui.check(on[k], () => { on[k] = !on[k]; draw(); }, "use", k)), ui.select([["x", "X"], ["y", "Y"]], "x", () => {}, "list"), ui.h("div", { class: "after" }, "after"));
     draw();
-    const look = (i) => window.watch(() => { const t = document.querySelectorAll(".tick"); return t[i] ? t[i].style.transform : null; }, 120);
+    const look = (i) => window.watch(() => { const t = document.querySelectorAll(".tick"); return t[i] ? t[i].style.width : null; }, 120);
     document.querySelectorAll(".check")[0].click();
     const [first, second] = await Promise.all([look(0), look(1)]);
-    const top = () => document.querySelector(".after").getBoundingClientRect().top, opening = window.watch(top, 380);
+    const top = () => document.querySelector(".after").getBoundingClientRect().top, opening = window.watch(top, 520);
     document.querySelector(".select-head").click();
-    const down = await opening, closing = window.watch(top, 380);
+    const down = await opening, closing = window.watch(top, 520);
     document.querySelector(".select-head").click();
     const up = await closing, lists = document.querySelectorAll(".select-list").length;
     const loader = ui.createLoader(ui.createProgress(["scan"]));
@@ -236,10 +238,33 @@ test("the switch leans while held, the tick springs, the list unfolds, and the w
     await new Promise((r) => setTimeout(r, 450));
     return { first, second, down, up, lists, counted, rolled, left: document.querySelectorAll(".load-gone").length, text: document.querySelector(".load-title").textContent };
   });
-  assert.ok(seen.first.some((x) => /scale/.test(x)) && seen.second.every((x) => x === ""), "only the tick just set springs");
+  assert.ok(seen.first.some((x) => /px/.test(x)) && seen.second.every((x) => x === ""), "only the tick just set springs");
   assert.ok(grows(seen.down) && new Set(seen.down).size > 4 && seen.down.at(-1) - seen.down[0] > 40, `what lies below moves aside: ${seen.down.join(" ")}`);
   assert.ok(grows(seen.up, -1) && new Set(seen.up).size > 4 && seen.up.at(-1) === seen.down[0] && seen.lists === 0, seen.up.join(" "));
   assert.deepEqual([seen.counted, seen.rolled, seen.left, seen.text], [0, 1, 0, "Writing"]);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("a pause after a click delays a movement and never makes it leap", async () => {
+  const { page, errors } = await open();
+  const seen = await page.evaluate(async () => {
+    const left = () => document.querySelector(".toggle-dot").getBoundingClientRect().left, from = left(), steps = [];
+    let running = 0, most = 0;
+    const real = window.requestAnimationFrame;
+    window.requestAnimationFrame = (f) => { most = Math.max(most, ++running); return real((t) => { running--; f(t); }); };
+    window.cancelAnimationFrame = () => running--;
+    document.querySelector(".toggle").click();
+    document.querySelectorAll(".seg-item")[2].click();
+    // The host is busy for a while, as after a large redraw.
+    for (const end = performance.now() + 150; performance.now() < end; );
+    await new Promise((done) => { const look = () => { steps.push(left() - from); steps.length < 40 ? real(look) : done(); }; real(look); });
+    return { steps, most };
+  });
+  const moves = seen.steps.map((x, i) => x - (i ? seen.steps[i - 1] : 0));
+  assert.ok(Math.max(...moves) < 6, `no leap: ${moves.map((x) => x.toFixed(1)).join(" ")}`);
+  assert.ok(seen.steps.at(-1) === 16 && seen.steps.filter((x) => x > 0 && x < 16).length >= 5);
+  assert.equal(seen.most, 1, "one request a frame, however much moves");
   assert.deepEqual(errors, []);
   await page.close();
 });

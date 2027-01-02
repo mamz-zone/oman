@@ -121,7 +121,7 @@ export function check(on, onPress, label, key = label) {
     if (!on && event.type === "click" && !calm()) startPop(key);
     onPress(event);
   };
-  if (tick) pop(tick, key);
+  if (tick) pop(tick, key, { box: 16, full: 12 });
   return press({ class: `check${on ? " on" : ""}`, role: "checkbox", "aria-checked": String(on), "aria-label": label, onPress: set }, tick);
 }
 
@@ -154,7 +154,14 @@ export function slider(label, { min, max, step, value, format = String, onInput,
   };
   const commit = () => onCommit && onCommit(current);
   /** The knob grows while it is held, so it can be seen beside the finger. */
-  const hold = (held) => !calm() && animate({ time: TIME.press, draw: (p) => (knob.style.transform = `scale(${(1 + 0.25 * (held ? p : 1 - p)).toFixed(3)})`), end: () => held || (knob.style.transform = "") });
+  const hold = (held) => !calm() && animate({
+    time: TIME.press,
+    draw: (p) => {
+      const more = 4 * (held ? p : 1 - p), size = `${(14 + more).toFixed(2)}px`;
+      Object.assign(knob.style, { width: size, height: size, top: `${(-5 - more / 2).toFixed(2)}px`, marginLeft: `${(-7 - more / 2).toFixed(2)}px`, borderRadius: `${(7 + more / 2).toFixed(2)}px` });
+    },
+    end: () => { if (!held) for (const x of ["width", "height", "top", "marginLeft", "borderRadius"]) knob.style[x] = ""; },
+  });
 
   let kind = null;
   const move = (event) => {

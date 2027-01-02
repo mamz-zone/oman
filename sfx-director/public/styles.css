@@ -85,7 +85,7 @@ body {
 
 .chips { display: flex; flex-direction: row; flex-wrap: wrap; margin: 0 -3px; }
 .rtl .chips { flex-direction: row-reverse; }
-.chip { padding: 6px 12px; margin: 3px; border-radius: 15px; border: 1px solid #2f4b78; color: #b7c9e0; cursor: pointer; font-size: 12px; transition: border-color 140ms ease-out, color 140ms ease-out; }
+.chip { position: relative; padding: 6px 12px; margin: 3px; border-radius: 15px; border: 1px solid #2f4b78; color: #b7c9e0; cursor: pointer; font-size: 12px; transition: border-color 140ms ease-out, color 140ms ease-out; }
 .chip:hover { border-color: #6c97ce; color: #ffffff; }
 .chip.on { background-color: #dce8f5; border-color: #dce8f5; color: #111b2e; }
 

@@ -158,7 +158,7 @@ const app = {
       startMove("tabs", slide.from, slide.to);
       travel(bar.querySelector(".tab-line"), "tabs", "px", () => (bar.className = "tabs row"));
       // Tabs are changed often, so the page only fades, and briefly.
-      enter(document.getElementById("scroll").firstChild, { rise: 0, time: 140 });
+      enter(document.getElementById("scroll").firstChild, { rise: 0, time: 200 });
     }
   },
 
@@ -208,34 +208,44 @@ const app = {
       area.removeChild(el);
     }
   },
-  /** Run the loader once from 0 to 100 % and see how the host draws movement: how many frames, and whether it can scale. */
+  /** Run the loader once from 0 to 100 % and see how the host draws movement: how many frames, and whether a button gives way. */
   async probeMotion() {
-    const progress = createProgress(["scan", "place"]), loader = createLoader(progress), box = h("div", { style: { width: "40px", height: "4px" } }), area = document.getElementById("scroll");
+    const progress = createProgress(["scan", "place"]), loader = createLoader(progress), probe = button("probe", () => {}), area = document.getElementById("scroll");
     area.appendChild(loader.el);
-    area.appendChild(box);
+    area.appendChild(probe);
     try {
-      box.style.transform = "scale(0.5)";
       await sleep(60);
-      const scaled = Math.abs(box.getBoundingClientRect().width - 20) < 2, began = Date.now();
-      let frames = 0;
-      await new Promise((resolve) => animate({ time: 400, draw: () => frames++, end: resolve }));
-      const rate = Math.round((frames / (Date.now() - began)) * 1000);
+      const rest = probe.getBoundingClientRect();
+      // Pressed, a button draws in on both sides.
+      const touch = (type) => probe.dispatchEvent(new MouseEvent(type, { clientX: rest.left + 5, clientY: rest.top + 5, button: 0 }));
+      let drawn = "an unknown number of";
+      if (typeof MouseEvent === "function") {
+        touch("mousedown");
+        await sleep(200);
+        drawn = Math.round(rest.width - probe.getBoundingClientRect().width);
+        touch("mouseup");
+      }
+      // What counts is an even beat: the usual time between two frames, and the longest.
+      const beats = [], now = () => (typeof performance === "object" ? performance.now() : Date.now());
+      let last = now();
+      await new Promise((resolve) => animate({ time: 600, draw: () => { const at = now(); beats.push(at - last); last = at; }, end: resolve }));
+      const gaps = beats.slice(1).sort((a, b) => a - b), rate = Math.round(1000 / Math.max(1, gaps[gaps.length >> 1])), longest = Math.round(gaps[gaps.length - 1]);
       loader.start();
-      let last = 0;
+      let reached = 0;
       for (const [step, part] of [["scan", 0.5], ["place", 0.5], ["scan", 0]]) {
         const now = progress.report(step, part);
-        if (now < last) throw new Error(`The percentage went back from ${last} to ${now}`);
-        last = now;
+        if (now < reached) throw new Error(`The percentage went back from ${reached} to ${now}`);
+        reached = now;
       }
       await loader.finish();
       const end = loader.el.getAttribute("aria-valuenow");
       if (end !== "100") throw new Error(`The loader stopped at ${end} %`);
-      const detail = `${rate} frames a second from ${typeof requestAnimationFrame === "function" ? "requestAnimationFrame" : "timers"}, scaling ${scaled ? "works" : "not available, opacity is used"}${calm() ? ", less movement asked for" : ""}`;
+      const detail = `${rate} frames a second from ${typeof requestAnimationFrame === "function" ? "requestAnimationFrame" : "timers"}, longest pause ${longest} ms, a pressed button draws in by ${drawn} px${calm() ? ", less movement asked for" : ""}`;
       return rate < 12 ? { status: "warn", detail } : detail;
     } finally {
       loader.stop();
       area.removeChild(loader.el);
-      area.removeChild(box);
+      area.removeChild(probe);
     }
   },
   /** Elements that collapsed to nothing or stick out of the panel. */

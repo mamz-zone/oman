@@ -3,8 +3,8 @@
  *
  * Three rules keep it harmless. Nothing ever waits for a movement to end (a click
  * acts at once); every movement clears what it wrote, so the stylesheet alone
- * decides how things look at rest; and where the host does not know `transform`,
- * the same moment is still visible as a change of opacity.
+ * decides how things look at rest; and only positions, sizes and opacity are
+ * used, because Premiere (27.0.1, UXP 9.4) does not draw `transform`.
  */
 
 /** A CSS cubic-bezier, solved by halving: exact enough for a few dozen frames. */
@@ -24,7 +24,8 @@ export function bezier(x1, y1, x2, y2) {
 }
 /** Things that answer or arrive start fast; things that travel across the panel start and stop gently. */
 export const OUT = bezier(0.23, 1, 0.32, 1), IN_OUT = bezier(0.77, 0, 0.175, 1);
-export const TIME = { press: 120, release: 180, enter: 220, unfold: 260, pop: 420, ring: 460 };
+/** Long enough for every step between two frames to stay small. Nobody waits for these: the work is done by then. */
+export const TIME = { press: 150, release: 280, enter: 320, unfold: 340, pop: 420, ring: 560 };
 
 /**
  * A spring, solved exactly: where it is and how fast it goes after `s` seconds.
@@ -52,53 +53,97 @@ export function calm() {
   return reduce;
 }
 
-/** The next frame. A timer runs beside it, because a hidden panel or an older host may never send one. */
-function nextFrame(work) {
-  let done = false;
+/* ---------- one clock for everything that moves ---------- */
+
+const real = () => (typeof performance === "object" && performance.now ? performance.now() : Date.now());
+/** The most that one frame may move things on, in milliseconds. */
+const STEP = 34;
+const works = new Set();
+let time = 0, seen = real(), asked = false;
+
+/**
+ * The time by which things move. All of them read the same instant in a frame.
+ * After a pause, such as the redraw that follows a click, it goes on from where
+ * it was: a movement starts a little later, and never leaps over its own beginning.
+ */
+function clock() {
+  if (!works.size) {
+    const now = real();
+    time += now - seen;
+    seen = now;
+  }
+  return time;
+}
+
+/** One request per frame, however much moves. A timer runs beside it, because a hidden panel or an older host may never send a frame. */
+function ask() {
+  if (asked) return;
+  asked = true;
+  const frames = typeof requestAnimationFrame === "function";
+  let done = false, frame = 0;
   const once = () => {
     if (done) return;
     done = true;
-    work();
+    clearTimeout(timer);
+    if (frames && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+    tick();
   };
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(once);
-  setTimeout(once, typeof requestAnimationFrame === "function" ? 50 : 16);
+  const timer = setTimeout(once, frames ? 50 : 8);
+  if (frames) frame = requestAnimationFrame(once);
+}
+function tick() {
+  const now = real(), passed = Math.min(STEP, now - seen);
+  asked = false;
+  time += passed;
+  seen = now;
+  for (const work of Array.from(works)) {
+    if (!works.has(work)) continue;
+    try {
+      work(passed / 1000);
+    } catch (error) {
+      // One that fails must not take the others with it.
+      works.delete(work);
+      console.error(error);
+    }
+  }
+  if (works.size) ask();
+}
+function begin(work) {
+  clock();
+  works.add(work);
+  ask();
 }
 
 /** Call `draw(0..1)` until the time is over, then `end`. `since` continues a movement that began on an element redrawn meanwhile. */
-export function animate({ time, ease = OUT, draw, end, delay = 0, since = Date.now() }) {
+export function animate({ time: length, ease = OUT, draw, end, delay = 0, since = clock() }) {
   let stopped = false;
   const finish = () => {
     stopped = true;
+    works.delete(step);
     if (end) end();
   };
   const step = () => {
-    if (stopped) return;
-    const p = (Date.now() - since - delay) / time;
+    const p = (clock() - since - delay) / length;
     try {
-      if (p >= 1) {
-        draw(1);
-        return finish();
-      }
-      draw(ease(Math.max(0, p)));
+      if (p < 1) return draw(ease(Math.max(0, p)));
+      draw(1);
     } catch {
-      return finish();
+      // What cannot be drawn is over.
     }
-    nextFrame(step);
+    finish();
   };
+  begin(step);
   step();
   return () => !stopped && finish();
 }
 
 /** Call `draw(seconds since the last frame)` for as long as `alive()` says so. */
 export function loop(draw, alive) {
-  let last = Date.now();
-  const step = () => {
-    if (!alive()) return;
-    const now = Date.now();
-    draw(Math.min(0.1, (now - last) / 1000));
-    last = now;
-    nextFrame(step);
+  const step = (seconds = 0) => {
+    if (alive()) draw(seconds);
+    else works.delete(step);
   };
+  begin(step);
   step();
 }
 
@@ -107,37 +152,53 @@ const mix = (a, b, p) => a + (b - a) * p;
 /** Let an element arrive: it fades in and rises a little. */
 export function enter(el, { delay = 0, rise = 6, time = TIME.enter } = {}) {
   if (calm()) return;
+  if (rise) el.style.position = "relative";
   animate({
     time, delay,
-    draw: (p) => { el.style.opacity = String(p); el.style.transform = `translateY(${((1 - p) * rise).toFixed(2)}px)`; },
-    end: () => { el.style.opacity = ""; el.style.transform = ""; },
+    draw: (p) => { el.style.opacity = String(p); if (rise) el.style.top = `${((1 - p) * rise).toFixed(2)}px`; },
+    end: () => { el.style.opacity = el.style.top = el.style.position = ""; },
   });
 }
 /** A new view arrives from top to bottom, quickly enough that nobody waits for it. What lies far below the panel is simply there. */
-export const enterAll = (parent) => Array.from(parent.children).slice(0, 48).forEach((el, i) => enter(el, { delay: Math.min(i, 13) * 22 }));
+export const enterAll = (parent) => Array.from(parent.children).slice(0, 48).forEach((el, i) => enter(el, { delay: Math.min(i, 13) * 16 }));
 
 /* ---------- buttons ---------- */
 
-/** How far each kind of element gives way under the finger. Large ones move less. */
-const GIVE = { btn: 0.965, chip: 0.95, "seg-item": 0.97, check: 0.86, level: 0.985, ending: 0.99, toggle: 1, tab: 1, "select-head": 1, "select-item": 1 };
+/** How many pixels each side gives way under the finger. */
+const GIVE = { btn: 3, chip: 2, level: 2, ending: 3 };
 const RING = { btn: 1, level: 1, ending: 1 };
 const kindOf = (el) => String(el.className).split(" ")[0];
 const isLink = (el) => / link\b/.test(String(el.className));
 
+const SIDES = ["Left", "Right"];
+/** What is taken from the padding is given to the margin: the element draws in, and neither its words nor its neighbours move. */
+function drawIn(el, by) {
+  if (!el.sides) {
+    const s = getComputedStyle(el);
+    el.sides = SIDES.map((x) => [parseFloat(s[`padding${x}`]) || 0, parseFloat(s[`margin${x}`]) || 0]);
+  }
+  SIDES.forEach((x, i) => {
+    const d = Math.min(by, el.sides[i][0]);
+    el.style[`padding${x}`] = `${(el.sides[i][0] - d).toFixed(2)}px`;
+    el.style[`margin${x}`] = `${(el.sides[i][1] + d).toFixed(2)}px`;
+  });
+  el.style.top = `${(by / 3).toFixed(2)}px`;
+}
+
 function sink(el, to, time) {
-  const give = isLink(el) ? 1 : GIVE[kindOf(el)] ?? 1, from = el.sunk || 0;
+  const give = isLink(el) || calm() ? 0 : GIVE[kindOf(el)] || 0, from = el.sunk || 0;
   if (el.stopSink) el.stopSink();
   el.stopSink = animate({
     time,
     draw: (p) => {
       el.sunk = mix(from, to, p);
       el.style.opacity = String(mix(1, 0.84, el.sunk));
-      if (give < 1 && !calm()) el.style.transform = `scale(${mix(1, give, el.sunk).toFixed(4)})`;
+      if (give) drawIn(el, give * el.sunk);
     },
     end: () => {
       if (el.sunk) return;
       el.style.opacity = "";
-      el.style.transform = "";
+      if (give) for (const x of ["paddingLeft", "paddingRight", "marginLeft", "marginRight", "top"]) el.style[x] = "";
     },
   });
 }
@@ -174,7 +235,7 @@ export function pressable(el) {
     // Hosts that send pointer events also send mouse events for the same press.
     if (held || (event.button !== undefined && event.button > 0)) return;
     const box = el.getBoundingClientRect(), root = document.getElementById("app");
-    held = { at: Date.now(), x: event.clientX - box.left, y: event.clientY - box.top, place: root ? twins(el, root).indexOf(el) : -1 };
+    held = { at: clock(), x: event.clientX - box.left, y: event.clientY - box.top, place: root ? twins(el, root).indexOf(el) : -1 };
     sink(el, 1, TIME.press);
     ring(el, held.x, held.y, held.at);
   };
@@ -212,7 +273,7 @@ export const SWITCH = { front: spring(500, 40), back: spring(300, 25) };
 const moves = {}, EDGES = ["left", "right"];
 const same = (a, b) => a.left === b.left && a.right === b.right;
 function read(m) {
-  const s = (Date.now() - m.at) / 1000, forward = m.to.left + m.to.right > m.from.left + m.from.right, at = {}, speed = {};
+  const s = (clock() - m.at) / 1000, forward = m.to.left + m.to.right > m.from.left + m.from.right, at = {}, speed = {};
   for (const e of EDGES) [at[e], speed[e]] = (forward === (e === "right") ? m.feel.front : m.feel.back)(s, m.from[e], m.to[e], m.speed[e]);
   return { at, speed, moving: s < 1 && EDGES.some((e) => Math.abs(at[e] - m.to[e]) > 0.1 || Math.abs(speed[e]) > 2) };
 }
@@ -226,7 +287,7 @@ function read(m) {
 export function startMove(key, from, to, feel = SLIDE) {
   const m = moves[key], now = m && read(m), going = now && now.moving;
   if (going && same(m.to, to)) return;
-  moves[key] = { from: going ? now.at : from, speed: going ? now.speed : { left: 0, right: 0 }, to, feel, at: Date.now() };
+  moves[key] = { from: going ? now.at : from, speed: going ? now.speed : { left: 0, right: 0 }, to, feel, at: clock() };
 }
 /** Whether that mark is on its way to just this place. */
 export const isMoving = (key, to) => !!moves[key] && same(moves[key].to, to) && read(moves[key]).moving;
@@ -254,16 +315,19 @@ export function travel(el, key, unit, end) {
 
 const pops = {}, SWING = spring(500, 24);
 /** Remember that the tick called `key` was just set by hand. */
-export const startPop = (key) => (pops[key] = Date.now());
-/** A tick set a moment ago springs into its box; one that was there before lies still. */
-export function pop(el, key) {
+export const startPop = (key) => (pops[key] = clock());
+/** A tick set a moment ago springs into its box of `box` pixels, where it takes `full`; one that was there before lies still. */
+export function pop(el, key, { box, full }) {
   const since = pops[key];
-  if (!since || Date.now() - since > TIME.pop) return;
+  if (since === undefined || clock() - since > TIME.pop) return;
   animate({
     time: TIME.pop, since,
     ease: (p) => SWING((p * TIME.pop) / 1000, 0, 1)[0],
-    draw: (p) => { el.style.transform = `scale(${mix(0.4, 1, p).toFixed(3)})`; el.style.opacity = String(Math.min(1, p)); },
-    end: () => { el.style.transform = ""; el.style.opacity = ""; },
+    draw: (p) => {
+      const size = mix(0.4, 1, p) * full, edge = `${((box - size) / 2).toFixed(2)}px`;
+      Object.assign(el.style, { width: `${size.toFixed(2)}px`, height: `${size.toFixed(2)}px`, left: edge, top: edge, opacity: String(Math.min(1, p)) });
+    },
+    end: () => { for (const x of ["width", "height", "left", "top", "opacity"]) el.style[x] = ""; },
   });
 }
 
