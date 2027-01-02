@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bmpPath, buildVideo, jpgPath } from "./fixture.mjs";
+import { buildVideo, framePath } from "./fixture.mjs";
 import { createHost } from "./mock-host.mjs";
 import { DEFAULT_SETTINGS } from "../src/services/settings.js";
 import { Session, knownScan, removeEarlier, resetScan } from "../src/pipeline.js";
@@ -22,7 +22,7 @@ const SONG = () => { const notes = Array.from({ length: 18 }, (_, i) => 0.35 + i
 
 /** ElevenLabs stand-in: every recording has its moment somewhere else, with its own colour. */
 function setup({ answer = () => null, same = false, ...options } = {}, settings = {}) {
-  const host = createHost({ frameFile: async (f, ext) => readFileSync(ext === "bmp" ? bmpPath(f) : jpgPath(f)), ...options }), sent = [], asked = [];
+  const host = createHost({ frameFile: async (f, ext) => readFileSync(framePath(f, ext)), ...options }), sent = [], asked = [];
   globalThis.__sfxHost = host.modules;
   let used = 0;
   globalThis.fetch = async (url, init) => {

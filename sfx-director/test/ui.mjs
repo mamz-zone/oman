@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
-import { buildVideo, bmpPath, jpgPath, TMP } from "./fixture.mjs";
+import { buildVideo, framePath, TMP } from "./fixture.mjs";
 import { execFileSync } from "node:child_process";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -20,7 +20,7 @@ const server = createServer((req, res) => {
   const url = req.url.split("?")[0];
   const send = (type, body) => (res.writeHead(200, { "content-type": type }), res.end(body));
   if (url === "/mock.js") return send("text/javascript", mock);
-  if (url.startsWith("/frame/")) { const [, , ext, n] = url.split("/"); return send("application/octet-stream", readFileSync(ext === "bmp" ? bmpPath(+n) : jpgPath(+n))); }
+  if (url.startsWith("/frame/")) { const [, , ext, n] = url.split("/"); return send("application/octet-stream", readFileSync(framePath(+n, ext))); }
   if (url.startsWith("/audio/")) return send("audio/mpeg", readFileSync(TMP + url.slice(7)));
   const file = `${root}dist${url === "/" ? "/index.html" : url}`;
   if (!existsSync(file)) return res.writeHead(404), res.end();

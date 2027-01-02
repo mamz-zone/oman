@@ -135,8 +135,10 @@ export function createHost({ frameFile, fps = 25, duration = 12, windows = false
         if (busyExport) throw new Error("Parallel frame export"); busyExport = true;
         try {
           if (!folder.endsWith(sep)) throw new Error("Folder needs a trailing separator");
+          // As on a real Mac: BMP is a Windows format, and the refusal is a bare text.
+          if (!windows && /\.bmp$/i.test(name)) throw "Internal error : File Format is not supported";
           const frame = Math.floor(time.seconds * fps);
-          files.set(folder + name, new Uint8Array(await frameFile(frame, name.split(".").pop(), width))); log.frames++;
+          files.set(folder + name + (options.doubleEnding ? name.slice(name.lastIndexOf(".")) : ""), new Uint8Array(await frameFile(frame, name.split(".").pop(), width))); log.frames++;
           return true;
         } finally { busyExport = false; }
       },

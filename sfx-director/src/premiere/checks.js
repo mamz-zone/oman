@@ -1,4 +1,4 @@
-import { decodeBmp, frameSignature } from "../core/bmp.js";
+import { frameSignature } from "../core/bmp.js";
 import { diffSignatures } from "../core/analysis.js";
 import { TEST, need, testFiles, warn } from "../checks/tools.js";
 import { readBytes } from "../services/files.js";
@@ -20,8 +20,7 @@ export const FRAME_CHECKS = [
   { id: "frames.bmp", group: "timeline", needs: "timeline", run: async (ctx) => {
     const x = (ctx.exporter = new FrameExporter(ctx.timeline)), t = ctx.timeline;
     await x.prepare();
-    const frame = Math.floor((t.duration * t.fps) / 2), started = Date.now(), path = await x.export(frame, "s0.bmp", x.scanSize);
-    const image = decodeBmp(await readBytes(path));
+    const frame = Math.floor((t.duration * t.fps) / 2), started = Date.now(), image = await x.image(frame);
     ctx.signature = frameSignature(image);
     ctx.frame = frame;
     return `${image.width}x${image.height}, ${Date.now() - started} ms`;

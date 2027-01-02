@@ -32,9 +32,14 @@ export function buildVideo() {
     execFileSync("ffmpeg", ["-v", "error", "-y", "-i", out, "-vf", "scale=160:90", "-start_number", "0", `${TMP}bmp/%05d.bmp`]);
     execFileSync("ffmpeg", ["-v", "error", "-y", "-i", out, "-vf", "scale=512:288", "-q:v", "4", "-start_number", "0", `${TMP}jpg/%05d.jpg`]);
   }
+  if (!existsSync(`${TMP}png/00299.png`)) {
+    mkdirSync(`${TMP}png`, { recursive: true });
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-start_number", "0", "-i", `${TMP}bmp/%05d.bmp`, "-pix_fmt", "rgba", "-start_number", "0", `${TMP}png/%05d.png`]);
+  }
   return out;
 }
 
+/** The picture of a frame in the format that was asked for. */
+export const framePath = (frame, ext) => `${TMP}${ext}/${String(frame).padStart(5, "0")}.${ext}`;
 export const bmpPath = (frame) => `${TMP}bmp/${String(frame).padStart(5, "0")}.bmp`;
-export const jpgPath = (frame) => `${TMP}jpg/${String(frame).padStart(5, "0")}.jpg`;
 export const signatureOf = (frame) => frameSignature(decodeBmp(readFileSync(bmpPath(frame))));

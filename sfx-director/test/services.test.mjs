@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
-import { bmpPath, buildVideo, jpgPath, TMP } from "./fixture.mjs";
+import { buildVideo, framePath, signatureOf, TMP } from "./fixture.mjs";
 import { createHost } from "./mock-host.mjs";
 import { DEFAULT_SETTINGS, loadSettings, secrets } from "../src/services/settings.js";
 import { getAccount, keyStatus } from "../src/services/elevenlabs.js";
@@ -11,12 +11,14 @@ import { copyText } from "../src/services/clipboard.js";
 import { openClaudeApp, prepareWorkspace } from "../src/services/claude-code.js";
 import { libraryPage, listSounds, pickFromElevenLabs } from "../src/services/library.js";
 import { Session } from "../src/pipeline.js";
+import { FrameExporter } from "../src/premiere/frames.js";
+import { readTimeline } from "../src/premiere/timeline.js";
 
 buildVideo();
 mkdirSync(TMP, { recursive: true });
 execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=1.2:r=44100:a=0.5", "-b:a", "128k", `${TMP}lib.mp3`]);
 const SOUND = readFileSync(`${TMP}lib.mp3`);
-const frameFile = async (frame, ext) => readFileSync(ext === "bmp" ? bmpPath(frame) : jpgPath(frame));
+const frameFile = async (frame, ext) => readFileSync(framePath(frame, ext));
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
 const ui = { textMode: "marks on", probeSlider: async () => "line 300x4", auditLayout: () => [], describeInterface: () => "Panel 400x800" };
 function setup(options = {}) {
@@ -61,6 +63,30 @@ test("a fault is named exactly and dependent checks are skipped", async () => {
   assert.match(results.find((r) => r.id === "frames.bmp").detail, /Disk full/);
   assert.deepEqual([s["edit.newtrack"], s["edit.position"], s["edit.cleanup"]], ["fail", "skip", "ok"]);
   assert.match(results.find((r) => r.id === "edit.newtrack").detail, /Track index out of range/);
+});
+
+test("a refusal in bare text is reported word for word", async () => {
+  const { host, ctx } = setup();
+  host.modules.premierepro.Exporter.exportSequenceFrame = async () => { throw "Internal error : File Format is not supported"; };
+  const results = await runDiagnostics(ctx, { full: false, onResult() {} });
+  assert.match(results.find((r) => r.id === "frames.bmp").detail, /FRAME_EXPORT: s\d+\.png: Internal error : File Format is not supported/);
+  host.modules.premierepro.Project.getActiveProject = async () => { throw "No project for you"; };
+  assert.ok((await runDiagnostics(ctx, { full: false, onResult() {} })).some((r) => r.detail === "No project for you"));
+});
+
+test("frames are read on both systems, also when Premiere writes the ending twice, and nothing stays behind", async () => {
+  for (const options of [{ windows: false }, { windows: true }, { windows: false, doubleEnding: true }, { windows: true, doubleEnding: true }]) {
+    const { host } = setup(options), timeline = await readTimeline(), x = new FrameExporter(timeline);
+    await x.prepare("e1");
+    assert.deepEqual(await x.signature(80), signatureOf(80));
+    assert.ok(![...host.files.keys()].some((f) => /[\\/]s80\./.test(f)));
+    const picture = await x.picture(80), made = host.log.frames;
+    assert.ok(host.files.has(picture));
+    assert.equal(await x.picture(80), picture);
+    assert.equal(host.log.frames, made, "a picture is made once");
+    await x.prepare("e2");
+    assert.ok(!host.files.has(picture));
+  }
 });
 
 test("the report holds evidence but no keys or user name", async () => {

@@ -282,7 +282,8 @@ export async function runDiagnostics(ctx, { full, onResult, isCancelled = () => 
         add({ id: check.id, group: check.group, ms: Date.now() - started, ...r });
       } catch (error) {
         failed.add(check.id);
-        const detail = [error.code, error.detail || error.message].filter(Boolean).join(": ");
+        // The host may refuse with a bare text, which has neither code nor message.
+        const detail = [error.code, error.detail || error.message || String(error)].filter(Boolean).join(": ");
         add({ id: check.id, group: check.group, status: "fail", detail, code: error.code, ms: Date.now() - started, stack: String(error.stack || "").split("\n").slice(1, 6).join("\n") });
       }
     }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bmpPath, buildVideo, jpgPath } from "./fixture.mjs";
+import { buildVideo, framePath } from "./fixture.mjs";
 import { createHost } from "./mock-host.mjs";
 import { DEFAULT_SETTINGS } from "../src/services/settings.js";
 import { Session, removeEarlier } from "../src/pipeline.js";
@@ -28,7 +28,7 @@ const COLOURS = [0.02, 0.06, 0.15, 0.35, 0.7, 0.95, 0.04, 0.1, 0.25, 0.5];
 
 /** No request may leave the computer in this mode. */
 function setup(folder, options = {}, settings = {}) {
-  const host = createHost({ frameFile: async (f, ext) => readFileSync(ext === "bmp" ? bmpPath(f) : jpgPath(f)), ...options }), root = `${host.home}${host.sep}أصواتي`, calls = [];
+  const host = createHost({ frameFile: async (f, ext) => readFileSync(framePath(f, ext)), ...options }), root = `${host.home}${host.sep}أصواتي`, calls = [];
   globalThis.__sfxHost = host.modules;
   closeSounds();
   globalThis.fetch = async (url) => { calls.push(String(url)); throw new Error("no network in this mode"); };

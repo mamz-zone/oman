@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { bmpPath, buildVideo, jpgPath, TMP } from "./fixture.mjs";
+import { buildVideo, framePath, TMP } from "./fixture.mjs";
 import { createHost } from "./mock-host.mjs";
 import { DEFAULT_SETTINGS } from "../src/services/settings.js";
 import { Session, removeEarlier, estimateCredits } from "../src/pipeline.js";
@@ -16,7 +16,7 @@ buildVideo();
 execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='if(lt(t,0.2),0,if(lt(t,0.6),0.05*sin(2*PI*700*t),0.9*exp(-(t-0.6)*9)*sin(2*PI*700*t)))':d=1.5:s=44100", "-ac", "2", "-b:a", "128k", `${TMP}impact.mp3`]);
 execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=14:r=48000:a=0.4:c=brown", "-ac", "2", "-b:a", "192k", `${TMP}music.mp3`]);
 const HIT = readFileSync(`${TMP}impact.mp3`), MUSIC = readFileSync(`${TMP}music.mp3`);
-const frameFile = async (frame, ext) => readFileSync(ext === "bmp" ? bmpPath(frame) : jpgPath(frame));
+const frameFile = async (frame, ext) => readFileSync(framePath(frame, ext));
 
 const PLAN = {
   summary: "ملخص", scenes: [{ start: 0, end: 12, description: "مشهد", mood: "هادئ", energy: 4 }],

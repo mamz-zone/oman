@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bmpPath, buildVideo, jpgPath } from "./fixture.mjs";
+import { buildVideo, framePath } from "./fixture.mjs";
 import { createHost } from "./mock-host.mjs";
 import { song } from "./ending-song.mjs";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "../src/services/settings.js";
@@ -25,7 +25,7 @@ const riser = (d, colour) => bytes(noise(d + 0.4, (t) => (t < d ? (t / d) ** 2 :
 const SOUNDS = { ...Object.fromEntries([0.03, 0.08, 0.2, 0.4, 0.8].map((c, i) => [`Whoosh ${i + 1}.wav`, whoosh(0.5 + i * 0.1, c)])), ...Object.fromEntries([0.05, 0.3].map((c, i) => [`Riser ${i + 1}.wav`, riser(2.5 + i, c)])) };
 
 function setup({ music = false, settings = {}, files = {}, ...options } = {}) {
-  const host = createHost({ frameFile: async (f, ext) => readFileSync(ext === "bmp" ? bmpPath(f) : jpgPath(f)), ...options }), root = `${host.home}/sounds`;
+  const host = createHost({ frameFile: async (f, ext) => readFileSync(framePath(f, ext)), ...options }), root = `${host.home}/sounds`;
   globalThis.__sfxHost = host.modules;
   globalThis.fetch = async () => { throw new Error("no network"); };
   closeSounds();
